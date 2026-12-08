@@ -2661,8 +2661,14 @@ function AppShell({
       <header className="app-header">
         <button
           className="icon-btn side-toggle"
-          onClick={() => setSideOpen(!sideOpen)}
+          type="button"
+          onClick={() => {
+            setSideOpen(!sideOpen);
+            setNotifOpen(false);
+            setProfileMenuOpen(false);
+          }}
           aria-label={sideOpen ? "Close navigation" : "Open navigation"}
+          aria-controls="dashboard-sidebar"
           aria-expanded={sideOpen}
         >
           <Icon name={sideOpen ? "close" : "menu"} />
@@ -2691,6 +2697,7 @@ function AppShell({
                 onClick={() => {
                   setNotifOpen(!notifOpen);
                   setProfileMenuOpen(false);
+                  setSideOpen(false);
                 }}
                 aria-label={`${notificationTitle} (${unreadCount} unread)`}
                 aria-expanded={notifOpen}
@@ -2707,9 +2714,11 @@ function AppShell({
               onClick={() => {
                 setProfileMenuOpen(!profileMenuOpen);
                 setNotifOpen(false);
+                setSideOpen(false);
               }}
               aria-expanded={profileMenuOpen}
               aria-label="Open profile menu"
+              title={userProfile.name}
             >
               <span className="profile-avatar">
                 {userProfile.photo ? (
@@ -2776,7 +2785,7 @@ function AppShell({
           </div>
         </div>
       </header>
-      <aside className={`sidebar ${sideOpen ? "open" : ""}`} aria-label="Dashboard navigation">
+      <aside id="dashboard-sidebar" className={`sidebar ${sideOpen ? "open" : ""}`} aria-label="Dashboard navigation">
         <div className="sidebar-mobile-roles">
           {allRoles.map((roleKey) => (
             <button
@@ -2815,18 +2824,21 @@ function AppShell({
           <div className="sidebar-campus">
             <Icon name="pin" size={17} />
             <div>
-              <b>QCU San Bartolome</b>
-              <small>{profile.scopeNote}</small>
+              <div className="campus-title-wrap">
+                <b className="campus-title">Quezon City University</b>
+                <small className="campus-subtitle">San Bartolome Campus</small>
+              </div>
+              <small className="campus-scope">{profile.scopeNote}</small>
             </div>
           </div>
           <button className="sidebar-signout" onClick={() => go("login")}>
             <Icon name="user" size={17} /> Switch account
           </button>
+          <p className="prototype-note">Demo mode. Operational changes are not saved.</p>
         </div>
       </aside>
       <main className="workspace" data-screen={role}>
         <ManilaClock />
-        <p className="login-error-banner" role="status">Preview data: room bookings and operational changes are not yet saved to the database.</p>
         {children}
       </main>
       {sideOpen && (
@@ -4594,7 +4606,10 @@ function IsometricCampusMap({
               <Icon name="arrow" size={18} className="icon-flip-x" />
             </button>
           ) : (
-            <span className="map-campus-title">QCU San Bartolome</span>
+            <div className="campus-title-wrap map-campus-title">
+              <span className="campus-title">Quezon City University</span>
+              <small className="campus-subtitle">San Bartolome Campus</small>
+            </div>
           )}
         </div>
         <div className="map-topbar-controls">
@@ -5229,6 +5244,7 @@ function ReservationModal({
           Only classrooms and the auditorium may be reserved (canteen, clinic, guidance, and offices
           are excluded). Requests are sent to Campus Security for verification.
         </p>
+        <p className="prototype-note">Demo request only. This reservation will not be saved to the database.</p>
         {(submitError || restrictionReason) && (
           <div className="login-error-banner" role="alert">
             <Icon name="warning" size={16} />

@@ -7,7 +7,6 @@ import { createServer } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { resolve } from "node:path";
-import { mkdir, writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 
 const app = "http://127.0.0.1:4181";
@@ -15,7 +14,6 @@ const driver = "http://127.0.0.1:9517";
 const name = "Alexandria Marie Del Rosario Long Test Name";
 const sizes = [[1440,900],[1024,768],[820,1180],[768,1024],[390,844],[320,568]];
 let server, chrome, session;
-const screenshots = process.env.RESPONSIVE_SCREENSHOTS_DIR;
 
 async function request(path, method="GET", body) {
   const response=await fetch(driver+path,{
@@ -51,11 +49,7 @@ async function click(selector){
 async function escape(){
   await wd("/actions","POST",{actions:[{type:"key",id:"keyboard",actions:[{type:"keyDown",value:"\uE00C"},{type:"keyUp",value:"\uE00C"}]}]});
 }
-async function shot(label){
-  if(!screenshots)return;
-  await mkdir(screenshots,{recursive:true});
-  await writeFile(resolve(screenshots,label+".png"),Buffer.from(await wd("/screenshot"),"base64"));
-}
+// Keep WebDriver responses in memory; never persist browser-supplied bytes to disk.
 async function setViewport(width,height){
   await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setDeviceMetricsOverride",params:{width,height,deviceScaleFactor:1,mobile:false}});
   await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setTouchEmulationEnabled",params:{enabled:width<=768,maxTouchPoints:1}});
@@ -139,13 +133,11 @@ try{
     await setViewport(width,height);
     await waitFor(()=>execute(w=>w>768?!!document.querySelector(".map-campus-title"):!document.querySelector(".map-campus-title"),width),"map/list responsive mode");
     await inspectLayout(width);
-    await shot("dashboard-"+width);
     await click(".profile-chip-btn");
     await waitFor(()=>visible(".profile-menu-panel"),"profile menu");
     await delay(350);
     await inspectPanel(".profile-menu-panel");
     assert.equal(await execute(()=>document.querySelector(".profile-menu-identity b").textContent),name);
-    await shot("profile-"+width);
     await escape();
     await waitFor(async()=>!await present(".profile-menu-panel"),"profile menu closes with Escape");
     if(width<=1100){
@@ -157,7 +149,6 @@ try{
     }
     assert.equal(await execute(()=>document.querySelector(".sidebar-campus .campus-title").textContent),"Quezon City University");
     assert.equal(await execute(()=>document.querySelector(".sidebar-campus .campus-subtitle").textContent),"San Bartolome Campus");
-    await shot("navigation-"+width);
     if(width<=1100){
       await click(".side-toggle");
       await waitFor(async()=>!await visible("#dashboard-sidebar"),"drawer closes");
@@ -172,7 +163,6 @@ try{
       await delay(350);
       await inspectPanel(".booking-modal");
       assert(await visible(".booking-modal .prototype-note"),"Demo disclosure remains on request form");
-      await shot("request-"+width);
       await click(".booking-modal .modal-close");
       await waitFor(async()=>!await present(".booking-modal"),"request dialog closes");
     }
@@ -181,9 +171,6 @@ try{
   const logs=await wd("/log","POST",{type:"browser"});
   assert.deepEqual(logs.filter(log=>log.level==="SEVERE"&&log.source==="javascript"),[],"No uncaught JavaScript errors");
   console.log("Responsive UI audit passed with fictional user context.");
-}catch(error){
-  try{if(session)await shot("failure");}catch{}
-  throw error;
 }finally{
   if(session)try{await wd("","DELETE");}catch{}
   chrome?.kill();

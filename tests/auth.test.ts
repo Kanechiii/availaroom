@@ -3,6 +3,8 @@ import { readAuthConfig, readCallback, type AuthConfig } from "../src/auth/confi
 import { AuthController } from "../src/auth/controller";
 import { publicAuthError } from "../src/auth/errors";
 import type { AuthGateway, Membership } from "../src/auth/types";
+import { resolveAuthScreen } from "../src/auth/screen";
+import { cleanDisplayName, profileDisplayName, providerDisplayName } from "../src/auth/displayName";
 
 const config: AuthConfig = {
   supabaseUrl: "https://project.supabase.co",
@@ -318,5 +320,87 @@ describe("recovery and safe errors", () => {
     expect(
       publicAuthError({ code: "unexpected", message: "SQL/private information" }),
     ).not.toContain("SQL");
+  });
+});
+
+describe("dashboard transitions and profile names", () => {
+  it("keeps a returning approved OAuth user out of the login and approval panels during verification", async () => {
+    const { store, gateway, event } = fixture(`${config.callbackUrl}?code=single-use`);
+    const namedUser = { ...user, displayName: "Sample Campus User" };
+    gateway.getUser.mockResolvedValue(namedUser);
+    let finishMembership!: (value: Membership) => void;
+    gateway.getMembership.mockReturnValue(new Promise((resolve) => { finishMembership = resolve; }));
+    const rendered = [resolveAuthScreen(store.getSnapshot(), "login")];
+    const unsubscribe = store.subscribe(() => rendered.push(resolveAuthScreen(store.getSnapshot(), "login")));
+    const start = store.start();
+    await vi.waitFor(() => expect(gateway.getMembership).toHaveBeenCalledWith(user.id));
+    expect(resolveAuthScreen(store.getSnapshot(), "login")).toBe("transition");
+    expect(store.getSnapshot().role).toBeNull();
+    event("SIGNED_IN");
+    finishMembership(membership);
+    await start;
+    unsubscribe();
+    expect(rendered).not.toContain("login");
+    expect(rendered).not.toContain("landing");
+    expect(rendered[rendered.length - 1]).toBe("student");
+    expect(store.getSnapshot().user?.displayName).toBe("Sample Campus User");
+    expect(gateway.getMembership).toHaveBeenCalledTimes(1);
+    expect(resolveAuthScreen(store.getSnapshot(), "auto")).toBe("student");
+    expect(resolveAuthScreen(store.getSnapshot(), "landing")).toBe("landing");
+  });
+
+  it.each(["google", "azure"] as const)("uses the same callback screen for %s", async (provider) => {
+    const { store, gateway } = fixture(`${config.callbackUrl}?code=${provider}-test`);
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getMembership.mockResolvedValue(membership);
+    expect(resolveAuthScreen(store.getSnapshot(), "login")).toBe("transition");
+    await store.start();
+    expect(resolveAuthScreen(store.getSnapshot(), "login")).toBe("student");
+  });
+
+  it("still presents genuine pending, suspended, and access-error screens", async () => {
+    const { store, gateway } = fixture();
+    gateway.getUser.mockResolvedValue(user);
+    await store.start();
+    expect(store.getSnapshot().status).toBe("pending");
+    expect(resolveAuthScreen(store.getSnapshot(), "auto")).toBe("login");
+    gateway.getMembership.mockResolvedValue({ ...membership, status: "suspended" });
+    await store.refreshAccess();
+    expect(store.getSnapshot().status).toBe("suspended");
+    expect(resolveAuthScreen(store.getSnapshot(), "auto")).toBe("login");
+    gateway.getMembership.mockRejectedValue(new Error("test failure"));
+    await store.refreshAccess();
+    expect(store.getSnapshot().status).toBe("error");
+    expect(resolveAuthScreen(store.getSnapshot(), "auto")).toBe("login");
+  });
+
+  it("preserves the dashboard during an active same-account recheck", async () => {
+    const { store, gateway } = fixture();
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getMembership.mockResolvedValue(membership);
+    await store.start();
+    const refresh = store.refreshAccess();
+    expect(resolveAuthScreen(store.getSnapshot(), "student")).toBe("student");
+    await refresh;
+    expect(resolveAuthScreen(store.getSnapshot(), "student")).toBe("student");
+  });
+
+  it("extracts Google and Microsoft display names and handles missing metadata", () => {
+    expect(providerDisplayName({ full_name: "  Sample   Google User  " })).toBe("Sample Google User");
+    expect(providerDisplayName({ name: "Sample Microsoft User" })).toBe("Sample Microsoft User");
+    expect(providerDisplayName({}, { given_name: "Sample", family_name: "User" })).toBe("Sample User");
+    expect(providerDisplayName({ name: "user@example.org", role: "admin" })).toBeUndefined();
+    expect(cleanDisplayName(null)).toBeUndefined();
+    expect(cleanDisplayName("A".repeat(150))).toHaveLength(120);
+  });
+
+  it("replaces legacy email aliases and demo names without losing intentional edits", () => {
+    const namedUser = { ...user, displayName: "Sample Campus User" };
+    expect(profileDisplayName(namedUser, "student", "Demo Name")).toBe("Sample Campus User");
+    expect(profileDisplayName(namedUser, "Demo Name", "Demo Name")).toBe("Sample Campus User");
+    expect(profileDisplayName(namedUser, "user@example.org", "Demo Name")).toBe("Sample Campus User");
+    expect(profileDisplayName(namedUser, "My Chosen Name", "Demo Name")).toBe("My Chosen Name");
+    expect(profileDisplayName(user, undefined, "Demo Name")).toBe("AvailaRoom user");
+    expect(profileDisplayName(null, "Unrelated User", "Demo Name")).toBe("Demo Name");
   });
 });

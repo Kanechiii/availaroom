@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { AuthConfig } from "./config";
 import type { Database } from "./database.types";
 import { errorCode } from "./errors";
+import { providerDisplayName } from "./displayName";
 import type { AuthGateway } from "./types";
 
 export function createAuthGateway(config: AuthConfig): AuthGateway {
@@ -30,7 +31,15 @@ export function createAuthGateway(config: AuthConfig): AuthGateway {
       const { data, error } = await client.auth.getUser();
       if (error && errorCode(error) === "AuthSessionMissingError") return null;
       if (error) throw error;
-      return data.user ? { id: data.user.id, email: data.user.email } : null;
+      if (!data.user) return null;
+      return {
+        id: data.user.id,
+        email: data.user.email,
+        displayName: providerDisplayName(
+          data.user.user_metadata,
+          ...(data.user.identities ?? []).map((identity) => identity.identity_data),
+        ),
+      };
     },
     async getMembership(userId) {
       // Fixed table/columns plus a structured filter; never interpolate SQL or filter grammar.

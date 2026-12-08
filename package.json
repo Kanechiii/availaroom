@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "format": "oxfmt",
     "test": "vitest run --config vitest.config.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:responsive": "node scripts/test-responsive.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.0",

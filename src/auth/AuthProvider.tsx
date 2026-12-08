@@ -34,7 +34,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         document.visibilityState !== "visible" ||
         !current.user ||
         current.busy ||
-        current.status === "recovery"
+        current.status === "recovery" ||
+        current.status === "loading" ||
+        current.status === "checking-access"
       )
         return;
       if (Date.now() - lastCheck < 30_000) return;

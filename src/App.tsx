@@ -12,6 +12,8 @@ import {
 import gsap from "gsap";
 import { useAuth } from "./auth/AuthProvider";
 import type { AuthUser } from "./auth/types";
+import { cleanDisplayName, profileDisplayName } from "./auth/displayName";
+import { resolveAuthScreen, type RequestedScreen } from "./auth/screen";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import qcuMainBuilding from "./assets/qcu-main-building.jpg";
 import qcuAdminBuilding from "./assets/qcu-admin-building.jpg";
@@ -2490,9 +2492,9 @@ const ROLE_SETTINGS_COPY: Record<
 function loadStoredProfile(role: RoleId, user: AuthUser | null): UserProfileOverride {
   const base = stakeholderProfiles[role];
   const fallback: UserProfileOverride = {
-    name: user?.email?.split("@")[0] || base.name,
+    name: profileDisplayName(user, undefined, base.name),
     subtitle: role === "student" ? STUDENT_SECTION : base.subtitle,
-    email: user?.email || ROLE_DEFAULT_EMAILS[role],
+    email: user ? user.email || "" : ROLE_DEFAULT_EMAILS[role],
     photo: null,
     prefA: true,
     prefB: true,
@@ -2501,7 +2503,13 @@ function loadStoredProfile(role: RoleId, user: AuthUser | null): UserProfileOver
     if (!user) return fallback;
     const raw = window.localStorage.getItem(`availaroom_profile_${user.id}_${role}`);
     if (!raw) return fallback;
-    const parsed = { ...fallback, ...JSON.parse(raw), email: fallback.email };
+    const saved = JSON.parse(raw);
+    const parsed = {
+      ...fallback,
+      ...saved,
+      name: profileDisplayName(user, saved?.name, base.name),
+      email: fallback.email,
+    };
     if (role === "student" && typeof parsed.subtitle === "string") {
       parsed.subtitle = parsed.subtitle.replace(/\s*·\s*Student$/i, "");
     }
@@ -2520,7 +2528,7 @@ function useRoleProfile(role: RoleId): UserProfileOverride {
     sync();
     window.addEventListener("availaroom-profile-updated", sync);
     return () => window.removeEventListener("availaroom-profile-updated", sync);
-  }, [role, user?.id, user?.email]);
+  }, [role, user?.id, user?.email, user?.displayName]);
   return prof;
 }
 
@@ -2590,7 +2598,7 @@ function AppShell({
     setUserProfile(loaded);
     setProfileMenuOpen(false);
     setProfileModal(null);
-  }, [role, auth.user?.id, auth.user?.email]);
+  }, [role, auth.user?.id, auth.user?.email, auth.user?.displayName]);
 
   const persistProfile = (next: UserProfileOverride) => {
     setUserProfile(next);
@@ -2952,7 +2960,11 @@ function AppShell({
             className="booking-modal profile-modal"
             onSubmit={(e) => {
               e.preventDefault();
-              const cleaned = draftName.trim() || profile.name;
+              const cleaned = cleanDisplayName(draftName);
+              if (!cleaned) {
+                setProfileError("Enter a display name instead of an email address.");
+                return;
+              }
               persistProfile({
                 ...userProfile,
                 name: cleaned,
@@ -3007,6 +3019,7 @@ function AppShell({
                 type="text"
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
+                maxLength={120}
                 required
               />
             </label>
@@ -5320,7 +5333,7 @@ function StudentDashboard({
 }) {
   const isMobile = useIsMobile();
   const studentProfile = useRoleProfile("student");
-  const studentFirstName = studentProfile.name.trim().split(/\s+/)[0] || "Juan";
+  const studentDisplayName = studentProfile.name;
   const [nav, setNav] = useState("directory");
   const [view, setView] = useState<"list" | "map">("map");
   const effectiveView = isMobile ? "list" : view;
@@ -5452,7 +5465,7 @@ function StudentDashboard({
         <>
           <div className="page-heading">
             <div>
-              <h1>Good morning, {studentFirstName}</h1>
+              <h1>Good morning, {studentDisplayName}</h1>
               <p>{studentProfile.subtitle} · San Bartolome Campus (Asia/Manila)</p>
             </div>
             <div className="heading-actions">
@@ -7966,19 +7979,32 @@ function AdminDashboard({
   );
 }
 
+function AuthTransition({ signingIn }: { signingIn: boolean }) {
+  return (
+    <main className="min-h-dvh flex flex-col items-center justify-center gap-4 px-6 text-center">
+      <div aria-hidden="true" className="size-10 rounded-full border-[3px] border-[var(--line)] border-t-[var(--burgundy)] motion-safe:animate-spin" />
+      <div role="status" aria-live="polite" aria-busy="true" className="flex flex-col gap-2">
+        <h1 className="text-xl font-bold">{signingIn ? "Signing you in…" : "Getting AvailaRoom ready…"}</h1>
+        <p className="text-sm text-[var(--muted)]">Establishing your secure session.</p>
+      </div>
+    </main>
+  );
+}
+
 export default function App() {
   const auth = useAuth();
-  const [requestedScreen, setRequestedScreen] = useState<Screen>(
-    () => window.location.pathname.endsWith("/auth/callback") ? "login" : "landing",
+  // "auto" is different from an explicit visit to the public home page.
+  const [requestedScreen, setRequestedScreen] = useState<RequestedScreen>(
+    () => window.location.pathname.endsWith("/auth/callback") ? "login" : "auto",
   );
   useEffect(() => {
     if (auth.status === "active" && auth.role) setRequestedScreen(auth.role);
   }, [auth.status, auth.role, auth.user?.id]);
 
-  const publicState = ["signed-out", "unconfigured", "loading"].includes(auth.status);
-  const screen: Screen = auth.status === "active" && auth.role
-    ? requestedScreen === "landing" ? "landing" : auth.role
-    : publicState && requestedScreen === "landing" && !auth.error && !auth.notice ? "landing" : "login";
+  const screen = resolveAuthScreen(auth, requestedScreen);
+  if (screen === "transition") {
+    return <AuthTransition signingIn={requestedScreen === "login" || !!auth.user} />;
+  }
   const go = (next: Screen) => {
     if (next === "login" && auth.user) void auth.signOut();
     setRequestedScreen(next === "landing" || next === "login" ? next : auth.status === "active" && auth.role ? auth.role : "login");

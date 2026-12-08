@@ -1,5 +1,5 @@
 export type AppRole = "student" | "instructor" | "security" | "admin";
-export type AuthUser = { id: string; email?: string };
+export type AuthUser = { id: string; email?: string; displayName?: string };
 export type Membership = { user_id: string; role: AppRole; status: "active" | "suspended" };
 export type AuthStatus =
   | "loading"

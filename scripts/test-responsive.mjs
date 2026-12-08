@@ -15,17 +15,31 @@ const name = "Alexandria Marie Del Rosario Long Test Name";
 const sizes = [[1440,900],[1024,768],[820,1180],[768,1024],[390,844],[320,568]];
 let server, chrome, session;
 
-async function request(path, method="GET", body) {
-  const response=await fetch(driver+path,{
-    method,headers:{"Content-Type":"application/json"},
-    ...(body===undefined?{}:{body:JSON.stringify(body)}),
-    signal:AbortSignal.timeout(15000),
-  });
-  const result=await response.json();
-  if(!response.ok||result.value?.error) throw new Error("WebDriver: "+(result.value?.message||response.status));
-  return result.value;
+// Browser launch can be slow on a busy CI runner. Keep HTTP deadlines longer
+// than the corresponding WebDriver page-load/script limits, but always bounded.
+const STARTUP_TIMEOUT_MS=90_000;
+const COMMAND_TIMEOUT_MS=45_000;
+const STATUS_TIMEOUT_MS=2_000;
+const CLEANUP_TIMEOUT_MS=10_000;
+async function request(path, method="GET", body, timeout=COMMAND_TIMEOUT_MS) {
+  const command=method+" "+path.replace(/^\/session\/[^/]+/,"/session/:id");
+  try {
+    const response=await fetch(driver+path,{
+      method,headers:{"Content-Type":"application/json"},
+      ...(body===undefined?{}:{body:JSON.stringify(body)}),
+      signal:AbortSignal.timeout(timeout),
+    });
+    const result=await response.json();
+    if(!response.ok||result.value?.error) throw new Error("WebDriver: "+(result.value?.message||response.status));
+    return result.value;
+  } catch(error) {
+    if(error?.name==="TimeoutError"||error?.name==="AbortError") {
+      throw new Error(command+" exceeded "+timeout+"ms",{cause:error});
+    }
+    throw new Error(command+" failed: "+(error?.message||String(error)),{cause:error});
+  }
 }
-const wd=(path,method="GET",body)=>request("/session/"+session+path,method,body);
+const wd=(path,method="GET",body,timeout)=>request("/session/"+session+path,method,body,timeout);
 const execute=(fn,...args)=>wd("/execute/sync","POST",{script:"return ("+fn.toString()+").apply(null,arguments);",args});
 const present=selector=>execute(s=>!!document.querySelector(s),selector);
 const visible=selector=>execute(s=>{
@@ -110,7 +124,7 @@ try{
   // Independent Vite configuration, bound only to localhost. The mock is not
   // referenced by src/ or the real vite.config.ts, and cannot enter normal builds.
   server=await createServer({
-    configFile:false,envFile:false,
+    configFile:false,envDir:false,
     plugins:[react(),tailwindcss()],
     resolve:{alias:[{find:"./auth/AuthProvider",replacement:resolve("tests/browser/auth-fixture.tsx")},{find:"@",replacement:resolve("src")}]},
     server:{host:"127.0.0.1",port:4181,strictPort:true},
@@ -120,12 +134,17 @@ try{
   chrome.stdout.on("data",data=>process.stdout.write(data));
   chrome.stderr.on("data",data=>process.stderr.write(data));
   chrome.on("error",error=>console.error("ChromeDriver:",error.message));
-  await waitFor(async()=>(await request("/status")).ready,"ChromeDriver");
-  const options={args:["--headless","--no-sandbox","--disable-dev-shm-usage","--window-size=1440,900"]};
+  await waitFor(async()=>(await request("/status","GET",undefined,STATUS_TIMEOUT_MS)).ready,"ChromeDriver");
+  const options={args:["--headless","--no-sandbox","--disable-dev-shm-usage","--no-first-run","--no-default-browser-check","--window-size=1440,900"]};
   if(process.env.CHROME_BINARY)options.binary=process.env.CHROME_BINARY;
-  session=(await request("/session","POST",{capabilities:{alwaysMatch:{
+  console.log("ChromeDriver ready; creating browser session (90s maximum).");
+  const created=await request("/session","POST",{capabilities:{alwaysMatch:{
     browserName:"chrome","goog:chromeOptions":options,"goog:loggingPrefs":{browser:"ALL"},timeouts:{pageLoad:30000,script:15000}
-  }}})).sessionId;
+  }}},STARTUP_TIMEOUT_MS);
+  assert.equal(typeof created?.sessionId,"string","ChromeDriver must return a session ID");
+  assert(created.sessionId.length>0,"ChromeDriver returned an empty session ID");
+  session=created.sessionId;
+  console.log("Browser session created; loading dashboard.");
   await setViewport(1440,900);
   await wd("/url","POST",{url:app+"/"});
   await waitFor(()=>visible('.workspace[data-screen="student"]'),"student dashboard");
@@ -172,7 +191,7 @@ try{
   assert.deepEqual(logs.filter(log=>log.level==="SEVERE"&&log.source==="javascript"),[],"No uncaught JavaScript errors");
   console.log("Responsive UI audit passed with fictional user context.");
 }finally{
-  if(session)try{await wd("","DELETE");}catch{}
+  if(session)try{await wd("","DELETE",undefined,CLEANUP_TIMEOUT_MS);}catch(error){console.warn("Browser session cleanup:",error.message);}
   chrome?.kill();
   await server?.close();
 }

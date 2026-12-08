@@ -1,0 +1,211 @@
+name: Pre-release CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, ci/pre-release-checks]
+  workflow_dispatch:
+  schedule:
+    - cron: '23 2 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pre-release-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: 'true'
+  NODE_VERSION: '22'
+  PNPM_VERSION: '10.34.3'
+
+jobs:
+  app:
+    name: App verification (${{ matrix.mode }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [dev, preview]
+    steps:
+      - name: Checkout application and Git LFS assets
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: true
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Install pinned pnpm
+        run: npm install --global --ignore-scripts "pnpm@$PNPM_VERSION"
+      - name: Install locked dependencies
+        id: install
+        run: pnpm install --frozen-lockfile
+      - name: TypeScript check
+        if: matrix.mode == 'preview'
+        run: pnpm exec tsc --noEmit
+      - name: Production build
+        id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.mode == 'preview' }}
+        run: |
+          pnpm run build
+          test -s dist/index.html
+      - name: Start server and verify React in headless Chrome
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.mode == 'dev' || steps.build.outcome == 'success') }}
+        shell: bash
+        env:
+          APP_MODE: ${{ matrix.mode }}
+        run: |
+          set -euo pipefail
+          temp_dir=$(mktemp -d)
+          server_pid=''
+          driver_pid=''
+          session=''
+          driver=http://127.0.0.1:9515
+          app=http://127.0.0.1:4173
+          cleanup() {
+            rc=$?
+            trap - EXIT
+            if [ -n "$session" ]; then
+              curl -sS --max-time 5 -X DELETE "$driver/session/$session" >/dev/null || true
+            fi
+            if [ -n "$driver_pid" ]; then kill -- "-$driver_pid" 2>/dev/null || true; fi
+            if [ -n "$server_pid" ]; then kill -- "-$server_pid" 2>/dev/null || true; fi
+            if [ "$rc" -ne 0 ]; then
+              echo '--- Vite log ---'
+              tail -n 100 "$temp_dir/vite.log" 2>/dev/null || true
+              echo '--- ChromeDriver log ---'
+              tail -n 100 "$temp_dir/driver.log" 2>/dev/null || true
+            fi
+            rm -rf "$temp_dir"
+            exit "$rc"
+          }
+          trap cleanup EXIT
+
+          command -v google-chrome
+          command -v chromedriver
+          setsid pnpm run "$APP_MODE" --host 127.0.0.1 --port 4173 --strictPort >"$temp_dir/vite.log" 2>&1 &
+          server_pid=$!
+          ready=false
+          for attempt in $(seq 1 45); do
+            if curl -fsS --max-time 2 "$app/" -o "$temp_dir/index.html"; then
+              ready=true
+              break
+            fi
+            kill -0 "$server_pid" 2>/dev/null || break
+            sleep 1
+          done
+          test "$ready" = true
+          grep -F 'id="root"' "$temp_dir/index.html"
+          if [ "$APP_MODE" = dev ]; then
+            curl -fsS --max-time 20 "$app/src/main.tsx" -o /dev/null
+          fi
+
+          setsid chromedriver --port=9515 >"$temp_dir/driver.log" 2>&1 &
+          driver_pid=$!
+          ready=false
+          for attempt in $(seq 1 20); do
+            if curl -fsS --max-time 2 "$driver/status" | jq -e '.value.ready == true' >/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+          session=$(curl -fsS --max-time 30 -H 'Content-Type: application/json' \
+            -d '{"capabilities":{"alwaysMatch":{"browserName":"chrome","goog:chromeOptions":{"args":["--headless","--no-sandbox","--disable-dev-shm-usage","--window-size=1440,900"]},"goog:loggingPrefs":{"browser":"ALL"},"timeouts":{"pageLoad":30000,"script":10000}}}}' \
+            "$driver/session" | jq -er '.value.sessionId')
+          curl -fsS --max-time 40 -H 'Content-Type: application/json' \
+            -d "$(jq -nc --arg url "$app/" '{url:$url}')" "$driver/session/$session/url" >/dev/null
+
+          execute() {
+            curl -fsS --max-time 15 -H 'Content-Type: application/json' \
+              -d "$(jq -nc --arg script "$1" '{script:$script,args:[]}')" \
+              "$driver/session/$session/execute/sync" | jq -e '.value == true' >/dev/null
+          }
+          wait_for() {
+            for attempt in $(seq 1 30); do
+              if execute "$1"; then return 0; fi
+              sleep 1
+            done
+            return 1
+          }
+          wait_for 'return document.querySelector("#steps-title")?.textContent?.trim() === "Find an open room in three steps" && document.querySelector(".hero-photo")?.naturalWidth > 0 && !document.querySelector(".booking-modal[role=alert]");'
+          echo "Landing page rendered and campus image loaded ($APP_MODE)."
+          execute 'const button = document.querySelector(".hero-actions .btn-glass"); if (!button) return false; button.click(); return true;'
+          wait_for 'return document.querySelector(".login-page h1")?.textContent?.trim() === "Sign in to AvailaRoom" && !document.querySelector(".booking-modal[role=alert]");'
+          echo "Login navigation rendered ($APP_MODE). This does not validate real authentication."
+          curl -fsS --max-time 15 -H 'Content-Type: application/json' -d '{"type":"browser"}' \
+            "$driver/session/$session/log" >"$temp_dir/browser.json"
+          # Fail on uncaught JavaScript errors, not unrelated external asset/network warnings.
+          if jq -e '.value | any(.level == "SEVERE" and .source == "javascript")' "$temp_dir/browser.json" >/dev/null; then
+            jq -r '.value[] | select(.level == "SEVERE" and .source == "javascript") | .message' "$temp_dir/browser.json"
+            exit 1
+          fi
+
+  dependency-audit:
+    name: Dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Install pinned pnpm
+        run: npm install --global --ignore-scripts "pnpm@$PNPM_VERSION"
+      - name: Audit production and development dependencies
+        run: pnpm audit --audit-level moderate
+
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Download and verify Gitleaks
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            -o "$archive"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan reachable Git history (redacted)
+        run: '"$RUNNER_TEMP/gitleaks" git --log-opts="--all" --redact=100 --no-banner --exit-code=1 .'
+
+  codeql:
+    name: CodeQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Initialize JavaScript and TypeScript analysis
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: javascript-typescript
+          build-mode: none
+          queries: security-extended
+      - name: Analyze and publish security findings
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:javascript-typescript

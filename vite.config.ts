@@ -1,4 +1,5 @@
-import { defineConfig, type HtmlTagDescriptor, type Plugin } from "vite";
+import { defineConfig, loadEnv, type HtmlTagDescriptor, type Plugin } from "vite";
+import { readAuthConfig } from "./src/auth/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import fs from "node:fs";
@@ -8,6 +9,17 @@ import siteConfiguration from "./.figma/make/site.json";
 
 // Vite config — https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
+  const publicEnv = loadEnv(mode, process.cwd(), "VITE_");
+  const configured = ["VITE_SUPABASE_URL", "VITE_SUPABASE_PUBLISHABLE_KEY", "VITE_APP_URL"].some((key) => publicEnv[key]);
+  // Reject accidental credential exposure before Vite can inline the value into a bundle.
+  if (Object.entries(publicEnv).some(([name, value]) => /SECRET|SERVICE_ROLE|PASSWORD|PRIVATE_KEY/i.test(name) || value.startsWith("sb_secret_"))) {
+    throw new Error("Private credentials cannot be placed in VITE_* variables. Use the Supabase/provider dashboards for secrets.");
+  }
+  if (configured) {
+    let origin = "";
+    try { origin = new URL(publicEnv.VITE_APP_URL).origin; } catch { /* invalid config rejected below */ }
+    if (!readAuthConfig(publicEnv, origin)) throw new Error("Invalid public auth configuration. Check .env.example; all three public settings are required.");
+  }
   // .figma/make/deploy-preview passes `--mode development` for cached-preview builds.
   const emitSourcemaps = mode === "development";
 

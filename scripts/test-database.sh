@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Connect only to an empty disposable test DB. Never use a Supabase project URL.
+: "${AVAILAROOM_TEST_DATABASE_URL:?Set a disposable PostgreSQL URL for database availaroom_auth_test}"
+repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+
+safe_target=$(psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc \
+  "select current_database() = 'availaroom_auth_test' and not exists (select 1 from pg_namespace where nspname = 'auth');")
+if [[ "$safe_target" != t ]]; then
+  echo 'Refusing to bootstrap: requires an empty disposable database named availaroom_auth_test.' >&2
+  exit 1
+fi
+
+psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
+  -f "$repo_dir/supabase/tests/bootstrap.sql"
+for migration in "$repo_dir"/supabase/migrations/*.sql; do
+  psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+done
+psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
+  -f "$repo_dir/supabase/tests/security.sql"

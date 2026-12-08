@@ -7,9 +7,12 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "format": "oxfmt"
+    "format": "oxfmt",
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.120.0",
     "gsap": "^3.15.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
@@ -23,6 +26,7 @@
     "oxfmt": "^0.76.0",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.0",
-    "vite": "^8.1.7"
+    "vite": "^8.1.7",
+    "vitest": "5.1.2"
   }
 }

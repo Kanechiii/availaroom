@@ -1,0 +1,72 @@
+import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { readAuthConfig } from "./config";
+import { AuthController } from "./controller";
+import { createAuthGateway } from "./supabase";
+import type { AuthState } from "./types";
+
+const config = readAuthConfig(import.meta.env, window.location.origin);
+const store = new AuthController(config ? createAuthGateway(config) : null, config, {
+  href: () => window.location.href,
+  replace: (url) => window.history.replaceState(null, "", url),
+  navigate: (url) => window.location.assign(url),
+});
+
+type AuthContextValue = AuthState &
+  Pick<
+    AuthController,
+    | "signInWithPassword"
+    | "signInWithOAuth"
+    | "requestPasswordReset"
+    | "updatePassword"
+    | "signOut"
+    | "refreshAccess"
+  >;
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  useEffect(() => {
+    void store.start();
+    let lastCheck = 0;
+    const recheck = () => {
+      const current = store.getSnapshot();
+      if (
+        document.visibilityState !== "visible" ||
+        !current.user ||
+        current.busy ||
+        current.status === "recovery"
+      )
+        return;
+      if (Date.now() - lastCheck < 30_000) return;
+      lastCheck = Date.now();
+      void store.refreshAccess();
+    };
+    window.addEventListener("focus", recheck);
+    document.addEventListener("visibilitychange", recheck);
+    return () => {
+      window.removeEventListener("focus", recheck);
+      document.removeEventListener("visibilitychange", recheck);
+    };
+  }, []);
+  return (
+    <AuthContext.Provider
+      value={{
+        ...state,
+        signInWithPassword: store.signInWithPassword,
+        signInWithOAuth: store.signInWithOAuth,
+        requestPasswordReset: store.requestPasswordReset,
+        updatePassword: store.updatePassword,
+        signOut: store.signOut,
+        refreshAccess: store.refreshAccess,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const auth = useContext(AuthContext);
+  if (!auth) throw new Error("Authentication context is unavailable.");
+  return auth;
+}

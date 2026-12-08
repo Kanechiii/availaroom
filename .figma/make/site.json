@@ -1,0 +1,11 @@
+{
+  "title": "availaroom",
+  "description": "Helps QCU students and staff find rooms, check real-time availability, view schedules, and manage reservations, while giving administrators tools to monitor and coordinate campus spaces.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": true
+  }
+}

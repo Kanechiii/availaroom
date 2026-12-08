@@ -2,9 +2,9 @@ name: Pre-release CI
 
 on:
   pull_request:
-    branches: [main]
-  push:
     branches: [main, ci/pre-release-checks]
+  push:
+    branches: [main, ci/pre-release-checks, feat/supabase-auth]
   workflow_dispatch:
   schedule:
     - cron: '23 2 * * 1'
@@ -49,6 +49,9 @@ jobs:
       - name: TypeScript check
         if: matrix.mode == 'preview'
         run: pnpm exec tsc --noEmit
+      - name: Authentication regression tests
+        if: matrix.mode == 'preview'
+        run: pnpm test
       - name: Production build
         id: build
         if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.mode == 'preview' }}
@@ -140,6 +143,8 @@ jobs:
           execute 'const button = document.querySelector(".hero-actions .btn-glass"); if (!button) return false; button.click(); return true;'
           wait_for 'return document.querySelector(".login-page h1")?.textContent?.trim() === "Sign in to AvailaRoom" && !document.querySelector(".booking-modal[role=alert]");'
           echo "Login navigation rendered ($APP_MODE). This does not validate real authentication."
+          execute 'return !document.querySelector(".login-card .roles") && [...document.querySelectorAll(".sso-btn")].every(button => button.disabled) && !document.querySelector(".workspace[data-screen]");'
+          echo "Unconfigured authentication fails closed and exposes no role selector."
           curl -fsS --max-time 15 -H 'Content-Type: application/json' -d '{"type":"browser"}' \
             "$driver/session/$session/log" >"$temp_dir/browser.json"
           # Fail on uncaught JavaScript errors, not unrelated external asset/network warnings.
@@ -147,6 +152,33 @@ jobs:
             jq -r '.value[] | select(.level == "SEVERE" and .source == "javascript") | .message' "$temp_dir/browser.json"
             exit 1
           fi
+
+  database-security:
+    name: Database access policies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: availaroom_auth_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d availaroom_auth_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test RLS, grants, suspension, and SQL injection regression
+        env:
+          AVAILAROOM_TEST_DATABASE_URL: postgresql://postgres:ci-only-password@127.0.0.1:5432/availaroom_auth_test
+        run: bash scripts/test-database.sh
 
   dependency-audit:
     name: Dependency audit

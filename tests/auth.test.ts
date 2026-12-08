@@ -1,0 +1,322 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { readAuthConfig, readCallback, type AuthConfig } from "../src/auth/config";
+import { AuthController } from "../src/auth/controller";
+import { publicAuthError } from "../src/auth/errors";
+import type { AuthGateway, Membership } from "../src/auth/types";
+
+const config: AuthConfig = {
+  supabaseUrl: "https://project.supabase.co",
+  publishableKey: "sb_publishable_test",
+  appUrl: "https://app.example/",
+  callbackUrl: "https://app.example/auth/callback",
+};
+const user = { id: "10000000-0000-4000-8000-000000000001", email: "student@example.edu" };
+const membership: Membership = { user_id: user.id, role: "student", status: "active" };
+const stores: AuthController[] = [];
+afterEach(() => {
+  stores.splice(0).forEach((store) => store.dispose());
+  vi.useRealTimers();
+});
+
+function fixture(href = config.appUrl) {
+  let callback: (event: string) => void = () => {};
+  const gateway = {
+    getUser: vi.fn<AuthGateway["getUser"]>().mockResolvedValue(null),
+    getMembership: vi.fn<AuthGateway["getMembership"]>().mockResolvedValue(null),
+    exchangeCode: vi.fn<AuthGateway["exchangeCode"]>().mockResolvedValue(undefined),
+    signIn: vi.fn<AuthGateway["signIn"]>().mockResolvedValue(undefined),
+    oauthUrl: vi
+      .fn<AuthGateway["oauthUrl"]>()
+      .mockResolvedValue(`${config.supabaseUrl}/auth/v1/authorize?provider=google`),
+    requestReset: vi.fn<AuthGateway["requestReset"]>().mockResolvedValue(undefined),
+    updatePassword: vi.fn<AuthGateway["updatePassword"]>().mockResolvedValue(undefined),
+    signOut: vi.fn<AuthGateway["signOut"]>().mockResolvedValue(undefined),
+    clearLocalSession: vi.fn<AuthGateway["clearLocalSession"]>(),
+    listen: vi.fn<AuthGateway["listen"]>().mockImplementation((listener) => {
+      callback = listener;
+      return () => {};
+    }),
+  };
+  const browser = { href: () => href, replace: vi.fn(), navigate: vi.fn() };
+  const store = new AuthController(gateway, config, browser);
+  stores.push(store);
+  return { store, gateway, browser, event: (event: string) => callback(event) };
+}
+
+describe("public config and callback boundaries", () => {
+  const env = {
+    VITE_SUPABASE_URL: config.supabaseUrl,
+    VITE_SUPABASE_PUBLISHABLE_KEY: config.publishableKey,
+    VITE_APP_URL: config.appUrl,
+  };
+  it("fails closed when config is absent or the key is privileged", () => {
+    expect(readAuthConfig({}, "https://app.example")).toBeNull();
+    expect(
+      readAuthConfig(
+        { ...env, VITE_SUPABASE_PUBLISHABLE_KEY: "sb_secret_do_not_ship" },
+        "https://app.example",
+      ),
+    ).toBeNull();
+    expect(
+      readAuthConfig(
+        { ...env, VITE_SUPABASE_PUBLISHABLE_KEY: "eyJlegacyJwt" },
+        "https://app.example",
+      ),
+    ).toBeNull();
+  });
+  it("requires the configured app origin and production HTTPS", () => {
+    expect(readAuthConfig(env, "https://evil.example")).toBeNull();
+    expect(
+      readAuthConfig(
+        { ...env, VITE_SUPABASE_URL: "http://project.supabase.co" },
+        "https://app.example",
+      ),
+    ).toBeNull();
+    expect(
+      readAuthConfig(
+        { ...env, VITE_APP_URL: "https://user:password@app.example" },
+        "https://app.example",
+      ),
+    ).toBeNull();
+  });
+  it("supports a fixed localhost callback and subpath", () => {
+    expect(
+      readAuthConfig(
+        { ...env, VITE_APP_URL: "http://localhost:8443/rooms" },
+        "http://localhost:8443",
+      )?.callbackUrl,
+    ).toBe("http://localhost:8443/rooms/auth/callback");
+  });
+  it("ignores arbitrary code parameters outside the callback", () => {
+    expect(readCallback(`${config.appUrl}?code=unrelated`, config)).toBeNull();
+    expect(readCallback(`https://evil.example/auth/callback?code=unrelated`, config)).toBeNull();
+  });
+});
+
+describe("authentication and approval", () => {
+  it("leaves missing config unavailable", async () => {
+    const store = new AuthController(null, null, {
+      href: () => config.appUrl,
+      replace() {},
+      navigate() {},
+    });
+    stores.push(store);
+    await store.start();
+    await store.signInWithPassword("a@example.edu", "irrelevant");
+    expect(store.getSnapshot().status).toBe("unconfigured");
+    expect(store.getSnapshot().role).toBeNull();
+  });
+  it("bootstraps a signed-out browser without an access query", async () => {
+    const { store, gateway } = fixture();
+    await store.start();
+    expect(store.getSnapshot().status).toBe("signed-out");
+    expect(gateway.getMembership).not.toHaveBeenCalled();
+  });
+  it("requires explicit membership even when identity is valid", async () => {
+    const { store, gateway } = fixture();
+    gateway.getUser.mockResolvedValue({ ...user, user_metadata: { role: "admin" } } as typeof user);
+    await store.start();
+    expect(store.getSnapshot()).toMatchObject({ status: "pending", role: null });
+    expect(gateway.getMembership).toHaveBeenCalledWith(user.id);
+  });
+  it.each(["student", "instructor", "security", "admin"] as const)(
+    "uses only approved database role %s",
+    async (role) => {
+      const { store, gateway } = fixture();
+      gateway.getUser.mockResolvedValue(user);
+      gateway.getMembership.mockResolvedValue({ ...membership, role });
+      await store.start();
+      expect(store.getSnapshot()).toMatchObject({ status: "active", role });
+    },
+  );
+  it("denies suspended members and unrecognized/mismatched access records", async () => {
+    const { store, gateway } = fixture();
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getMembership.mockResolvedValue({ ...membership, status: "suspended" });
+    await store.start();
+    expect(store.getSnapshot()).toMatchObject({ status: "suspended", role: null });
+    gateway.getMembership.mockResolvedValue({ ...membership, user_id: "someone-else" });
+    await store.refreshAccess();
+    expect(store.getSnapshot()).toMatchObject({ status: "error", role: null });
+    gateway.getMembership.mockResolvedValue({ ...membership, role: "superuser" } as Membership);
+    await store.refreshAccess();
+    expect(store.getSnapshot()).toMatchObject({ status: "error", role: null });
+  });
+  it("revokes visible access on a failed recheck and allows explicit retry", async () => {
+    const { store, gateway } = fixture();
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getMembership.mockResolvedValue(membership);
+    await store.start();
+    gateway.getMembership.mockRejectedValueOnce(new TypeError("raw network/internal details"));
+    await store.refreshAccess();
+    expect(store.getSnapshot()).toMatchObject({ status: "error", role: null });
+    expect(store.getSnapshot().error).not.toContain("raw");
+    await store.refreshAccess();
+    expect(store.getSnapshot()).toMatchObject({ status: "active", role: "student" });
+  });
+  it("cannot restore a dashboard from a response arriving after logout", async () => {
+    const { store, gateway } = fixture();
+    await store.start();
+    gateway.getUser.mockResolvedValue(user);
+    let resolve!: (value: Membership) => void;
+    gateway.getMembership.mockReturnValue(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    const refresh = store.refreshAccess();
+    await Promise.resolve();
+    await store.signOut();
+    resolve(membership);
+    await refresh;
+    expect(store.getSnapshot()).toMatchObject({ status: "signed-out", user: null, role: null });
+  });
+  it("never calls the API from within the auth event callback", async () => {
+    vi.useFakeTimers();
+    const { store, gateway, event } = fixture();
+    await store.start();
+    gateway.getUser.mockClear();
+    event("TOKEN_REFRESHED");
+    expect(gateway.getUser).not.toHaveBeenCalled();
+    await vi.runAllTimersAsync();
+    expect(gateway.getUser).toHaveBeenCalledTimes(1);
+  });
+  it("preserves password bytes and prevents double submission", async () => {
+    const { store, gateway } = fixture();
+    await store.start();
+    let resolve!: () => void;
+    gateway.signIn.mockReturnValue(
+      new Promise<void>((done) => {
+        resolve = done;
+      }),
+    );
+    const first = store.signInWithPassword(" user@example.edu ", "  exact password  ");
+    await store.signInWithPassword("user@example.edu", "second");
+    expect(gateway.signIn).toHaveBeenCalledTimes(1);
+    expect(gateway.signIn).toHaveBeenCalledWith("user@example.edu", "  exact password  ");
+    resolve();
+    await first;
+    expect(store.getSnapshot().busy).toBe(false);
+  });
+});
+
+describe("PKCE and provider redirects", () => {
+  it("scrubs the callback and exchanges a single-use code once under double initialization", async () => {
+    const { store, gateway, browser } = fixture(
+      `${config.callbackUrl}?code=single-use&next=https://evil.example`,
+    );
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getMembership.mockResolvedValue(membership);
+    await Promise.all([store.start(), store.start()]);
+    expect(gateway.exchangeCode).toHaveBeenCalledTimes(1);
+    expect(browser.replace).toHaveBeenCalledWith(config.appUrl);
+    expect(browser.replace.mock.invocationCallOrder[0]).toBeLessThan(
+      gateway.exchangeCode.mock.invocationCallOrder[0],
+    );
+    expect(store.getSnapshot().status).toBe("active");
+  });
+  it("fails closed after cancelled consent without displaying provider text", async () => {
+    const { store, gateway, browser } = fixture(
+      `${config.callbackUrl}?error=access_denied&error_description=secret-provider-detail`,
+    );
+    await store.start();
+    expect(gateway.exchangeCode).not.toHaveBeenCalled();
+    expect(gateway.getUser).not.toHaveBeenCalled();
+    expect(store.getSnapshot()).toMatchObject({ status: "signed-out", role: null });
+    expect(store.getSnapshot().error).toContain("cancelled");
+    expect(store.getSnapshot().error).not.toContain("secret");
+    expect(browser.replace).toHaveBeenCalledWith(config.appUrl);
+  });
+  it("rejects implicit bearer-token callbacks", async () => {
+    const { store, gateway } = fixture(
+      `${config.callbackUrl}#access_token=do-not-accept&refresh_token=secret`,
+    );
+    await store.start();
+    expect(store.getSnapshot()).toMatchObject({ status: "signed-out", role: null });
+    expect(gateway.exchangeCode).not.toHaveBeenCalled();
+  });
+  it("handles an expired/missing PKCE verifier safely", async () => {
+    const { store, gateway } = fixture(`${config.callbackUrl}?code=expired`);
+    gateway.exchangeCode.mockRejectedValue({
+      code: "pkce_code_verifier_not_found",
+      message: "sensitive detail",
+    });
+    await store.start();
+    expect(store.getSnapshot().status).toBe("signed-out");
+    expect(store.getSnapshot().error).toContain("different browser");
+  });
+  it.each(["google", "azure"] as const)("passes the fixed callback to %s", async (provider) => {
+    const { store, gateway, browser } = fixture();
+    await store.start();
+    await store.signInWithOAuth(provider);
+    expect(gateway.oauthUrl).toHaveBeenCalledWith(provider, config.callbackUrl);
+    expect(browser.navigate).toHaveBeenCalledOnce();
+  });
+  it("refuses an unexpected OAuth redirect destination", async () => {
+    const { store, gateway, browser } = fixture();
+    await store.start();
+    gateway.oauthUrl.mockResolvedValue("https://evil.example/auth/v1/authorize");
+    await store.signInWithOAuth("google");
+    expect(browser.navigate).not.toHaveBeenCalled();
+    expect(store.getSnapshot().error).toBeTruthy();
+  });
+});
+
+describe("recovery and safe errors", () => {
+  it("does not reveal unknown-email recovery requests", async () => {
+    const { store, gateway } = fixture();
+    await store.start();
+    gateway.requestReset.mockRejectedValue({ code: "user_not_found" });
+    expect(await store.requestPasswordReset("unknown@example.edu")).toBe(true);
+    expect(gateway.requestReset).toHaveBeenCalledWith(
+      "unknown@example.edu",
+      `${config.callbackUrl}?flow=recovery`,
+    );
+  });
+  it("does not permit password updates outside a recovery session", async () => {
+    const { store, gateway } = fixture();
+    await store.start();
+    expect(await store.updatePassword("a long new password")).toBe(false);
+    expect(gateway.updatePassword).not.toHaveBeenCalled();
+  });
+  it("enforces the recovery minimum and signs out after a successful update", async () => {
+    const { store, gateway } = fixture(`${config.callbackUrl}?code=recovery&flow=recovery`);
+    gateway.getUser.mockResolvedValue(user);
+    await store.start();
+    expect(store.getSnapshot().status).toBe("recovery");
+    expect(await store.updatePassword("short")).toBe(false);
+    expect(gateway.updatePassword).not.toHaveBeenCalled();
+    expect(await store.updatePassword("  long new password  ")).toBe(true);
+    expect(gateway.updatePassword).toHaveBeenCalledWith("  long new password  ");
+    expect(store.getSnapshot()).toMatchObject({ status: "signed-out", user: null, role: null });
+    expect(gateway.clearLocalSession).toHaveBeenCalled();
+  });
+  it("reports a changed password accurately if server revocation then fails", async () => {
+    const { store, gateway } = fixture(`${config.callbackUrl}?code=recovery&flow=recovery`);
+    gateway.getUser.mockResolvedValue(user);
+    gateway.signOut.mockRejectedValue(new TypeError("offline"));
+    await store.start();
+    expect(await store.updatePassword("a long new password")).toBe(true);
+    expect(store.getSnapshot().notice).toContain("Password updated");
+    expect(store.getSnapshot().error).toContain("revocation");
+    expect(store.getSnapshot().status).toBe("signed-out");
+  });
+  it("clears local access even when server logout cannot be confirmed", async () => {
+    const { store, gateway } = fixture();
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getMembership.mockResolvedValue(membership);
+    await store.start();
+    gateway.signOut.mockRejectedValue(new TypeError("offline"));
+    await store.signOut();
+    expect(store.getSnapshot()).toMatchObject({ status: "signed-out", role: null, user: null });
+    expect(gateway.clearLocalSession).toHaveBeenCalled();
+  });
+  it("maps rate limits without echoing raw server messages", () => {
+    expect(publicAuthError({ status: 429, message: "token=secret" })).toContain(
+      "Too many attempts",
+    );
+    expect(
+      publicAuthError({ code: "unexpected", message: "SQL/private information" }),
+    ).not.toContain("SQL");
+  });
+});

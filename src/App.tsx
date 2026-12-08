@@ -10,6 +10,8 @@ import {
   useState,
 } from "react";
 import gsap from "gsap";
+import { useAuth } from "./auth/AuthProvider";
+import type { AuthUser } from "./auth/types";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import qcuMainBuilding from "./assets/qcu-main-building.jpg";
 import qcuAdminBuilding from "./assets/qcu-admin-building.jpg";
@@ -48,7 +50,7 @@ class AppErrorBoundary extends Component<
         <div className="modal-backdrop">
           <div className="booking-modal" role="alert">
             <h2>Something went wrong</h2>
-            <p>{this.state.message}</p>
+            <p>The page could not be displayed. Please reload and try again.</p>
             <button
               type="button"
               className="btn btn-primary modal-submit"
@@ -503,6 +505,7 @@ function AvailaRoomMark({
 function Brand({ inverse = false, onClick }: { inverse?: boolean; onClick?: () => void }) {
   return (
     <button
+      type="button"
       className={`brand ${inverse ? "brand-inverse" : ""}`}
       onClick={onClick}
       aria-label="AvailaRoom home"
@@ -523,6 +526,7 @@ function Brand({ inverse = false, onClick }: { inverse?: boolean; onClick?: () =
 function ThemeButton({ dark, toggle }: { dark: boolean; toggle: () => void }) {
   return (
     <button
+      type="button"
       className="icon-btn"
       onClick={toggle}
       aria-label={`Switch to ${dark ? "light" : "dark"} mode`}
@@ -1300,63 +1304,168 @@ function Login({
   dark: boolean;
   toggleTheme: () => void;
 }) {
-  const [role, setRole] = useState<RoleId>("student");
+  const auth = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [ssoPending, setSsoPending] = useState<"Google" | "Microsoft" | null>(null);
-  const [helpDialog, setHelpDialog] = useState<"help" | "reset" | "privacy" | "terms" | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [helpDialog, setHelpDialog] = useState<"help" | "privacy" | "terms" | null>(null);
   const [helpTab, setHelpTab] = useState<"reset" | "access" | "support">("reset");
   const [resetEmail, setResetEmail] = useState("");
   const [resetSent, setResetSent] = useState(false);
-  const [copiedSupport, setCopiedSupport] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
-  const roleOptions: { id: RoleId; label: string; icon: IconName }[] = [
-    { id: "student", label: "Student", icon: "user" },
-    { id: "instructor", label: "Instructor", icon: "building" },
-    { id: "security", label: "Security", icon: "shield" },
-    { id: "admin", label: "Admin", icon: "settings" },
-  ];
-  const activeRoleLabel = roleOptions.find((item) => item.id === role)?.label ?? "Student";
+  const isRecovery = auth.status === "recovery";
+  const checking = auth.status === "loading" || auth.status === "checking-access";
+  const needsAccess =
+    auth.status === "pending" ||
+    auth.status === "suspended" ||
+    (auth.status === "error" && auth.user !== null);
+  const showSignIn = !isRecovery && !checking && !needsAccess && auth.status !== "active";
+  const disabled = auth.busy || checking || auth.status === "unconfigured";
+  const displayedError = formError ?? auth.error;
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!email.trim() || !email.includes("@")) {
-      setFormError("Please enter your QCU institutional email address (e.g. you@qcu.edu.ph).");
-      return;
-    }
-    if (password.trim().length < 4) {
-      setFormError("Please enter your password to continue.");
-      return;
-    }
+  useEffect(() => {
+    setPassword("");
+    setConfirmPassword("");
+    setShowPass(false);
+    setCapsLock(false);
     setFormError(null);
-    go(role);
+  }, [auth.status]);
+
+  useEffect(() => {
+    if (!helpDialog) return;
+    const previousFocus = document.activeElement;
+    const dialog = dialogRef.current;
+    dialog?.querySelector<HTMLButtonElement>("button")?.focus();
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setHelpDialog(null);
+        return;
+      }
+      if (event.key !== "Tab" || !dialog) return;
+      const controls = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), a[href], [tabindex="0"]',
+        ),
+      ).filter((element) => element.offsetParent !== null);
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (!first || !last) {
+        event.preventDefault();
+        dialog.focus();
+      } else if (
+        event.shiftKey &&
+        (document.activeElement === first || !dialog.contains(document.activeElement))
+      ) {
+        event.preventDefault();
+        last.focus();
+      } else if (
+        !event.shiftKey &&
+        (document.activeElement === last || !dialog.contains(document.activeElement))
+      ) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("keydown", handleKey);
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus({ preventScroll: true });
+      }
+    };
+  }, [helpDialog]);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (disabled) return;
+    setFormError(null);
+    setSuccessMessage(null);
+    if (isRecovery) {
+      if (password.length < 12) {
+        setFormError("Use a password with at least 12 characters.");
+        return;
+      }
+      if (password !== confirmPassword) {
+        setFormError("The passwords do not match. Please enter them again.");
+        return;
+      }
+      if (await auth.updatePassword(password)) {
+        setPassword("");
+        setConfirmPassword("");
+        setSuccessMessage("Password updated. Sign in with your new password.");
+      }
+      return;
+    }
+    if (!showSignIn) return;
+    if (!email.trim() || !event.currentTarget.checkValidity()) {
+      setFormError("Enter a valid email address and your password to continue.");
+      return;
+    }
+    if (!password) {
+      setFormError("Enter your password to continue.");
+      return;
+    }
+    await auth.signInWithPassword(email.trim(), password);
   };
 
-  const handleSsoConnect = (provider: "Google" | "Microsoft") => {
-    if (ssoPending) return;
+  const handleSsoConnect = (provider: "google" | "azure") => {
+    if (disabled) return;
     setFormError(null);
-    setSsoPending(provider);
-    window.setTimeout(() => {
-      setSsoPending(null);
-      go(role);
-    }, 520);
+    setSuccessMessage(null);
+    void auth.signInWithOAuth(provider);
   };
 
   const openHelp = (tab: "reset" | "access" | "support") => {
     setHelpTab(tab);
     setResetSent(false);
+    setResetError(null);
+    setResetEmail(email.trim());
     setHelpDialog("help");
   };
+
+  const submitReset = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (disabled) return;
+    if (!resetEmail.trim() || !event.currentTarget.checkValidity()) {
+      setResetError("Enter a valid email address.");
+      return;
+    }
+    setResetError(null);
+    setResetSent(await auth.requestPasswordReset(resetEmail.trim()));
+  };
+
+  const heading = isRecovery
+    ? "Choose a new password"
+    : checking
+      ? "Checking your access"
+      : auth.status === "pending"
+        ? "Access approval required"
+        : auth.status === "suspended"
+          ? "Access is suspended"
+          : needsAccess
+            ? "Unable to verify access"
+            : auth.status === "active"
+              ? "You are signed in"
+              : "Sign in to AvailaRoom";
 
   return (
     <div className="login-page">
       <div className="login-visual">
         <img src={qcuCampusGate} alt="Quezon City University San Bartolome Campus main gate" />
         <div className="login-visual-overlay" />
-        <button className="back-link" onClick={() => go("landing")}>
+        <button
+          type="button"
+          className="back-link"
+          disabled={auth.busy}
+          onClick={() => go("landing")}
+        >
           ← Back to home
         </button>
         <div className="login-quote">
@@ -1377,10 +1486,10 @@ function Login({
           <p>Built for students, faculty, and staff across QCU San Bartolome.</p>
           <div className="login-trust-strip">
             <span>
-              <Icon name="shield" size={14} /> QCU Single Sign-On
+              <Icon name="shield" size={14} /> Approved campus access
             </span>
             <span>
-              <Icon name="clock" size={14} /> Asia/Manila Schedule Sync
+              <Icon name="user" size={14} /> Your account, your assigned role
             </span>
           </div>
         </div>
@@ -1390,7 +1499,12 @@ function Login({
         <img src={qcuCampusGate} alt="Quezon City University San Bartolome Campus" />
         <div className="login-mobile-hero-overlay" />
         <div className="login-mobile-hero-top">
-          <button type="button" className="mobile-hero-back" onClick={() => go("landing")}>
+          <button
+            type="button"
+            className="mobile-hero-back"
+            disabled={auth.busy}
+            onClick={() => go("landing")}
+          >
             ← Home
           </button>
           <ThemeButton dark={dark} toggle={toggleTheme} />
@@ -1409,147 +1523,249 @@ function Login({
       <div className="login-form-wrap">
         <div className="login-top">
           <ThemeButton dark={dark} toggle={toggleTheme} />
-          <button className="mobile-back" onClick={() => go("landing")}>
+          <button
+            type="button"
+            className="mobile-back"
+            disabled={auth.busy}
+            onClick={() => go("landing")}
+          >
             ← Back to home
           </button>
         </div>
-        <form className="login-card" onSubmit={submit} noValidate>
+        <form className="login-card" onSubmit={submit} noValidate aria-busy={auth.busy || checking}>
           <Brand onClick={() => go("landing")} />
           <div className="login-heading">
-            <h1>Sign in to AvailaRoom</h1>
-            <p>Use your official @qcu.edu.ph account or institutional SSO.</p>
+            <h1>{heading}</h1>
+            <p>
+              {isRecovery
+                ? "Set a new password for your AvailaRoom email account."
+                : "Use the account approved by your campus administrator."}
+            </p>
           </div>
 
-          <div className="sso-stack" role="group" aria-label="Institutional single sign-on">
-            <button
-              type="button"
-              className="sso-btn"
-              disabled={ssoPending !== null}
-              onClick={() => handleSsoConnect("Google")}
-            >
-              <img src={googleLogo} alt="" width={20} height={20} />
-              <span>
-                {ssoPending === "Google" ? "Connecting with Google..." : "Continue with Google"}
-              </span>
-            </button>
-            <button
-              type="button"
-              className="sso-btn"
-              disabled={ssoPending !== null}
-              onClick={() => handleSsoConnect("Microsoft")}
-            >
-              <img src={microsoftLogo} alt="" width={20} height={20} />
-              <span>
-                {ssoPending === "Microsoft"
-                  ? "Connecting with Microsoft..."
-                  : "Continue with Microsoft"}
-              </span>
-            </button>
-          </div>
-
-          <div className="login-divider" aria-hidden="true">
-            <span>or sign in with email</span>
-          </div>
-
-          {formError && (
+          {displayedError && (
             <div className="login-error-banner" role="alert">
               <Icon name="warning" size={16} />
-              <span>{formError}</span>
+              <span>{displayedError}</span>
+            </div>
+          )}
+          {(successMessage || auth.notice) && (
+            <div className="help-success-box" role="status">
+              <Icon name="check" size={20} />
+              <p>{successMessage || auth.notice}</p>
+            </div>
+          )}
+          {auth.status === "unconfigured" && (
+            <div className="login-error-banner" role="status">
+              <Icon name="warning" size={16} />
+              <span>
+                Sign-in is not available yet. Please contact the AvailaRoom administrator.
+              </span>
+            </div>
+          )}
+          {checking && (
+            <p role="status">Verifying your session and assigned access. Please wait.</p>
+          )}
+
+          {needsAccess && (
+            <div className="help-guide-list">
+              <div className="help-guide-item">
+                <b>{auth.user?.email || "Signed-in account"}</b>
+                <p>
+                  {auth.status === "pending"
+                    ? "An administrator must approve your campus access before you can continue. Contact the AvailaRoom administrator through your institution's verified support channel."
+                    : auth.status === "suspended"
+                      ? "Your account cannot access campus dashboards. Contact the AvailaRoom administrator if you believe this is a mistake."
+                      : "We could not confirm your assigned access. Try again when your connection is available."}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary login-submit"
+                disabled={auth.busy}
+                onClick={() => void auth.refreshAccess()}
+              >
+                {auth.busy ? "Checking…" : "Check access again"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-soft"
+                disabled={auth.busy}
+                onClick={() => void auth.signOut()}
+              >
+                Sign out
+              </button>
             </div>
           )}
 
-          <label>
-            Email address
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                if (formError) setFormError(null);
-              }}
-              placeholder="you@qcu.edu.ph"
-              autoComplete="email"
-              inputMode="email"
-              required
-            />
-          </label>
-          <label>
-            Password
-            <div className="password-field">
-              <input
-                type={showPass ? "text" : "password"}
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  if (formError) setFormError(null);
-                }}
-                onKeyUp={(e) => setCapsLock(e.getModifierState("CapsLock"))}
-                onKeyDown={(e) => setCapsLock(e.getModifierState("CapsLock"))}
-                placeholder="Enter your password"
-                autoComplete="current-password"
-                required
-              />
+          {auth.status === "active" && (
+            <div className="help-guide-list">
+              <p>Your account has been approved. Continue to your assigned dashboard.</p>
               <button
                 type="button"
-                onClick={() => setShowPass(!showPass)}
-                aria-label={showPass ? "Hide password" : "Show password"}
+                className="btn btn-primary login-submit"
+                disabled={auth.busy || !auth.role}
+                onClick={() => auth.role && go(auth.role)}
               >
-                {showPass ? "Hide" : "Show"}
+                Continue <Icon name="arrow" size={18} />
+              </button>
+              <button
+                type="button"
+                className="btn btn-soft"
+                disabled={auth.busy}
+                onClick={() => void auth.signOut()}
+              >
+                Sign out
               </button>
             </div>
-            {capsLock && (
-              <span className="caps-warning">
-                <Icon name="warning" size={13} /> Caps Lock is on
-              </span>
-            )}
-          </label>
-          <div className="form-row">
-            <label className="checkbox">
-              <input type="checkbox" defaultChecked /> Remember me
-            </label>
-            <button type="button" className="text-link" onClick={() => openHelp("reset")}>
-              Forgot password?
-            </button>
-          </div>
-          <fieldset>
-            <legend>Continue as</legend>
-            <div className="roles">
-              {roleOptions.map((item) => (
+          )}
+
+          {showSignIn && (
+            <>
+              <div className="sso-stack" role="group" aria-label="Institutional single sign-on">
                 <button
                   type="button"
-                  className={role === item.id ? "selected" : ""}
-                  key={item.id}
-                  onClick={() => setRole(item.id)}
-                  aria-pressed={role === item.id}
+                  className="sso-btn"
+                  disabled={disabled}
+                  onClick={() => handleSsoConnect("google")}
                 >
-                  <Icon name={item.icon} size={18} />
-                  {item.label}
+                  <img src={googleLogo} alt="" width={20} height={20} />
+                  <span>Continue with Google</span>
                 </button>
-              ))}
-            </div>
-          </fieldset>
-          <button className="btn btn-primary login-submit" disabled={ssoPending !== null}>
-            Sign in as {activeRoleLabel} <Icon name="arrow" size={18} />
-          </button>
+                <button
+                  type="button"
+                  className="sso-btn"
+                  disabled={disabled}
+                  onClick={() => handleSsoConnect("azure")}
+                >
+                  <img src={microsoftLogo} alt="" width={20} height={20} />
+                  <span>Continue with Microsoft</span>
+                </button>
+              </div>
+              <div className="login-divider" aria-hidden="true">
+                <span>or sign in with email</span>
+              </div>
+              <label>
+                Email address
+                <input
+                  type="email"
+                  value={email}
+                  disabled={disabled}
+                  onChange={(event) => {
+                    setEmail(event.target.value);
+                    setFormError(null);
+                  }}
+                  placeholder="Your approved email address"
+                  autoComplete="username"
+                  inputMode="email"
+                  required
+                />
+              </label>
+            </>
+          )}
+
+          {(showSignIn || isRecovery) && (
+            <>
+              <label>
+                {isRecovery ? "New password" : "Password"}
+                <div className="password-field">
+                  <input
+                    type={showPass ? "text" : "password"}
+                    value={password}
+                    disabled={disabled}
+                    onChange={(event) => {
+                      setPassword(event.target.value);
+                      setFormError(null);
+                    }}
+                    onKeyUp={(event) => setCapsLock(event.getModifierState("CapsLock"))}
+                    onKeyDown={(event) => setCapsLock(event.getModifierState("CapsLock"))}
+                    placeholder={isRecovery ? "At least 12 characters" : "Enter your password"}
+                    autoComplete={isRecovery ? "new-password" : "current-password"}
+                    minLength={isRecovery ? 12 : undefined}
+                    required
+                  />
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => setShowPass(!showPass)}
+                    aria-pressed={showPass}
+                    aria-label={showPass ? "Hide password" : "Show password"}
+                  >
+                    {showPass ? "Hide" : "Show"}
+                  </button>
+                </div>
+                {capsLock && (
+                  <span className="caps-warning">
+                    <Icon name="warning" size={13} /> Caps Lock is on
+                  </span>
+                )}
+              </label>
+              {isRecovery && (
+                <label>
+                  Confirm new password
+                  <input
+                    type="password"
+                    value={confirmPassword}
+                    disabled={disabled}
+                    onChange={(event) => {
+                      setConfirmPassword(event.target.value);
+                      setFormError(null);
+                    }}
+                    autoComplete="new-password"
+                    minLength={12}
+                    required
+                  />
+                </label>
+              )}
+              {showSignIn && (
+                <div className="form-row">
+                  <button
+                    type="button"
+                    className="text-link"
+                    disabled={disabled}
+                    onClick={() => openHelp("reset")}
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+              )}
+              <button type="submit" className="btn btn-primary login-submit" disabled={disabled}>
+                {auth.busy ? "Please wait…" : isRecovery ? "Update password" : "Sign in"}{" "}
+                <Icon name="arrow" size={18} />
+              </button>
+              {isRecovery ? (
+                <button
+                  type="button"
+                  className="btn btn-soft"
+                  disabled={auth.busy}
+                  onClick={() => void auth.signOut()}
+                >
+                  Cancel and sign out
+                </button>
+              ) : (
+                <p className="login-privacy">
+                  Your access level is assigned by an administrator after your identity is verified.
+                  On a shared device, sign out when you finish.
+                </p>
+              )}
+            </>
+          )}
 
           <p className="login-privacy">
-            By signing in, you agree to QCU&apos;s{" "}
             <button type="button" className="inline-link" onClick={() => setHelpDialog("privacy")}>
-              Privacy Notice
-            </button>{" "}
-            and{" "}
-            <button type="button" className="inline-link" onClick={() => setHelpDialog("terms")}>
-              Terms of Use
+              Account privacy
             </button>
-            .
+            {" · "}
+            <button type="button" className="inline-link" onClick={() => setHelpDialog("terms")}>
+              Access policy
+            </button>
           </p>
-
           <div className="login-help-bar">
             <button type="button" className="login-help-trigger" onClick={() => openHelp("access")}>
               <Icon name="help" size={16} />
               <span>Need help signing in?</span>
             </button>
-            <span className="login-campus-note">QCU MIS · San Bartolome</span>
+            <span className="login-campus-note">QCU · San Bartolome</span>
           </div>
         </form>
       </div>
@@ -1557,11 +1773,13 @@ function Login({
       {helpDialog === "help" && (
         <div className="modal-backdrop" onMouseDown={() => setHelpDialog(null)}>
           <div
+            ref={dialogRef}
+            tabIndex={-1}
             className="booking-modal login-dialog"
             role="dialog"
             aria-modal="true"
             aria-label="Sign-in help and account recovery"
-            onMouseDown={(e) => e.stopPropagation()}
+            onMouseDown={(event) => event.stopPropagation()}
           >
             <button
               className="modal-close"
@@ -1571,15 +1789,13 @@ function Login({
             >
               <Icon name="close" />
             </button>
-            <span className="modal-priority-chip">QCU Account Support</span>
+            <span className="modal-priority-chip">Account Support</span>
             <h2>Need help signing in?</h2>
-            <p>Recover your QCU password, check account access, or reach campus MIS support.</p>
-
-            <div className="login-dialog-tabs" role="tablist">
+            <p>Recover your AvailaRoom password or ask for help with campus access.</p>
+            <div className="login-dialog-tabs" role="group" aria-label="Sign-in help topics">
               <button
                 type="button"
-                role="tab"
-                aria-selected={helpTab === "reset"}
+                aria-pressed={helpTab === "reset"}
                 className={helpTab === "reset" ? "active" : ""}
                 onClick={() => setHelpTab("reset")}
               >
@@ -1587,8 +1803,7 @@ function Login({
               </button>
               <button
                 type="button"
-                role="tab"
-                aria-selected={helpTab === "access"}
+                aria-pressed={helpTab === "access"}
                 className={helpTab === "access" ? "active" : ""}
                 onClick={() => setHelpTab("access")}
               >
@@ -1596,98 +1811,106 @@ function Login({
               </button>
               <button
                 type="button"
-                role="tab"
-                aria-selected={helpTab === "support"}
+                aria-pressed={helpTab === "support"}
                 className={helpTab === "support" ? "active" : ""}
                 onClick={() => setHelpTab("support")}
               >
-                IT Help Desk
+                Contact support
               </button>
             </div>
 
-            {helpTab === "reset" &&
-              (resetSent ? (
-                <div className="help-success-box" role="status">
-                  <Icon name="check" size={20} />
-                  <div>
-                    <b>Recovery link sent</b>
-                    <p>
-                      Check <b>{resetEmail}</b> for your QCU password reset instructions. Links
-                      expire after 15 minutes.
-                    </p>
+            {helpTab === "reset" && (
+              <>
+                <p>
+                  For a Google or Microsoft password, use that provider&apos;s account recovery
+                  service. This form resets an AvailaRoom email/password account.
+                </p>
+                {resetSent ? (
+                  <div className="help-success-box" role="status">
+                    <Icon name="check" size={20} />
+                    <div>
+                      <b>Check your inbox</b>
+                      <p>
+                        If this account can receive recovery email, check your inbox and spam
+                        folder. Open the recovery link in the same browser you used here.
+                      </p>
+                    </div>
                   </div>
-                </div>
-              ) : (
-                <form
-                  className="help-reset-form"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!resetEmail.trim()) return;
-                    setResetSent(true);
-                  }}
-                >
-                  <label>
-                    Institutional email
-                    <input
-                      type="email"
-                      value={resetEmail}
-                      onChange={(e) => setResetEmail(e.target.value)}
-                      placeholder="you@qcu.edu.ph"
-                      required
-                    />
-                  </label>
-                  <button type="submit" className="btn btn-primary modal-submit">
-                    Send password reset link <Icon name="arrow" size={16} />
-                  </button>
-                </form>
-              ))}
-
+                ) : (
+                  <form
+                    className="help-reset-form"
+                    onSubmit={submitReset}
+                    noValidate
+                    aria-busy={auth.busy}
+                  >
+                    {(resetError || auth.error) && (
+                      <div className="login-error-banner" role="alert">
+                        <Icon name="warning" size={16} />
+                        <span>{resetError || auth.error}</span>
+                      </div>
+                    )}
+                    <label>
+                      Email address
+                      <input
+                        type="email"
+                        value={resetEmail}
+                        disabled={disabled}
+                        onChange={(event) => {
+                          setResetEmail(event.target.value);
+                          setResetError(null);
+                        }}
+                        placeholder="Your approved email address"
+                        autoComplete="email"
+                        required
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      className="btn btn-primary modal-submit"
+                      disabled={disabled}
+                    >
+                      {auth.busy ? "Please wait…" : "Request a recovery link"}{" "}
+                      <Icon name="arrow" size={16} />
+                    </button>
+                  </form>
+                )}
+              </>
+            )}
             {helpTab === "access" && (
               <div className="help-guide-list">
                 <div className="help-guide-item">
-                  <b>Students & Faculty (@qcu.edu.ph)</b>
+                  <b>Use your approved account</b>
                   <p>
-                    Sign in with Google Workspace or Microsoft 365 using your university email.
-                    Accounts are automatically provisioned each semester.
+                    Choose Google, Microsoft, or the email/password account provisioned for you.
+                    Sign-in verifies your identity; campus access still requires approval.
                   </p>
                 </div>
                 <div className="help-guide-item">
-                  <b>Instructors (College of Computer Studies)</b>
+                  <b>Roles are assigned</b>
                   <p>
-                    Assigned class occurrences and P2 academic booking privileges are linked to your
-                    official faculty email.
+                    An administrator assigns student, instructor, security, or administrator access.
+                    Changing a profile or selecting another provider does not grant a different
+                    role.
                   </p>
                 </div>
                 <div className="help-guide-item">
-                  <b>Campus Security & Operations Staff</b>
+                  <b>Waiting for approval?</b>
                   <p>
-                    Building-scoped accounts are issued by the Operations Administrator and QCU MIS
-                    Office.
+                    Contact the AvailaRoom administrator through your institution&apos;s verified
+                    support channel. After approval, choose “Check access again.”
                   </p>
                 </div>
               </div>
             )}
-
             {helpTab === "support" && (
               <div className="help-support-card">
                 <div>
-                  <b>QCU Management Information Systems (MIS)</b>
-                  <p>Main Administration Building, 2nd Floor · San Bartolome Campus</p>
-                  <p>Monday – Friday · 8:00 AM – 5:00 PM (Asia/Manila)</p>
-                </div>
-                <div className="help-support-actions">
-                  <code>mis-support@qcu.edu.ph</code>
-                  <button
-                    type="button"
-                    className="btn btn-soft"
-                    onClick={() => {
-                      navigator.clipboard?.writeText("mis-support@qcu.edu.ph").catch(() => {});
-                      setCopiedSupport(true);
-                      window.setTimeout(() => setCopiedSupport(false), 2400);
-                    }}
-                  >
-                    {copiedSupport ? "Copied" : "Copy email"}
-                  </button>
+                  <b>Contact the AvailaRoom administrator</b>
+                  <p>
+                    Use the support channel published by your institution. Describe the issue and
+                    the sign-in method you used.
+                  </p>
+                  <p>Never send your password, recovery link, or verification code to support.</p>
                 </div>
               </div>
             )}
@@ -1698,11 +1921,13 @@ function Login({
       {(helpDialog === "privacy" || helpDialog === "terms") && (
         <div className="modal-backdrop" onMouseDown={() => setHelpDialog(null)}>
           <div
+            ref={dialogRef}
+            tabIndex={-1}
             className="booking-modal login-dialog"
             role="dialog"
             aria-modal="true"
-            aria-label={helpDialog === "privacy" ? "Privacy Notice" : "Terms of Use"}
-            onMouseDown={(e) => e.stopPropagation()}
+            aria-label={helpDialog === "privacy" ? "Account privacy" : "Access policy"}
+            onMouseDown={(event) => event.stopPropagation()}
           >
             <button
               className="modal-close"
@@ -1712,60 +1937,53 @@ function Login({
             >
               <Icon name="close" />
             </button>
-            <span className="modal-priority-chip">
-              {helpDialog === "privacy" ? "RA 10173 · Data Privacy" : "Institutional Policy"}
-            </span>
-            <h2>{helpDialog === "privacy" ? "AvailaRoom Privacy Notice" : "Terms of Use"}</h2>
-            {helpDialog === "privacy" ? (
-              <div className="help-guide-list">
-                <div className="help-guide-item">
-                  <b>Information we process</b>
-                  <p>
-                    AvailaRoom processes your QCU institutional email, role, department/section, and
-                    room reservation or guard verification records strictly for campus room
-                    scheduling.
-                  </p>
-                </div>
-                <div className="help-guide-item">
-                  <b>Purpose & protection</b>
-                  <p>
-                    Data is governed under the Philippine Data Privacy Act of 2012 (Republic Act No.
-                    10173) and Quezon City University ICT policies. We never share personal account
-                    data with third-party advertisers.
-                  </p>
-                </div>
-                <div className="help-guide-item">
-                  <b>Data privacy inquiries</b>
-                  <p>
-                    Contact the QCU Data Protection Officer via <b>dpo@qcu.edu.ph</b> for access,
-                    correction, or retention requests.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="help-guide-list">
-                <div className="help-guide-item">
-                  <b>Authorized campus use</b>
-                  <p>
-                    Room reservation and verification tools are reserved for active QCU students,
-                    faculty, security personnel, and administrators.
-                  </p>
-                </div>
-                <div className="help-guide-item">
-                  <b>Protected class occurrences</b>
-                  <p>
-                    Official published class schedules take priority over ad-hoc requests and cannot
-                    be displaced without authorized administrative clearance.
-                  </p>
-                </div>
-              </div>
-            )}
+            <span className="modal-priority-chip">AvailaRoom Account Information</span>
+            <h2>{helpDialog === "privacy" ? "Account privacy" : "Access policy"}</h2>
+            <div className="help-guide-list">
+              {helpDialog === "privacy" ? (
+                <>
+                  <div className="help-guide-item">
+                    <b>Sign-in information</b>
+                    <p>
+                      Your sign-in method establishes your account identity. AvailaRoom uses your
+                      account identifier and assigned access to decide which dashboard you can open.
+                    </p>
+                  </div>
+                  <div className="help-guide-item">
+                    <b>Questions about your data</b>
+                    <p>
+                      Ask your institution for its official privacy notice, retention policy, and
+                      verified privacy support contact before using the service with personal campus
+                      data.
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="help-guide-item">
+                    <b>Approved campus access</b>
+                    <p>
+                      Access is limited to accounts approved by an AvailaRoom administrator. Your
+                      role is assigned to your account and cannot be selected at sign-in.
+                    </p>
+                  </div>
+                  <div className="help-guide-item">
+                    <b>Protect your session</b>
+                    <p>
+                      Use your own account, keep verification codes private, and sign out when you
+                      finish on a shared device. Contact your administrator if your account may have
+                      been compromised.
+                    </p>
+                  </div>
+                </>
+              )}
+            </div>
             <button
               type="button"
               className="btn btn-primary modal-submit"
               onClick={() => setHelpDialog(null)}
             >
-              I understand
+              Close
             </button>
           </div>
         </div>
@@ -2269,20 +2487,21 @@ const ROLE_SETTINGS_COPY: Record<
   },
 };
 
-function loadStoredProfile(role: RoleId): UserProfileOverride {
+function loadStoredProfile(role: RoleId, user: AuthUser | null): UserProfileOverride {
   const base = stakeholderProfiles[role];
   const fallback: UserProfileOverride = {
-    name: base.name,
+    name: user?.email?.split("@")[0] || base.name,
     subtitle: role === "student" ? STUDENT_SECTION : base.subtitle,
-    email: ROLE_DEFAULT_EMAILS[role],
+    email: user?.email || ROLE_DEFAULT_EMAILS[role],
     photo: null,
     prefA: true,
     prefB: true,
   };
   try {
-    const raw = window.localStorage.getItem(`availaroom_profile_${role}`);
+    if (!user) return fallback;
+    const raw = window.localStorage.getItem(`availaroom_profile_${user.id}_${role}`);
     if (!raw) return fallback;
-    const parsed = { ...fallback, ...JSON.parse(raw) };
+    const parsed = { ...fallback, ...JSON.parse(raw), email: fallback.email };
     if (role === "student" && typeof parsed.subtitle === "string") {
       parsed.subtitle = parsed.subtitle.replace(/\s*·\s*Student$/i, "");
     }
@@ -2293,13 +2512,15 @@ function loadStoredProfile(role: RoleId): UserProfileOverride {
 }
 
 function useRoleProfile(role: RoleId): UserProfileOverride {
-  const [prof, setProf] = useState<UserProfileOverride>(() => loadStoredProfile(role));
+  const auth = useAuth();
+  const user = auth.role === role ? auth.user : null;
+  const [prof, setProf] = useState<UserProfileOverride>(() => loadStoredProfile(role, user));
   useEffect(() => {
-    const sync = () => setProf(loadStoredProfile(role));
+    const sync = () => setProf(loadStoredProfile(role, user));
     sync();
     window.addEventListener("availaroom-profile-updated", sync);
     return () => window.removeEventListener("availaroom-profile-updated", sync);
-  }, [role]);
+  }, [role, user?.id, user?.email]);
   return prof;
 }
 
@@ -2334,6 +2555,7 @@ function AppShell({
   onOpenNotificationQueue?: (item: SecurityNotification) => void;
   children: ReactNode;
 }) {
+  const auth = useAuth();
   const [sideOpen, setSideOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifFilter, setNotifFilter] = useState<"all" | "unread">("all");
@@ -2341,7 +2563,7 @@ function AppShell({
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [profileModal, setProfileModal] = useState<"edit" | "settings" | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfileOverride>(() =>
-    loadStoredProfile(role),
+    loadStoredProfile(role, auth.user),
   );
   const [draftName, setDraftName] = useState(userProfile.name);
   const [draftSubtitle, setDraftSubtitle] = useState(userProfile.subtitle);
@@ -2349,7 +2571,7 @@ function AppShell({
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null);
   const profile = stakeholderProfiles[role];
-  const allRoles: RoleId[] = ["student", "instructor", "security", "admin"];
+  const allRoles: RoleId[] = [role];
   const unreadCount = (notifications ?? []).filter((n) => !n.read).length;
   const visibleNotifs = (notifications ?? []).filter((n) =>
     notifFilter === "unread" ? !n.read : true,
@@ -2364,16 +2586,17 @@ function AppShell({
       .join("") || profile.initials;
 
   useEffect(() => {
-    const loaded = loadStoredProfile(role);
+    const loaded = loadStoredProfile(role, auth.user);
     setUserProfile(loaded);
     setProfileMenuOpen(false);
     setProfileModal(null);
-  }, [role]);
+  }, [role, auth.user?.id, auth.user?.email]);
 
   const persistProfile = (next: UserProfileOverride) => {
     setUserProfile(next);
     try {
-      window.localStorage.setItem(`availaroom_profile_${role}`, JSON.stringify(next));
+      if (!auth.user) return;
+      window.localStorage.setItem(`availaroom_profile_${auth.user.id}_${role}`, JSON.stringify(next));
       window.dispatchEvent(new Event("availaroom-profile-updated"));
     } catch {
       // Ignore storage quota errors cleanly.
@@ -2437,7 +2660,7 @@ function AppShell({
           <Icon name={sideOpen ? "close" : "menu"} />
         </button>
         <Brand onClick={() => go("landing")} />
-        <nav className="role-switcher" aria-label="Switch stakeholder account">
+        <nav className="role-switcher" aria-label="Assigned account role">
           {allRoles.map((roleKey) => (
             <button
               key={roleKey}
@@ -2595,6 +2818,7 @@ function AppShell({
       </aside>
       <main className="workspace" data-screen={role}>
         <ManilaClock />
+        <p className="login-error-banner" role="status">Preview data: room bookings and operational changes are not yet saved to the database.</p>
         {children}
       </main>
       {sideOpen && (
@@ -7743,7 +7967,28 @@ function AdminDashboard({
 }
 
 export default function App() {
-  const [screen, setScreen] = useState<Screen>("landing");
+  const auth = useAuth();
+  const [requestedScreen, setRequestedScreen] = useState<Screen>(
+    () => window.location.pathname.endsWith("/auth/callback") ? "login" : "landing",
+  );
+  useEffect(() => {
+    if (auth.status === "active" && auth.role) setRequestedScreen(auth.role);
+  }, [auth.status, auth.role, auth.user?.id]);
+
+  const publicState = ["signed-out", "unconfigured", "loading"].includes(auth.status);
+  const screen: Screen = auth.status === "active" && auth.role
+    ? requestedScreen === "landing" ? "landing" : auth.role
+    : publicState && requestedScreen === "landing" && !auth.error && !auth.notice ? "landing" : "login";
+  const go = (next: Screen) => {
+    if (next === "login" && auth.user) void auth.signOut();
+    setRequestedScreen(next === "landing" || next === "login" ? next : auth.status === "active" && auth.role ? auth.role : "login");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  // Remount all prototype dashboard state when identity or approved role changes.
+  return <AppContent key={`${auth.user?.id ?? "guest"}:${auth.role ?? "none"}`} screen={screen} go={go} />;
+}
+
+function AppContent({ screen, go }: { screen: Screen; go: (next: Screen) => void }) {
   const [dark, setDark] = useState(false);
   const idSeqRef = useRef(500);
   const nextSeq = () => {
@@ -8624,10 +8869,6 @@ export default function App() {
     setInstructorNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   };
 
-  const go = (next: Screen) => {
-    setScreen(next);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
   return (
     <AppErrorBoundary>
       <div className={dark ? "theme-dark" : ""}>

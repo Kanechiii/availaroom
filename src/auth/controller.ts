@@ -1,0 +1,256 @@
+import type { AuthConfig } from "./config";
+import { readCallback } from "./config";
+import { errorCode, publicAuthError } from "./errors";
+import type { AuthGateway, AuthState, Membership } from "./types";
+
+const roles = new Set(["student", "instructor", "security", "admin"]);
+function validMembership(value: Membership, userId: string) {
+  return (
+    value.user_id === userId &&
+    roles.has(value.role) &&
+    ["active", "suspended"].includes(value.status)
+  );
+}
+
+export class AuthController {
+  private state: AuthState;
+  private listeners = new Set<() => void>();
+  private startPromise: Promise<void> | null = null;
+  private unsubscribe: (() => void) | null = null;
+  private epoch = 0;
+  private booting = true;
+  private recovery = false;
+  private locallySignedOut = false;
+  private refreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(
+    private gateway: AuthGateway | null,
+    private config: AuthConfig | null,
+    private browser: { href(): string; replace(url: string): void; navigate(url: string): void },
+  ) {
+    this.state = {
+      status: gateway && config ? "loading" : "unconfigured",
+      user: null,
+      role: null,
+      error: null,
+      notice: null,
+      busy: false,
+    };
+  }
+
+  getSnapshot = () => this.state;
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+  private set(next: Partial<AuthState>) {
+    this.state = { ...this.state, ...next };
+    this.listeners.forEach((listener) => listener());
+  }
+
+  // A shared promise makes the single-use PKCE exchange safe under React StrictMode.
+  start = (): Promise<void> => (this.startPromise ??= this.initialize());
+  private async initialize() {
+    if (!this.gateway || !this.config) return;
+    this.unsubscribe = this.gateway.listen((event) => {
+      if (event === "PASSWORD_RECOVERY") this.recovery = true;
+      if (event === "SIGNED_OUT") {
+        ++this.epoch;
+        this.recovery = false;
+        if (this.refreshTimer) clearTimeout(this.refreshTimer);
+        this.refreshTimer = null;
+        this.set({ status: "signed-out", user: null, role: null });
+        return;
+      }
+      // Do not call/await Supabase inside its auth callback: it can hold an auth lock.
+      if (this.booting || this.state.busy || this.locallySignedOut) return;
+      if (this.refreshTimer) clearTimeout(this.refreshTimer);
+      this.refreshTimer = setTimeout(() => {
+        void this.refreshAccess();
+      }, 0);
+    });
+    try {
+      const callback = readCallback(this.browser.href(), this.config);
+      if (callback) {
+        this.browser.replace(callback.cleanUrl);
+        this.recovery = callback.recovery;
+        if (callback.error) throw { code: callback.error };
+        if (callback.hasImplicitToken) throw { code: "bad_code_verifier" };
+        if (callback.code) await this.gateway.exchangeCode(callback.code);
+        else if (!callback.recovery) throw { code: "flow_state_not_found" };
+      }
+      await this.refreshAccess();
+    } catch (error) {
+      this.locallySignedOut = true;
+      this.gateway.clearLocalSession();
+      this.set({ status: "signed-out", user: null, role: null, error: publicAuthError(error) });
+    } finally {
+      this.booting = false;
+    }
+  }
+
+  refreshAccess = async (): Promise<void> => {
+    if (!this.gateway || this.locallySignedOut) return;
+    const version = ++this.epoch;
+    const previousUserId = this.state.user?.id;
+    const keepActiveUi = this.state.status === "active" && !!previousUserId && !!this.state.role;
+    // A background check preserves the current screen while it verifies the same
+    // user. This is UI continuity, not authorization: RLS checks every data request.
+    // Initial load and account changes stay blocked until membership is verified.
+    this.set(
+      keepActiveUi ? { error: null } : { status: "checking-access", role: null, error: null },
+    );
+    try {
+      // getUser verifies the current identity with Auth; RLS independently checks the API token.
+      const user = await this.gateway.getUser();
+      if (version !== this.epoch) return;
+      if (!user) {
+        this.set({ status: "signed-out", user: null, role: null });
+        return;
+      }
+      this.set(
+        keepActiveUi && user.id === previousUserId
+          ? { user }
+          : { user, status: "checking-access", role: null },
+      );
+      if (this.recovery) {
+        this.set({ status: "recovery", role: null });
+        return;
+      }
+      const membership = await this.gateway.getMembership(user.id);
+      if (version !== this.epoch) return;
+      if (!membership) this.set({ status: "pending", role: null });
+      else if (!validMembership(membership, user.id)) throw { code: "invalid_membership" };
+      else if (membership.status === "suspended") this.set({ status: "suspended", role: null });
+      else this.set({ status: "active", role: membership.role });
+    } catch (error) {
+      if (version !== this.epoch) return;
+      if (
+        [
+          "AuthSessionMissingError",
+          "session_not_found",
+          "refresh_token_not_found",
+          "refresh_token_already_used",
+        ].includes(errorCode(error))
+      ) {
+        this.set({ status: "signed-out", user: null, role: null, error: publicAuthError(error) });
+      } else
+        this.set({
+          status: "error",
+          role: null,
+          error: publicAuthError(
+            error,
+            "We could not verify your access. Try again or contact your administrator.",
+          ),
+        });
+    }
+  };
+
+  private async action(work: () => Promise<void>): Promise<boolean> {
+    if (!this.gateway || !this.config || this.state.busy || this.booting) return false;
+    this.set({ busy: true, error: null, notice: null });
+    try {
+      await work();
+      return true;
+    } catch (error) {
+      this.set({ error: publicAuthError(error) });
+      return false;
+    } finally {
+      this.set({ busy: false });
+    }
+  }
+
+  signInWithPassword = async (email: string, password: string): Promise<void> => {
+    await this.action(async () => {
+      this.locallySignedOut = false;
+      this.recovery = false;
+      ++this.epoch;
+      if (this.refreshTimer) clearTimeout(this.refreshTimer);
+      this.refreshTimer = null;
+      this.set({ status: "signed-out", user: null, role: null });
+      await this.gateway!.signIn(email.trim(), password);
+      await this.refreshAccess();
+    });
+  };
+
+  signInWithOAuth = async (provider: "google" | "azure"): Promise<void> => {
+    await this.action(async () => {
+      this.recovery = false;
+      ++this.epoch;
+      if (this.refreshTimer) clearTimeout(this.refreshTimer);
+      this.refreshTimer = null;
+      this.set({ status: "signed-out", user: null, role: null });
+      const url = new URL(await this.gateway!.oauthUrl(provider, this.config!.callbackUrl));
+      if (url.origin !== this.config!.supabaseUrl || url.pathname !== "/auth/v1/authorize")
+        throw { code: "bad_oauth_callback" };
+      // No caller-controlled return/next URL is accepted.
+      this.browser.navigate(url.href);
+    });
+  };
+
+  requestPasswordReset = async (email: string): Promise<boolean> =>
+    this.action(async () => {
+      try {
+        await this.gateway!.requestReset(email.trim(), `${this.config!.callbackUrl}?flow=recovery`);
+      } catch (error) {
+        if (errorCode(error) !== "user_not_found") throw error;
+      }
+    });
+
+  updatePassword = async (password: string): Promise<boolean> =>
+    this.action(async () => {
+      if (this.state.status !== "recovery" || !this.state.user) throw { code: "session_not_found" };
+      if (password.length < 12 || password.length > 128) throw { code: "weak_password" };
+      await this.gateway!.updatePassword(password);
+      try {
+        await this.performSignOut();
+      } catch {
+        // The password has already changed. A revocation error must not imply that
+        // repeating the password update is necessary or safe.
+        this.set({
+          error:
+            "Signed out in this browser. Server session revocation could not be confirmed; reconnect before signing in again.",
+        });
+      }
+      this.set({ notice: "Password updated. Please sign in with your new password." });
+    });
+
+  private async performSignOut() {
+    this.locallySignedOut = true;
+    this.recovery = false;
+    ++this.epoch; // Late membership responses cannot restore a logged-out user's dashboard.
+    if (this.refreshTimer) clearTimeout(this.refreshTimer);
+    this.refreshTimer = null;
+    this.set({ status: "signed-out", user: null, role: null });
+    try {
+      await this.gateway!.signOut();
+    } finally {
+      this.gateway!.clearLocalSession();
+      if (this.config) this.browser.replace(this.config.appUrl);
+    }
+  }
+
+  signOut = async (): Promise<void> => {
+    if (!this.gateway || this.state.busy) return;
+    this.set({ busy: true, error: null, notice: null });
+    try {
+      await this.performSignOut();
+    } catch {
+      this.set({
+        error:
+          "Signed out in this browser. Server session revocation could not be confirmed; reconnect before signing in again.",
+      });
+    } finally {
+      this.set({ busy: false });
+    }
+  };
+
+  dispose = () => {
+    ++this.epoch;
+    this.unsubscribe?.();
+    if (this.refreshTimer) clearTimeout(this.refreshTimer);
+    this.listeners.clear();
+  };
+}

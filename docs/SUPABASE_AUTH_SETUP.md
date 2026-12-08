@@ -2,7 +2,9 @@
 
 This guide sets up the authentication and authorization foundation in this branch. It replaces the simulated login with Supabase Auth and checks a trusted database membership before opening a dashboard. It also explains the account settings that must be configured outside the repository.
 
-**The repository changes do not create or connect a hosted Supabase project by themselves.** The school email domains, Microsoft tenant, provider credentials, and deployment URL must be confirmed by the project owner. Complete the staging checks below before treating sign-in as ready for real users.
+**The repository changes do not create or connect a hosted Supabase project by themselves.** The provider audiences, credentials, and app URL must be configured by the project owner. Complete the staging checks below before treating sign-in as ready for real users.
+
+**For personal-account testing, proceed with the existing login implementation.** Use Google External/Testing and the personal Microsoft configuration in sections 5–6. The application has no hard-coded school email restriction. Keep the existing migration, PKCE flow, RLS, and membership approval; approve only your verified test UUID as `student`. School-only provider restrictions can be configured later for campus deployment.
 
 The existing room reservations, schedules, notifications, and profile preferences still include browser-side prototype data. This change does not turn those features into a persistent campus booking service.
 
@@ -41,6 +43,8 @@ supabase/migrations/202612080001_auth_foundation.sql
 ```
 
 Review an existing project's schema before applying it: the migration creates named tables, policies, functions, and an Auth trigger. It is not designed to overwrite an unrelated existing `profiles` or `memberships` table. Run it as the trusted migration operator. If you later adopt the Supabase CLI, reconcile its migration history with migrations already applied through SQL Editor.
+
+If this migration has already been applied successfully, continue to configuration. Changing OAuth audiences or redirect URLs does not require rerunning it or deleting existing users.
 
 **Do not run anything from `supabase/tests/` in a hosted Supabase project.** Those files create a disposable Auth fixture and test users. They are not application migrations.
 
@@ -88,6 +92,14 @@ Start the app on a fixed address:
 pnpm run dev --host localhost --port 8443 --strictPort
 ```
 
+If `pnpm` is not recognized, you can use npm for this local test instead. From the repository directory, install dependencies with `npm install --package-lock=false`, create/edit `.env.local` as above, then run:
+
+```powershell
+npm run dev -- --host localhost --port 8443 --strictPort
+```
+
+The extra `--` passes the options to Vite. The repository and CI still use `pnpm-lock.yaml`; npm does not reproduce that lockfile's exact resolution. A permanent package-manager migration should update the lockfile and CI together.
+
 Open **http://localhost:8443/**. Restart Vite whenever you edit `.env.local`.
 
 `VITE_APP_URL` must have the same origin as the page you open. `localhost` and `127.0.0.1` are different origins; ports also matter. A mismatched origin, absent configuration, or unsupported key format makes sign-in unavailable. Production origins require HTTPS. If you deploy under a subpath, include that path and a trailing slash, for example `https://your-domain.example/availaroom/`, and use the corresponding callback path below.
@@ -104,16 +116,18 @@ The provider sends the user back to **Supabase**. Supabase then sends the user b
 | Supabase additional Redirect URL for OAuth | `http://localhost:8443/auth/callback` |
 | Supabase additional Redirect URL for recovery | `http://localhost:8443/auth/callback?flow=recovery` |
 
+Copy the provider callback from your Supabase project's Google/Azure provider settings. For this hosted-project setup, keep that Supabase callback in both provider registrations even though AvailaRoom runs on localhost. The local `/auth/callback` belongs in Supabase's redirect allowlist.
+
 For a hosted staging or production website, replace the local app origin with its real HTTPS origin in `VITE_APP_URL`, Site URL, and both app redirect entries. The provider callback still belongs to the corresponding Supabase project. Use exact production entries, without broad wildcard domains. Supabase documents how `redirectTo`, Site URL, and the redirect allowlist interact in [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls).
 
 Configure the web host to serve the app's `index.html` when `/auth/callback` is requested. A successful provider login followed by a hosting 404 usually means that the SPA fallback is missing. Verify the callback by navigating directly to it on the deployed host; an app error about an incomplete sign-in is acceptable for this check, a hosting 404 is not.
 
-The code uses PKCE and exchanges the callback code once. It removes authentication parameters from the URL and accepts no arbitrary `next` destination. Complete OAuth and email recovery in the same browser and device where you started the request: PKCE requires that browser's stored verifier. Supabase's callback codes are short-lived and single-use. See [PKCE flow](https://supabase.com/docs/guides/auth/sessions/pkce-flow).
+The code uses PKCE and exchanges the callback code once. It removes authentication parameters from the URL and accepts no arbitrary `next` destination. Complete OAuth and email recovery in the same browser and device where you started the request: PKCE requires that browser's stored verifier. Test Google and Microsoft sequentially; overlapping sign-in flows can overwrite that verifier. Supabase's callback codes are short-lived and single-use. See [PKCE flow](https://supabase.com/docs/guides/auth/sessions/pkce-flow).
 
 ## 5. Enable Google sign-in
 
 1. In Google Cloud, select the intended project and open **Google Auth Platform**.
-2. Configure branding, support details, and audience. Use an internal audience if the project belongs to the school's Workspace organization and campus-only access is intended. Otherwise use an external test audience while developing.
+2. Configure branding, support details, and audience. For personal Gmail testers, choose **External** and keep publishing status **Testing**. Add the intended test addresses under Test users where applicable. Google exempts basic name/email/profile sign-in from its test-user-list restriction; adding a test user does not fix a redirect mismatch.
 3. Configure only the identity scopes: `openid`, `userinfo.email`, and `userinfo.profile`.
 4. Create an OAuth client of type **Web application**.
 5. Add `http://localhost:8443` and the intended hosted app origin under **Authorized JavaScript origins**.
@@ -123,22 +137,52 @@ The code uses PKCE and exchanges the callback code once. It removes authenticati
 
 Reference: [Supabase Google setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google).
 
+Use External for this app's future multi-user testing. Google's separate **Personal** audience is limited to the creator's Google account and cannot later be converted to External/Internal. **Internal** is suitable only when a Workspace organization's members are the intended audience; it will exclude a personal Gmail account. See [Google audience settings](https://support.google.com/cloud/answer/15549945).
+
+### Fix Google `Error 400: redirect_uri_mismatch`
+
+1. Open **error details** on Google's error page and find the actual `redirect_uri` and OAuth `client_id` used by that request. Do not share the full authorization URL or any code/token parameters.
+2. In Google Auth Platform → **Clients**, open that same Web application's client. Confirm its client ID is the one saved in Supabase's Google provider settings.
+3. Under **Authorized redirect URIs**, save the exact Supabase callback from section 4. Scheme, hostname, path, port, case, and trailing slash must match the request. Updating a different client's redirect or only the JavaScript origins will not correct this error.
+4. Save the settings, return to AvailaRoom, and start a new Google sign-in. If the request names a different Supabase project, first align `.env.local` and the provider registration with the intended staging project, then restart Vite.
+
+Google documents this exact-match requirement in [OAuth web-server errors](https://developers.google.com/identity/protocols/oauth2/web-server#redirect-uri-mismatch). There is no reason to revert the app or disable PKCE for this error.
+
 The Google `hd` request parameter is only a sign-in hint. Do not use a client-side email-suffix check as proof of current campus membership. The trusted membership approval remains required; the app does not infer privileges from provider profile fields. See [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect).
 
 ## 6. Enable Microsoft sign-in
 
-1. Obtain the school's actual **Directory (tenant) ID** from its administrator.
-2. In Microsoft Entra ID → App registrations, create an application for accounts in that organization's directory only.
-3. Register the Supabase callback as a **Web** redirect URI.
-4. Copy the **Application (client) ID**.
-5. Create a client secret. Copy its **Value**, not its Secret ID, and record its expiry for rotation.
-6. In Supabase's **Azure** provider, save the client ID and secret. Set Azure Tenant URL to `https://login.microsoftonline.com/YOUR_TENANT_ID` and enable the provider.
-7. Add optional claims in the Entra application manifest: `email` and `xms_edov` for `idToken`; `xms_edov` for `accessToken`. Back up the manifest first and preserve unrelated entries.
-8. Test **Continue with Microsoft** with an allowed account and with an account outside the tenant.
+Choose matching settings on both sides:
+
+| Intended users | Entra supported account types | Supabase Azure Tenant URL |
+| --- | --- | --- |
+| Personal accounts for this test | Personal Microsoft accounts only | `https://login.microsoftonline.com/consumers` |
+| Personal plus work/school accounts | Accounts in any organizational directory and personal Microsoft accounts | `https://login.microsoftonline.com/common` |
+| School-only deployment, later | Accounts in this organizational directory only | `https://login.microsoftonline.com/YOUR_TENANT_ID` |
+
+1. In Microsoft Entra ID → **App registrations**, select or create the test application with the chosen supported account types. Changing Supabase's tenant URL alone does not change the registration's audience.
+2. Register the Supabase callback from section 4 as a **Web** redirect URI.
+3. Copy the **Application (client) ID**.
+4. Create a client secret. Copy its **Value**, not its Secret ID, and record its expiry for rotation.
+5. In Supabase's **Azure** provider, save that client ID and secret, set the matching Azure Tenant URL from the table, and enable the provider. Keep provider secrets out of `.env.local` and all `VITE_*` variables.
+6. Retain the recommended optional claims in the Entra application manifest: `email` and `xms_edov` for `idToken`; `xms_edov` for `accessToken`. Back up the manifest first and preserve unrelated entries.
+7. Test **Continue with Microsoft** with the intended personal Microsoft account. If Microsoft offers both personal and work/school identities, choose the personal identity for the `consumers` configuration.
+
+For an existing school-only registration, Microsoft documents backing up **App registrations → application → Manifest** and changing `signInAudience` to `PersonalMicrosoftAccount` (personal only) or `AzureADandPersonalMicrosoftAccount` (both). Other registration properties can block that change. If you need to preserve a campus registration or validation fails, create a separate personal-test registration and use its client ID/secret in staging Supabase. See [change supported accounts](https://learn.microsoft.com/en-us/entra/identity-platform/howto-modify-supported-accounts).
 
 The implementation uses provider ID `azure` and requests the required `email` scope. Supabase recommends `xms_edov` to identify verified email domains. Reference: [Supabase Azure/Microsoft setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-azure).
 
-Do not guess the school's tenant ID from its email domain. This guide does not assume that the developer controls the institutional tenant or can approve its application consent requirements.
+For a later school-only rollout, obtain the actual Directory (tenant) ID and consent requirements from the institution's administrator. Do not derive a tenant ID from an email domain.
+
+### Investigate Microsoft `AADSTS50139`
+
+Microsoft identifies this as `SessionMissingMsaOAuth2RefreshToken`: an invalid session with a missing external refresh token. The screenshot alone does not establish its cause or prove a redirect error. See [Microsoft's error reference](https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes).
+
+- **After clicking Microsoft in AvailaRoom:** verify the audience/tenant pairing above. Open a new InPrivate/Incognito window, visit `http://localhost:8443/`, and start a fresh sign-in there. Complete it in that same window; do not reuse an old authorization or callback link. This isolates an existing browser session as a possible cause; it is not a guaranteed fix.
+- **While entering the Azure/Entra setup portal:** troubleshoot that portal sign-in separately. Personal end-user support does not grant permission to register applications. You still need access to an Entra tenant and an appropriate application-management role; see [Microsoft registration prerequisites](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app).
+- **If it persists:** record the error code, request/trace ID, correlation ID, timestamp, and which stage failed. Share those diagnostics without passwords, secrets, tokens, or full sign-in URLs.
+
+Keep the existing `email` scope. Adding `offline_access` is not a documented fix for this session error; provider refresh tokens for Microsoft APIs are separate from the Supabase application session. The optional email-verification claims above are a security recommendation, not a remedy for `AADSTS50139`.
 
 ## 7. Configure email/password and recovery
 
@@ -162,7 +206,7 @@ An absent registration form is not an Auth-level signup restriction. Depending o
 
 ## 8. Approve the first test account
 
-Sign in once. You should see **Access approval required**. In Supabase → Authentication → Users, find the account and copy its UUID. Verify the person against the institutional roster and the intended provider/tenant before granting access.
+Sign in once. You should see **Access approval required**: provider authentication has succeeded, but dashboard access still needs approval. In Supabase → Authentication → Users, find your verified test account and copy its UUID. For personal testing, approve only the account you control as `student`. For campus onboarding later, verify the person against the institutional roster and intended provider/tenant before granting access.
 
 Run this in the trusted SQL Editor, replacing the UUID placeholder:
 
@@ -219,6 +263,8 @@ pnpm run typecheck
 pnpm run build
 ```
 
+If using npm locally, the equivalent commands are `npm test`, `npm run typecheck`, and `npm run build`.
+
 The unit suite covers configuration boundaries, approval states, safe errors, callback deduplication, redirect rejection, logout races, and recovery behavior using a controlled Auth gateway. It is regression coverage for the application controller; it does not log in to Google or Microsoft.
 
 For SQL security tests, use an isolated, empty PostgreSQL database named `availaroom_auth_test`, with `psql` installed. Supply only disposable local/CI credentials:
@@ -230,12 +276,19 @@ bash scripts/test-database.sh
 
 The runner refuses a different database name or an existing Auth schema. It creates test roles and fixtures; do not point it at a production database server. Recreate the disposable instance/database before rerunning. The [database guide](../supabase/README.md) describes the real PostgreSQL grants/RLS/trigger assertions and their limits.
 
+For the first personal-account test, finish these checkpoints in order:
+
+1. Google returns to AvailaRoom and displays **Access approval required**; verify the new account under Supabase Auth Users.
+2. Approve that UUID as `student` using section 8, then choose **Check access again** and confirm the student dashboard opens.
+3. Reload, sign out, and sign in with Google again. Confirm the session and access checks behave correctly.
+4. Sign out and repeat with Microsoft. Inspect the actual Supabase UUID returned; approve it separately if it is a different user. Do not infer application roles from matching display names or email text.
+
 After configuring a hosted staging project, record actual results for this matrix:
 
 | Test | Required result |
 | --- | --- |
 | Google and Microsoft allowed account | Identity established; pending until approved |
-| Microsoft account outside the configured tenant | Provider access denied |
+| Microsoft account outside the configured audience (or school tenant, when selected) | Provider access denied |
 | Cancel provider consent | Safe message; no dashboard |
 | Invalid email/password | Generic failure; no access |
 | Recovery for an unknown address | Generic response; no account enumeration |

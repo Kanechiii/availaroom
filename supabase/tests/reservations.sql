@@ -120,15 +120,15 @@ do $$
 declare affected integer;
 begin
   if (select count(*) from public.reservations)<>3 then raise exception 'FAIL: verified administrator cannot review'; end if;
-  update public.reservations set status='approved' where request_key='10000000-0000-4000-8000-000000000001';
+  perform public.set_reservation_status(id,'approved',updated_at) from public.reservations where request_key='10000000-0000-4000-8000-000000000001';
   get diagnostics affected=row_count;
   if affected<>1 then raise exception 'FAIL: administrator approval did not update'; end if;
   begin
-    update public.reservations set status='approved' where request_key='20000000-0000-4000-8000-000000000001';
+    perform public.set_reservation_status(id,'approved',updated_at) from public.reservations where request_key='20000000-0000-4000-8000-000000000001';
     raise exception 'FAIL: overlapping approval accepted';
   exception when exclusion_violation then null;
   end;
-  update public.reservations set status='approved' where request_key='10000000-0000-4000-8000-000000000002';
+  perform public.set_reservation_status(id,'approved',updated_at) from public.reservations where request_key='10000000-0000-4000-8000-000000000002';
   if (select count(room_id) from public.room_busy_slots)<>2 then raise exception 'FAIL: approved slots missing/back-to-back denied'; end if;
 end $$;
 
@@ -154,28 +154,44 @@ select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-44444444
 do $$
 declare affected integer;
 begin
-  update public.reservations set status='cancelled';
-  get diagnostics affected=row_count;
-  if affected<>0 or exists(select 1 from public.reservations) then raise exception 'FAIL: non-TOTP administrator reviewed bookings'; end if;
+  begin
+    update public.reservations set status='cancelled';
+    raise exception 'FAIL: unversioned status write';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.set_reservation_status('00000000-0000-0000-0000-000000000001','cancelled',now());
+    raise exception 'FAIL: unauthorized status RPC';
+  exception when insufficient_privilege then null;
+  end;
+  if exists(select 1 from public.reservations) then raise exception 'FAIL: non-TOTP administrator reviewed bookings'; end if;
 end $$;
 select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","aal":"aal1","amr":[{"method":"password"}]}',true);
 do $$
 declare affected integer;
 begin
-  update public.reservations set status='cancelled';
-  get diagnostics affected=row_count;
-  if affected<>0 or exists(select 1 from public.reservations) then raise exception 'FAIL: AAL1 owner accessed existing bookings'; end if;
+  begin
+    update public.reservations set status='cancelled';
+    raise exception 'FAIL: unversioned status write';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.set_reservation_status('00000000-0000-0000-0000-000000000001','cancelled',now());
+    raise exception 'FAIL: unauthorized status RPC';
+  exception when insufficient_privilege then null;
+  end;
+  if exists(select 1 from public.reservations) then raise exception 'FAIL: AAL1 owner accessed existing bookings'; end if;
 end $$;
 select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare affected integer;
 begin
-  update public.reservations set status='cancelled' where request_key='10000000-0000-4000-8000-000000000001';
+  perform public.set_reservation_status(id,'cancelled',updated_at) from public.reservations where request_key='10000000-0000-4000-8000-000000000001';
   get diagnostics affected=row_count;
   if affected<>1 or (select count(room_id) from public.room_busy_slots)<>1 then raise exception 'FAIL: owner cancellation did not free slot'; end if;
 end $$;
 select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
-update public.reservations set status='approved' where request_key='20000000-0000-4000-8000-000000000001';
+select public.set_reservation_status(id,'approved',updated_at) from public.reservations where request_key='20000000-0000-4000-8000-000000000001';
 do $$ begin
   if (select count(room_id) from public.room_busy_slots)<>2 then raise exception 'FAIL: released interval not reusable'; end if;
 end $$;

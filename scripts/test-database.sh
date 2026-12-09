@@ -4,6 +4,7 @@ set -euo pipefail
 # Connect only to an empty disposable test DB. Never use a Supabase project URL.
 : "${AVAILAROOM_TEST_DATABASE_URL:?Set a disposable PostgreSQL URL for database availaroom_auth_test}"
 repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+node "$repo_dir/scripts/assert-disposable-db.mjs"
 
 safe_target=$(psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc \
   "select current_database() = 'availaroom_auth_test' and not exists (select 1 from pg_namespace where nspname = 'auth');")
@@ -20,8 +21,11 @@ done
 psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
   -f "$repo_dir/supabase/tests/security.sql"
 
-# Staged MFA policy is verified in CI, not deployed to hosted projects.
-psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
-  -f "$repo_dir/supabase/rollout/require_totp.sql"
+# Operational TOTP policies are now recorded in the live operations migration.
 psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
   -f "$repo_dir/supabase/tests/reservations.sql"
+psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
+  -f "$repo_dir/supabase/tests/live_room_operations.sql"
+psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
+  -f "$repo_dir/supabase/tests/operations_snapshot_scale.sql"
+bash "$repo_dir/scripts/test-database-concurrency.sh"

@@ -1,52 +1,47 @@
 # AvailaRoom database
 
-The migrations contain the authentication foundation and the exact recorded
-hosted reservation foundation (20261209002134): buildings, rooms,
-reservations, approved occupancy and private lifecycle history.
-The frontend operational forms still require integration and verified inventory.
+Migrations include authentication, reservation foundation (20261209002134),
+and live room operations (20261209072942). The last two are already recorded
+on the hosted project. This draft is for source review and disposable database
+tests only. Do not reapply either migration, deploy, or seed the hosted project
+from this branch. Reconcile manually applied auth history before any future
+deployment. The former rollout/require_totp.sql is historical: its policies
+are included in live_room_operations, and CI must not apply it a second time.
 
-## Deployment sequence
+## Security and synchronization
 
-- New isolated staging database: replay the migrations in order using the
-  Supabase migration workflow. Keep private out of exposed Data API schemas.
-- Existing hosted project: the auth foundation was applied manually; reconcile
-  schema and migration history before using CLI migration deployment.
-  The reservation foundation is already recorded at version 20261209002134.
-  Do not rerun either CREATE TABLE migration blindly.
-- After the MFA-enabled frontend is deployed and actual account owners have
-  tested TOTP enrollment, recovery and sign-in, apply the reviewed SQL in
-  `rollout/require_totp.sql` as a new recorded migration with a generated
-  version. Do not apply it twice. Commit that exact versioned migration and
-  remove the separate rollout application from CI at the same time.
+Verified TOTP AAL2 and active database membership are required for operational
+data. Students/instructors can submit, read and cancel eligible own requests
+or propose early release; admins review bookings and manage verified inventory;
+Security can observe conditions, flag restrictions and confirm release using
+a privacy-limited queue. Approvals cannot overlap; a physical observation is
+not an approval. Clearing restrictions returns the condition to unknown.
+Private audit records are not a permanent tamper-proof log.
+Never expose service credentials, private schema, unverified inventory or
+fictional room statuses in production.
 
-The staged rollout adds restrictive TOTP policies to the four operational
-tables. Active membership remains mandatory. Own membership and limited
-profile access are retained during onboarding; no browser assigns roles.
-No existing grants are expanded. At inspection neither approved account
-had a verified TOTP factor. Do not enforce this rollout live before testing.
-
-## Security boundaries
-
-- Signed top-level AAL2 and TOTP AMR are required, not editable metadata.
-  JWT signatures are validated by the gateway. Assurance can remain valid
-  until expiry; revoke sessions after lost factors or account compromise.
-- Students/instructors read and cancel their own eligible requests;
-  admins review only with verified MFA. Security reads approved occupancy,
-  not private request details. Trusted service role bypass is server-only.
-- Approved reservations cannot overlap for the same room. Pending requests
-  do not occupy rooms. Private lifecycle history is not a permanent
-  tamper-proof log. Never import unverified room inventory.
-- See docs/STAFF_LOGIN.md for role provisioning and docs/ACCOUNT_SECURITY.md
-  for live authentication configuration.
+Subscribe to the single public.operations_revision row via Postgres Changes
+using the signed-in session. Treat updates as invalidation signals only;
+fetch public.operations_snapshot() on connect, change, reconnect and focus.
+Compare revisions, discard obsolete responses and cancel subscriptions on
+sign-out or role change. Refresh periodically for time-based slot boundaries
+and observation expiry. Use server_time when computing freshness (vacancy
+must not imply that an approved slot is available). Label stale/offline
+snapshots and do not display optimistic success for rejected writes.
+A snapshot is role-filtered and never includes private task links.
+Frontend integration, verified inventory, real multi-account Realtime delivery
+and load/concurrency testing remain outstanding.
 
 ## Regression tests
 
-Use an isolated disposable PostgreSQL database named availaroom_auth_test.
-Run `bash scripts/test-database.sh` with AVAILAROOM_TEST_DATABASE_URL set to
-that database. CI supplies it. The script replays the migrations, runs the
-existing auth tests, applies staged MFA policies and tests operational
-RLS, AAL1/non-TOTP rejection, role scope, bound input, overlap constraints,
-back-to-back bookings, cancellation, privacy and lifecycle history.
-Fixtures simulate JWT claims; they do not test hosted JWT signature
-verification, actual TOTP devices, or simultaneous database connections.
-Never run test fixtures against a hosted project.
+Run bash scripts/test-database.sh with AVAILAROOM_TEST_DATABASE_URL pointing
+to an empty disposable PostgreSQL database named availaroom_auth_test.
+GitHub Actions provides an isolated PostgreSQL 17 service. The script
+replays migrations and runs security.sql, reservations.sql and
+live_room_operations.sql. Fixtures are rolled back. The tests cover
+grants, RLS, MFA claims, role isolation, overlapping approvals, cancellations,
+request-key idempotency, room condition transitions, stale versions, safety
+restrictions, release proposal/confirmation, redacted snapshots, revision
+publication and audit attribution. Synthetic JWT claims do not test hosted
+JWT validation, actual TOTP devices, simultaneous client sessions, or WebSocket
+delivery. Never run the fixtures against the hosted project.

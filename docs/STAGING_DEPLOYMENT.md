@@ -120,6 +120,8 @@ and ledger before deciding on an authorized forward fix or staging restore.
 Never assume a frontend rollback undoes a database migration. Record the
 incident and re-run the full checks after a repair. Production remains on
 hold until acceptance, backup/restore rehearsal and release authorization.
+Follow [backup and disaster recovery](BACKUP_RECOVERY.md) for the separate
+hosted recovery gate; never upload a hosted database dump to CI.
 
 ## CI scope
 

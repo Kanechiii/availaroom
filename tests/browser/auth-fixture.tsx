@@ -3,8 +3,10 @@
 import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import type { AppRole, AuthState } from "../../src/auth/types";
 import type { AuthController } from "../../src/auth/controller";
+import type { OperationsGateway } from "../../src/operations/model";
+import { createFixtureOperations } from "./operations-fixture";
 
-type ContextValue = AuthState & Pick<AuthController,
+type ContextValue = AuthState & {operations:OperationsGateway|null;prototypePreview:boolean} & Pick<AuthController,
   "signInWithPassword" | "signInWithOAuth" | "requestPasswordReset" |
   "updatePassword" | "signOut" | "refreshAccess" | "getMfaOptions" | "enrollMfa" | "verifyMfa" | "signInWithPasskey" | "registerPasskey" | "changeAccountPassword">;
 // Only this standalone browser-test fixture reads test case parameters.
@@ -17,6 +19,8 @@ const notice = query.get("fixtureNotice") === "password";
 const slow = query.get("fixturePending") === "1";
 const redirect = query.get("fixtureRedirect") === "1";
 const signedOut = notice || query.get("fixtureLogin") === "1";
+const live = query.get("fixtureLive")==="1";
+const operations = live?createFixtureOperations(role,query.get("fixtureOpsCase")??"default"):null;
 const initial: AuthState = {
   status: signedOut ? "signed-out" : challenge ? "mfa-required" : "active",
   role: signedOut || challenge ? null : role, busy: false, error: null,
@@ -36,6 +40,8 @@ export function AuthProvider({children}: {children: ReactNode}) {
   };
   return <Context.Provider value={{
     ...state,
+    operations,
+    prototypePreview:!live,
     signInWithPassword: async () => simulatePending("Test sign-in declined. Try again."),
     signInWithOAuth: async () => {
       if (redirect) return true;

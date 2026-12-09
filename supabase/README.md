@@ -92,3 +92,24 @@ an informational finding. Leaked-password protection is disabled (separate
 Auth setting; requires review). Unused-index notices on the low-usage database
 are not evidence that integrity or query indexes should be dropped. These
 hosted observations do not validate the unapplied hardening migration.
+
+
+## Dashboard integration branch
+The production workspace now uses the shared authenticated client, role-filtered
+snapshot RPC and revision subscription. The frontend does not fall back to
+fictional data. Stale/offline/error states disable writes; polling and focus
+refresh recover missed invalidations. The last confirmed snapshot is displayed
+with its database timestamp. Room observations older than 15 minutes are marked
+outdated (proposed operational threshold; confirm with the campus). Date/time
+input is explicitly Philippine time, and timestamps used for version checks are
+preserved as exact server strings. All writes use the existing approved RPCs or
+restricted inventory inserts. Submission retries within the open session retain
+the exact request key; check the reservation history before retrying after reload.
+Notifications are transient session-scoped snapshot differences, not durable
+inbox or campus broadcasts. Legacy map, class imports, relocation, broadcasts,
+patrol assignments and reporting are not connected by this PR; no simulated
+success is offered to real accounts. Browser-only fictional fixtures are isolated
+from the production AuthProvider. The hardening migration must be applied to a
+separate staging environment and verified before using this frontend; no hosted
+changes were made here. Database types are a narrow hand-maintained contract,
+not generated from a deployed schema; regenerate and compare after staging.

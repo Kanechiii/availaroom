@@ -21,6 +21,9 @@ import { AuthLoadingDots, PasswordEye, InlineAuthError } from "./auth/AuthContro
 import { AuthBackdrop } from "./auth/AuthBackdrop";
 import { usePanelResize } from "./auth/usePanelResize";
 import { HelpPanelMotion } from "./auth/HelpPanelMotion";
+import { OperationsContent } from "./operations/OperationsContent";
+import { useOperations } from "./operations/useOperations";
+import { reservationLabel, conditionLabel, type Snapshot } from "./operations/model";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import qcuMainBuilding from "./assets/qcu-main-building.jpg";
 import qcuAdminBuilding from "./assets/qcu-admin-building.jpg";
@@ -2492,11 +2495,11 @@ const ROLE_SETTINGS_COPY: Record<
   },
 };
 
-function loadStoredProfile(role: RoleId, user: AuthUser | null): UserProfileOverride {
+function loadStoredProfile(role: RoleId, user: AuthUser | null, preview = true): UserProfileOverride {
   const base = stakeholderProfiles[role];
   const fallback: UserProfileOverride = {
-    name: profileDisplayName(user, undefined, base.name),
-    subtitle: role === "student" ? STUDENT_SECTION : base.subtitle,
+    name: profileDisplayName(user, undefined, preview ? base.name : "Campus account"),
+    subtitle: preview ? (role === "student" ? STUDENT_SECTION : base.subtitle) : base.label,
     email: user ? user.email || "" : ROLE_DEFAULT_EMAILS[role],
     photo: null,
     prefA: true,
@@ -2510,7 +2513,8 @@ function loadStoredProfile(role: RoleId, user: AuthUser | null): UserProfileOver
     const parsed = {
       ...fallback,
       ...saved,
-      name: profileDisplayName(user, saved?.name, base.name),
+      name: profileDisplayName(user, saved?.name, preview ? base.name : "Campus account"),
+      subtitle: preview ? saved?.subtitle ?? fallback.subtitle : fallback.subtitle,
       email: fallback.email,
     };
     if (role === "student" && typeof parsed.subtitle === "string") {
@@ -2574,7 +2578,7 @@ function AppShell({
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [profileModal, setProfileModal] = useState<"edit" | "settings" | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfileOverride>(() =>
-    loadStoredProfile(role, auth.user),
+    loadStoredProfile(role, auth.user, auth.prototypePreview),
   );
   const [draftName, setDraftName] = useState(userProfile.name);
   const [draftSubtitle, setDraftSubtitle] = useState(userProfile.subtitle);
@@ -2597,7 +2601,7 @@ function AppShell({
       .join("") || profile.initials;
 
   useEffect(() => {
-    const loaded = loadStoredProfile(role, auth.user);
+    const loaded = loadStoredProfile(role, auth.user, auth.prototypePreview);
     setUserProfile(loaded);
     setProfileMenuOpen(false);
     setProfileModal(null);
@@ -3027,7 +3031,7 @@ function AppShell({
                 required
               />
             </label>
-            <label>
+            {auth.prototypePreview && <label>
               {settingsCopy.fieldLabel}
               {settingsCopy.options ? (
                 <select value={draftSubtitle} onChange={(e) => setDraftSubtitle(e.target.value)}>
@@ -3044,7 +3048,7 @@ function AppShell({
                   onChange={(e) => setDraftSubtitle(e.target.value)}
                 />
               )}
-            </label>
+            </label>}
             <label>
               Institutional email
               <input type="email" value={userProfile.email} readOnly />
@@ -3080,7 +3084,7 @@ function AppShell({
                 <span>Dark mode</span>
                 <input type="checkbox" checked={dark} onChange={toggleTheme} />
               </label>
-              <label className="settings-toggle-row">
+              {auth.prototypePreview && <><label className="settings-toggle-row">
                 <span>{settingsCopy.prefA}</span>
                 <input
                   type="checkbox"
@@ -3095,7 +3099,7 @@ function AppShell({
                   checked={userProfile.prefB}
                   onChange={(e) => persistProfile({ ...userProfile, prefB: e.target.checked })}
                 />
-              </label>
+              </label></>}
             </div>
             <button
               type="button"
@@ -8023,6 +8027,73 @@ export default function App() {
 }
 
 function AppContent({ screen, go, notice }: { screen: Screen; go: (next: Screen) => void; notice: string | null }) {
+  const auth = useAuth();
+  const [dark,setDark]=useState(false);
+  // This is set only by the isolated browser fixture, never URL or user metadata.
+  // A missing or failed production gateway is not a reason to show mock records.
+  if(auth.prototypePreview)return <PrototypeContent screen={screen} go={go} notice={notice}/>;
+  return <AppErrorBoundary><div className={dark?"theme-dark":""}>
+    {notice&&<AuthNoticeToast key={notice} message={notice}/>}
+    {screen==="landing"?<Landing go={go} dark={dark} toggleTheme={()=>setDark(v=>!v)}/>:
+      screen==="login"?<Login go={go} dark={dark} toggleTheme={()=>setDark(v=>!v)}/>:
+      <LiveRoleDashboard key={screen} role={screen} go={go} dark={dark} toggleTheme={()=>setDark(v=>!v)}/>}
+  </div></AppErrorBoundary>;
+}
+
+function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)=>void;dark:boolean;toggleTheme:()=>void}){
+  const auth=useAuth();
+  const live=useOperations(auth.operations,role);
+  const [nav,setNav]=useState(role==="security"?"queue":role==="admin"?"reviews":"directory");
+  const [notifications,setNotifications]=useState<SecurityNotification[]>([]);
+  const previous=useRef<Snapshot|null>(null);
+  const snapshot=live.state.snapshot;
+  // Transient, session-scoped alerts reflect actual snapshot changes only.
+  // No fabricated campus notices or cross-role identities.
+  useEffect(()=>{
+    const before=previous.current;
+    previous.current=snapshot;
+    if(!snapshot){setNotifications([]);return;}
+    if(!before)return;
+    const alerts:SecurityNotification[]=[];
+    const add=(id:string,title:string,roomId:string,summary:string,category:SecurityNotification["category"])=>{
+      const room=snapshot.rooms.find(r=>r.id===roomId);
+      const building=snapshot.buildings.find(b=>b.id===room?.building_id);
+      alerts.push({id,title,category,room:room?.code??"Room",building:building?.name??"Campus",requester:"Database update",summary,details:summary,timestamp:"Just now",read:false});
+    };
+    const records=role==="security"?snapshot.tasks:snapshot.reservations;
+    const oldRecords=role==="security"?before.tasks:before.reservations;
+    for(const r of records){
+      const old=oldRecords.find(x=>x.id===r.id);
+      if(!old||old.updated_at!==r.updated_at)add(r.id+":"+r.updated_at,"Reservation update",r.room_id,reservationLabel(r,Date.parse(snapshot.server_time)),"Room Request");
+    }
+    for(const c of snapshot.conditions){
+      const old=before.conditions.find(x=>x.room_id===c.room_id);
+      if(old&&old.version!==c.version)add(c.room_id+":"+c.version,"Room condition updated",c.room_id,conditionLabel(c,Date.parse(snapshot.server_time)),"Security");
+    }
+    if(alerts.length)setNotifications(old=>[...alerts,...old.filter(n=>!alerts.some(a=>a.id===n.id))].slice(0,50));
+  },[snapshot,role]);
+  const navItems:NavItem[]=role==="student"||role==="instructor"?[
+    {id:"directory",icon:"building",label:"Campus Directory"},
+    {id:"request",icon:"plus",label:role==="instructor"?"Academic booking":"Request a room"},
+    {id:"reservations",icon:"calendar",label:role==="instructor"?"My bookings":"My reservations"},
+  ]:role==="security"?[
+    {id:"queue",icon:"shield",label:"Verification queue",badge:snapshot?.tasks.filter(t=>t.release_requested_at&&!t.released_at&&t.status==="approved").length},
+    {id:"directory",icon:"building",label:"Room inspections"},
+  ]:[
+    {id:"reviews",icon:"list",label:"Reservation review",badge:snapshot?.reservations.filter(r=>r.status==="pending").length},
+    {id:"directory",icon:"building",label:"Campus Directory"},
+    {id:"restrictions",icon:"warning",label:"Safety restrictions"},
+    {id:"inventory",icon:"plus",label:"Room inventory"},
+  ];
+  return <AppShell role={role} go={go} dark={dark} toggleTheme={toggleTheme} activeNav={nav} onNav={setNav} navItems={navItems}
+    notifications={notifications} notificationTitle="Live room updates"
+    onMarkNotificationRead={id=>setNotifications(old=>old.map(n=>n.id===id?{...n,read:true}:n))}
+    onMarkAllNotificationsRead={()=>setNotifications(old=>old.map(n=>({...n,read:true})))}>
+    <OperationsContent role={role} nav={nav} onNav={setNav} {...live} displayName={profileDisplayName(auth.user,undefined,"Campus account")}/>
+  </AppShell>;
+}
+
+function PrototypeContent({ screen, go, notice }: { screen: Screen; go: (next: Screen) => void; notice: string | null }) {
   // Light is the initial theme, independent of the OS. All screens share
   // the user's explicit choice for the lifetime of this mounted app.
   const [dark, setDark] = useState(false);

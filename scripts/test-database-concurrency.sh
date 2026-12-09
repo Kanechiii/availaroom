@@ -162,3 +162,26 @@ do $$ begin
 end $$;
 SQL
 echo 'PASS: concurrent academic retry and cross-room instructor overlap'
+
+# A proposal does not hold the destination. Competing approval and confirmed
+# relocation use the same room lock/exclusion and cannot both commit.
+sql <<'SQL'
+insert into public.rooms(id,building_id,code,name,floor,capacity) values
+ ('aaaaaaaa-0000-0000-0000-000000000008','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','R8','Relocation source',1,30),
+ ('aaaaaaaa-0000-0000-0000-000000000009','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','R9','Relocation destination',1,30);
+insert into public.reservations(id,room_id,requester_id,starts_at,ends_at,purpose) values
+ ('10000000-0000-4000-8000-000000000008','aaaaaaaa-0000-0000-0000-000000000008','11111111-1111-1111-1111-111111111111',date_trunc('day',now())+interval '6 days',date_trunc('day',now())+interval '6 days 1 hour','Move'),
+ ('10000000-0000-4000-8000-000000000009','aaaaaaaa-0000-0000-0000-000000000009','11111111-1111-1111-1111-111111111111',date_trunc('day',now())+interval '6 days',date_trunc('day',now())+interval '6 days 1 hour','Competing approval');
+SQL
+sql -c "$(prefix "$admin") $(approve 10000000-0000-4000-8000-000000000008); commit;"
+sql -c "$(prefix "$security") select public.change_room_condition('aaaaaaaa-0000-0000-0000-000000000008','flag',0,'Water leak'); commit;"
+sql -c "$(prefix "$admin") select public.propose_room_relocation('40000000-0000-4000-8000-000000000008',id,updated_at,'aaaaaaaa-0000-0000-0000-000000000009',true) from public.reservations where id='10000000-0000-4000-8000-000000000008'; commit;"
+race 'confirmed relocation versus approval' "$security" "select public.confirm_room_relocation('40000000-0000-4000-8000-000000000008',1,0,true,false)" "$admin" "$(approve 10000000-0000-4000-8000-000000000009)" 23P01 RESERVATION_CONFLICT
+sql <<'SQL'
+do $$ begin
+  if not exists(select 1 from public.reservations where id='10000000-0000-4000-8000-000000000008' and room_id='aaaaaaaa-0000-0000-0000-000000000009' and status='approved')
+     or not exists(select 1 from public.reservations where id='10000000-0000-4000-8000-000000000009' and status='pending')
+     or not exists(select 1 from private.room_relocations where id='40000000-0000-4000-8000-000000000008' and status='completed') then raise exception 'FAIL: relocation race consistency'; end if;
+end $$;
+SQL
+echo 'PASS: concurrent relocation and competing approval preserve one approved slot'

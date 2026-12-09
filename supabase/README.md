@@ -219,3 +219,34 @@ database remains authoritative. Browser fixtures simulate isolated role
 workflows; actual university timetable data and real authenticated multi-user
 WebSocket delivery still require staging. No prototype class records enter
 production.
+
+## Emergency room relocation (proposed, not deployed)
+An active verified admin can propose an alternative for an approved,
+unexpired booking in a restricted room. Same-campus active destination
+must have no safety restriction or approved overlap and must not have
+lower known capacity (unknown original capacity requires human review).
+A proposal is NOT a destination reservation. Security rechecks versions,
+capacity, restriction, actual booking state and conflicts in a single
+transaction. For active sessions, Security explicitly attests that the
+affected group has left the source and records a destination vacancy
+observation within the previous 15 minutes. Both future and active
+relocations require suitability and affected-user communication
+attestation. No change is made to either room's physical state. The
+source remains restricted until the normal clearance workflow.
+The original booking ID, owner, course, academic occurrence, time interval
+and request key remain intact. The current assigned room changes; active
+destination busy interval begins at confirmation. Private proposal records
+retain source/destination, booking version, actors and decision timestamps.
+The old room occupancy segment is retained through that audit, not a second
+approved reservation. Request and academic-series retries compare the
+original room. Existing task identity and reservation projections update in
+the same transaction. Both rooms are locked in UUID order before writes.
+Withdraw stale or no-longer-needed proposals; expired/changed bookings
+cannot be confirmed. Staff see role-scoped relocation history; owners
+see only their own records; Security receives no requester/academic
+details or reservation ID. No automatic dispatch, physical evacuation
+guidance, acknowledgement tracking, cross-campus relocation, or external
+notifications. This is an administrative scheduling workflow, not a
+life-safety response system; follow official campus emergency procedures.
+Proposed policies (same campus, capacity, 15-minute vacancy freshness)
+require institutional approval. No hosted changes were made.

@@ -487,6 +487,23 @@ try{
   await inspectPanel(".auth-notice-toast");
   await click(".auth-notice-toast button");
   await waitFor(async()=>!await present(".auth-notice-toast"),"Notice dismisses on demand");
+  // Theme state changes synchronously, while the rendered LOGIN button
+  // interpolates its background-color over 180ms. Wait for that actual
+  // transition to finish before comparing the exact final palette.
+  async function assertLoginButtonColor(expected,label){
+    const selector=".login-card-signin > .login-submit";
+    await waitFor(()=>execute(s=>{
+      const button=document.querySelector(s);
+      if(!button)return false;
+      // Flush the style change so a newly scheduled CSS transition is visible.
+      const color=getComputedStyle(button).backgroundColor;
+      return !!color&&!button.getAnimations().some(animation=>
+        animation.transitionProperty==="background-color" &&
+        (animation.playState==="running"||animation.pending)
+      );
+    },selector),label+" background-color transition settles",5000);
+    assert.equal(await execute(s=>getComputedStyle(document.querySelector(s)).backgroundColor,selector),expected,label);
+  }
   // Even a dark OS starts with the light theme. Use the real manual
   // toggle, not an injected theme class, and verify the OS cannot override it.
   for(const [width,height] of [[1440,900],[390,844],[320,568]]){
@@ -515,13 +532,13 @@ try{
     });
     assert.deepEqual(errors,[],"Dark login at "+width);
     assert(await execute(()=>getComputedStyle(document.querySelector(".auth-gradient")).backgroundImage.includes("9, 10, 12")),"Dark card has a dark charcoal gradient background");
-    assert.equal(await execute(()=>getComputedStyle(document.querySelector(".login-card-signin > .login-submit")).backgroundColor),"rgb(16, 17, 20)","Dark login uses matte black");
+    await assertLoginButtonColor("rgb(16, 17, 20)","Dark login uses matte black");
     assert.equal(await execute(()=>getComputedStyle(document.querySelector(".auth-gradient")).animationName),"authGradientDrift","Dark gradient remains animated");
     await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[{name:"prefers-color-scheme",value:"light"}]}});
     assert.equal(await present(".theme-dark"),true,"OS change does not override the explicit choice");
     await click(toggle);
     await waitFor(async()=>!await present(".theme-dark"),"Return to light mode");
-    assert.equal(await execute(()=>getComputedStyle(document.querySelector(".login-card-signin > .login-submit")).backgroundColor),"rgb(105, 12, 39)","Light login retains burgundy");
+    await assertLoginButtonColor("rgb(105, 12, 39)","Light login retains burgundy");
   }
   await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[]}});
   console.log("PASS timed password toast, manual dismissal and light-default manual theme toggle");

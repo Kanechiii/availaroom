@@ -17,6 +17,7 @@ import { resolveAuthScreen, type RequestedScreen } from "./auth/screen";
 import { StaffMfa } from "./auth/StaffMfa";
 import { AccountSecurity } from "./auth/AccountSecurity";
 import { AuthNoticeToast } from "./auth/AuthNoticeToast";
+import { AuthLoadingDots, PasswordEye } from "./auth/AuthControls";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import qcuMainBuilding from "./assets/qcu-main-building.jpg";
 import qcuAdminBuilding from "./assets/qcu-admin-building.jpg";
@@ -1324,6 +1325,9 @@ function Login({
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
+  const passwordId = useId();
+  const [pendingAction, setPendingAction] = useState<"password" | "google" | "azure" | "passkey" | "recovery" | null>(null);
+  const pendingRef = useRef(false);
   const [capsLock, setCapsLock] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [helpDialog, setHelpDialog] = useState<"help" | "terms" | "privacy" | null>(null);
@@ -1341,7 +1345,7 @@ function Login({
     (auth.status === "error" && auth.user !== null);
   const needsMfa = auth.status === "mfa-required";
   const showSignIn = !isRecovery && !checking && !needsAccess && !needsMfa && auth.status !== "active";
-  const disabled = auth.busy || checking || auth.status === "unconfigured";
+  const disabled = auth.busy || pendingAction !== null || checking || auth.status === "unconfigured";
   const displayedError = formError ?? auth.error;
 
   useEffect(() => {
@@ -1397,6 +1401,19 @@ function Login({
     };
   }, [helpDialog]);
 
+  const runLoginAction = async (action: NonNullable<typeof pendingAction>, work: () => Promise<unknown>) => {
+    if (disabled || pendingRef.current) return;
+    pendingRef.current = true;
+    setPendingAction(action);
+    setShowPass(false);
+    try {
+      await work();
+    } finally {
+      pendingRef.current = false;
+      setPendingAction(null);
+    }
+  };
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (disabled) return;
@@ -1410,10 +1427,12 @@ function Login({
         setFormError("The passwords do not match. Please enter them again.");
         return;
       }
-      if (await auth.updatePassword(password)) {
-        setPassword("");
-        setConfirmPassword("");
-      }
+      await runLoginAction("recovery", async () => {
+        if (await auth.updatePassword(password)) {
+          setPassword("");
+          setConfirmPassword("");
+        }
+      });
       return;
     }
     if (!showSignIn) return;
@@ -1429,14 +1448,26 @@ function Login({
       if (rememberEmail) window.localStorage.setItem("availaroom-remembered-email-v1", email.trim());
       else window.localStorage.removeItem("availaroom-remembered-email-v1");
     } catch { /* Storage can be unavailable; never block authentication. */ }
-    await auth.signInWithPassword(email.trim(), password);
+    await runLoginAction("password", () => auth.signInWithPassword(email.trim(), password));
   };
 
   const handleSsoConnect = (provider: "google" | "azure") => {
     if (disabled) return;
     setFormError(null);
-    void auth.signInWithOAuth(provider);
+    void runLoginAction(provider, () => auth.signInWithOAuth(provider));
   };
+
+  const handlePasskey = () => {
+    if (disabled) return;
+    setFormError(null);
+    void runLoginAction("passkey", () => auth.signInWithPasskey());
+  };
+  const primaryLoading = pendingAction === (isRecovery ? "recovery" : "password");
+  const pendingMessage = pendingAction === "google" ? "Connecting to Google"
+    : pendingAction === "azure" ? "Connecting to Microsoft"
+    : pendingAction === "passkey" ? "Waiting for passkey verification"
+    : pendingAction === "recovery" ? "Updating password"
+    : pendingAction === "password" ? "Signing in" : "";
 
   const openHelp = (tab: "reset" | "access" | "support") => {
     setHelpTab(tab);
@@ -1550,13 +1581,14 @@ function Login({
             ← Back to home
           </button>
         </div>
-        <form className="login-card" onSubmit={submit} noValidate aria-busy={auth.busy || checking}>
+        <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{pendingMessage}</span>
+        <form className={`login-card${needsMfa ? " login-card-mfa" : ""}`} onSubmit={submit} noValidate aria-busy={auth.busy || checking || pendingAction !== null}>
           <Brand onClick={() => go("landing")} />
           <div className="login-heading">
             <h1>{heading}</h1>
             <p>
               {needsMfa
-                ? "Use your authenticator app to continue."
+                ? null
                 : isRecovery
                   ? "Choose a password with at least 12 characters."
                   : showSignIn
@@ -1664,10 +1696,11 @@ function Login({
 
           {(showSignIn || isRecovery) && (
             <>
-              <label>
-                {isRecovery ? "New password" : "Password"}
+              <div className="login-password-group">
+                <label htmlFor={passwordId}>{isRecovery ? "New password" : "Password"}</label>
                 <div className="password-field">
                   <input
+                    id={passwordId}
                     type={showPass ? "text" : "password"}
                     value={password}
                     disabled={disabled}
@@ -1684,12 +1717,14 @@ function Login({
                   />
                   <button
                     type="button"
+                    className="password-toggle"
                     disabled={disabled}
-                    onClick={() => setShowPass(!showPass)}
-                    aria-pressed={showPass}
+                    onClick={() => setShowPass(value => !value)}
+                    aria-controls={passwordId}
                     aria-label={showPass ? "Hide password" : "Show password"}
+                    title={showPass ? "Hide password" : "Show password"}
                   >
-                    {showPass ? "Hide" : "Show"}
+                    <PasswordEye visible={showPass} />
                   </button>
                 </div>
                 {capsLock && (
@@ -1697,7 +1732,7 @@ function Login({
                     <Icon name="warning" size={13} /> Caps Lock is on
                   </span>
                 )}
-              </label>
+              </div>
               {isRecovery && (
                 <label>
                   Confirm new password
@@ -1731,9 +1766,12 @@ function Login({
                   <button type="button" className="text-link login-help-trigger" disabled={disabled} onClick={() => openHelp("access")}>Need help signing in?</button>
                 </div>
               )}
-              <button type="submit" className="btn btn-primary login-submit" disabled={disabled}>
-                {auth.busy ? "Please wait…" : isRecovery ? "Update password" : "Sign in"}{" "}
-                <Icon name="arrow" size={18} />
+              <button type="submit" className="btn btn-primary login-submit auth-action"
+                data-auth-action="password" data-loading={primaryLoading}
+                aria-busy={primaryLoading} aria-label={isRecovery ? "Update password" : "LOGIN"}
+                disabled={disabled}>
+                <span className="auth-button-label">{isRecovery ? "Update password" : "LOGIN"}</span>
+                {primaryLoading && <AuthLoadingDots />}
               </button>
               {isRecovery ? (
                 <button
@@ -1750,20 +1788,28 @@ function Login({
 
           {showSignIn && (
             <>
-              <div className="login-divider" aria-hidden="true"><span>or</span></div>
+              <div className="login-divider" aria-hidden="true"><span>or continue with</span></div>
               <div className="sso-stack" role="group" aria-label="Other sign-in methods">
-                <button type="button" className="sso-btn" disabled={disabled} onClick={() => handleSsoConnect("google")}>
+                <button type="button" className="sso-btn auth-action" data-auth-action="google"
+                  data-loading={pendingAction === "google"} aria-busy={pendingAction === "google"} aria-label="Continue with Google"
+                  disabled={disabled} onClick={() => handleSsoConnect("google")}>
                   <img src={googleLogo} alt="" width={20} height={20} />
-                  <span>Continue with Google</span>
+                  <span className="auth-button-label">Continue with Google</span>
+                  {pendingAction === "google" && <AuthLoadingDots />}
                 </button>
-                <button type="button" className="sso-btn" disabled={disabled} onClick={() => handleSsoConnect("azure")}>
+                <button type="button" className="sso-btn auth-action" data-auth-action="azure"
+                  data-loading={pendingAction === "azure"} aria-busy={pendingAction === "azure"} aria-label="Continue with Microsoft"
+                  disabled={disabled} onClick={() => handleSsoConnect("azure")}>
                   <img src={microsoftLogo} alt="" width={20} height={20} />
-                  <span>Continue with Microsoft</span>
+                  <span className="auth-button-label">Continue with Microsoft</span>
+                  {pendingAction === "azure" && <AuthLoadingDots />}
                 </button>
-                <button type="button" className="sso-btn login-passkey" disabled={disabled}
-                  onClick={() => { setFormError(null); void auth.signInWithPasskey(); }}>
+                <button type="button" className="sso-btn login-passkey auth-action" data-auth-action="passkey"
+                  data-loading={pendingAction === "passkey"} aria-busy={pendingAction === "passkey"} aria-label="Continue with a passkey"
+                  disabled={disabled} onClick={handlePasskey}>
                   <Icon name="lock" size={20} />
-                  <span>Continue with a passkey</span>
+                  <span className="auth-button-label">Continue with a passkey</span>
+                  {pendingAction === "passkey" && <AuthLoadingDots />}
                 </button>
               </div>
               <p className="login-consent">

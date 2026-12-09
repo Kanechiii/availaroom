@@ -245,6 +245,7 @@ try{
       const stack=document.querySelector(".sso-stack");
       const providers=[...stack.querySelectorAll(".sso-btn")];
       if(providers.length!==3||stack.getBoundingClientRect().top<submit.getBoundingClientRect().bottom+8)errors.push("Providers must follow the Sign in button");
+      if(submit.textContent.trim()!=="LOGIN"||submit.querySelector("svg"))errors.push("LOGIN label/arrow incorrect");
       const sr=submit.getBoundingClientRect();
       for(let i=0;i<providers.length;i++){
         const p=providers[i],r=p.getBoundingClientRect(),span=p.querySelector("span"),t=span.getBoundingClientRect();
@@ -297,8 +298,11 @@ try{
     const issues=await execute(()=>{
       const q=document.querySelector(".authenticator-qr").getBoundingClientRect();
       const section=document.querySelector(".staff-mfa").getBoundingClientRect();
-      const code=document.querySelector(".mfa-code-input").getBoundingClientRect();
+      const code=document.querySelector(".mfa-code-control").getBoundingClientRect();
       const errors=[];
+      const cells=[...document.querySelectorAll(".mfa-code-cell")];
+      if(cells.length!==6||document.querySelectorAll(".mfa-code-input").length!==1)errors.push("Expected six visual cells backed by one input");
+      if(document.querySelectorAll('.mfa-steps [aria-current="step"]').length!==1)errors.push("Incorrect enrollment progress");
       if(Math.abs((q.left+q.right)-(section.left+section.right))>2)errors.push("QR not centered");
       if(q.width<160||Math.abs(q.width-q.height)>1||q.left<0||q.right>innerWidth+1)errors.push("QR size or bounds");
       if(code.top<q.bottom||Math.abs((code.left+code.right)-(section.left+section.right))>2)errors.push("Code not below centered QR");
@@ -352,6 +356,69 @@ try{
     await waitFor(async()=>!await present(".theme-dark"),"Return to light mode");
   }
   console.log("PASS timed password toast, manual dismissal and dark login");
+  // Pending states use delayed, failing test operations. No network auth.
+  async function typeValue(selector,value){
+    const e=await wd("/element","POST",{using:"css selector",value:selector});
+    await wd("/element/"+e["element-6066-11e4-a52e-4f735466cecf"]+"/value","POST",{text:value,value:Array.from(value)});
+  }
+  async function scrollClick(selector){
+    await execute(s=>document.querySelector(s).scrollIntoView({block:"center",inline:"nearest",behavior:"instant"}),selector);
+    await click(selector);
+  }
+  for(const [width,height] of [[1440,900],[390,844],[320,568]]){
+    await setViewport(width,height);
+    await wd("/url","POST",{url:app+"/?fixtureLogin=1&fixturePending=1"});
+    await waitFor(()=>visible(".password-toggle"),"Password toggle");
+    await typeValue('.login-card input[autocomplete="username"]',"student@example.test");
+    await typeValue(".password-field input","fictional-password");
+    assert.equal(await execute(()=>document.querySelector(".password-field input").type),"password");
+    await scrollClick(".password-toggle");
+    assert.equal(await execute(()=>document.querySelector(".password-field input").type),"text");
+    assert.equal(await execute(()=>document.querySelector(".password-toggle").getAttribute("aria-label")),"Hide password");
+    await scrollClick(".password-toggle");
+    assert.equal(await execute(()=>document.querySelector(".password-field input").type),"password");
+    for(const method of ["password","google","azure","passkey"]){
+      const selector='[data-auth-action="'+method+'"]';
+      // The other buttons retain their labels while only the selected action
+      // displays dots. The in-flight button and competing actions are disabled.
+      await scrollClick(selector);
+      await waitFor(()=>visible(selector+' > .auth-loading-dots'),method+" loading");
+      assert.equal(await execute(()=>document.querySelectorAll('.auth-action[data-loading="true"]').length),1);
+      assert.equal(await execute(()=>[...document.querySelectorAll('[data-auth-action]')].every(b=>b.disabled)),true);
+      assert.equal(await execute(s=>document.querySelector(s).getAttribute("aria-busy"),selector),"true");
+      await waitFor(()=>execute(s=>!document.querySelector(s).disabled&&!document.querySelector(s+" > .auth-loading-dots"),selector),method+" settles");
+      assert(await visible(".login-error-banner"),"Failed test operation reports error");
+      assert.equal(await present(".workspace[data-screen]"),false,"Failure does not grant dashboard access");
+    }
+    console.log("PASS eye toggle and isolated LOGIN/Google/Microsoft/passkey progress at "+width+"x"+height);
+  }
+  for(const [width,height] of [[1440,900],[390,844],[320,568]]){
+    await setViewport(width,height);
+    await wd("/url","POST",{url:app+"/?fixtureMfa=required&fixturePending=1"});
+    await waitFor(()=>visible(".mfa-code-input"),"Returning authenticator entry");
+    const input=".mfa-code-input";
+    const button=".staff-mfa .login-submit";
+    await typeValue(input,"012345");
+    assert.equal(await execute(()=>document.querySelector(".mfa-code-input").value),"012345");
+    assert.equal(await execute(()=>[...document.querySelectorAll(".mfa-code-cell")].map(e=>e.textContent).join("")),"012345","Visual cells preserve leading zero");
+    await scrollClick(button);
+    await waitFor(()=>visible(button+" > .auth-loading-dots"),"MFA verification pending");
+    assert.equal(await execute(()=>document.querySelector(".mfa-code-input").disabled),true);
+    await waitFor(()=>execute(()=>!document.querySelector(".mfa-code-input").disabled),"MFA failure settles");
+    assert.equal(await execute(()=>document.querySelector(".mfa-code-input").value),"");
+    assert.equal(await present(".workspace[data-screen]"),false);
+    assert(await visible(".login-error-banner"));
+    console.log("PASS six-digit code entry and MFA progress at "+width+"x"+height);
+  }
+  await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[{name:"prefers-reduced-motion",value:"reduce"}]}});
+  await wd("/url","POST",{url:app+"/?fixtureLogin=1&fixturePending=1"});
+  await waitFor(()=>visible(".login-passkey"),"Reduced-motion login");
+  await scrollClick(".login-passkey");
+  await waitFor(()=>visible(".login-passkey .auth-loading-dots"),"Reduced-motion loading");
+  assert.equal(await execute(()=>getComputedStyle(document.querySelector(".auth-loading-dots i")).animationName),"none");
+  await waitFor(()=>execute(()=>!document.querySelector(".login-passkey").disabled),"Reduced-motion request settles");
+  await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[]}});
+  console.log("PASS reduced-motion authentication feedback");
   const logs=await wd("/log","POST",{type:"browser"});
   assert.deepEqual(logs.filter(log=>log.level==="SEVERE"&&log.source==="javascript"),[],"No uncaught JavaScript errors");
   console.log("Responsive UI audit passed with fictional user context.");

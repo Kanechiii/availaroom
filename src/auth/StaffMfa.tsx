@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { MfaOptions, MfaEnrollment } from "./types";
+import { AuthLoadingDots, VerificationCodeInput } from "./AuthControls";
 
 type Props = {
   busy: boolean;
@@ -9,16 +10,19 @@ type Props = {
   signOut(): Promise<void>;
 };
 
-// Enrollment remains an explicit user action. Keys and codes live only in this
-// mounted challenge; no persistence, raw HTML, analytics, or external QR service.
+// Only supported TOTP is offered. No SMS/email fallback is simulated.
+// Enrollment keys and code stay in this mounted screen, never in storage.
 export function StaffMfa({ busy, getOptions, enroll, verify, signOut }: Props) {
   const [options, setOptions] = useState<MfaOptions | null>(null);
   const [factorId, setFactorId] = useState("");
   const [setup, setSetup] = useState<MfaEnrollment | null>(null);
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState<"enroll" | "verify" | null>(null);
   const requested = useRef(false);
-
+  const inFlight = useRef(false);
+  const blocked = busy || loading || pending !== null;
+  const isNew = options && !options.totp.length && !options.otherVerified;
   const load = async () => {
     setLoading(true);
     try {
@@ -28,11 +32,9 @@ export function StaffMfa({ busy, getOptions, enroll, verify, signOut }: Props) {
       setFactorId(result.totp[0]?.id ?? "");
       setSetup(null);
       setCode("");
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   };
-  // Returning users see the code field directly. Never enroll automatically.
+  // Returning users go directly to verification. Enrollment requires consent.
   useEffect(() => {
     if (busy || requested.current) return;
     requested.current = true;
@@ -40,29 +42,58 @@ export function StaffMfa({ busy, getOptions, enroll, verify, signOut }: Props) {
   }, [busy, getOptions]);
 
   const beginSetup = async () => {
-    const result = await enroll();
-    if (!result) return;
-    setSetup(result);
-    setFactorId(result.factorId);
-    setCode("");
+    if (blocked || inFlight.current) return;
+    inFlight.current = true;
+    setPending("enroll");
+    try {
+      const result = await enroll();
+      if (!result) return;
+      setSetup(result);
+      setFactorId(result.factorId);
+      setCode("");
+    } finally { inFlight.current = false; setPending(null); }
   };
   const confirm = async () => {
-    if (busy || !factorId || !/^\d{6}$/.test(code)) return;
+    if (blocked || inFlight.current || !factorId || !/^\d{6}$/.test(code)) return;
+    inFlight.current = true;
+    setPending("verify");
     const value = code;
-    setCode("");
-    await verify(factorId, value);
+    try {
+      // Preserve the digits during the request; clear on completion/failure.
+      await verify(factorId, value);
+    } finally { setCode(""); inFlight.current = false; setPending(null); }
   };
+
   return (
-    <section className="staff-mfa" aria-label="Authenticator verification" aria-busy={busy || loading}>
+    <section className="staff-mfa" aria-label="Authenticator verification">
+      <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {pending === "verify" ? "Verifying code" : pending === "enroll" ? "Preparing authenticator setup" : loading ? "Checking your authenticator" : ""}
+      </span>
+      {isNew && (
+        <ol className="mfa-steps" aria-label="Authenticator setup progress">
+          <li data-state={setup ? "done" : "current"} aria-current={!setup ? "step" : undefined}>1. Set up</li>
+          <li data-state={setup ? "current" : "next"} aria-current={setup ? "step" : undefined}>2. Verify</li>
+        </ol>
+      )}
       {!options && (
-        loading ? <p className="mfa-instruction" role="status">Checking your authenticator…</p> :
+        loading ? <div className="mfa-loading"><AuthLoadingDots /><p className="mfa-instruction">Checking your authenticator</p></div> :
           <button type="button" className="btn btn-primary login-submit" disabled={busy} onClick={() => void load()}>Try again</button>
       )}
-      {options && !factorId && !options.otherVerified && (
+      {isNew && !factorId && (
         <>
-          <p className="mfa-instruction">Add AvailaRoom to Google Authenticator, Microsoft Authenticator, or another authenticator app.</p>
-          <button type="button" className="btn btn-primary login-submit" disabled={busy} onClick={() => void beginSetup()}>
-            {busy ? "Please wait…" : "Set up authenticator"}
+          <p className="mfa-instruction">Choose your verification method.</p>
+          <div className="mfa-method">
+            <span className="mfa-method-icon" aria-hidden="true">
+              <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5" /><path d="M10 18.5h4m-5-7 2 2 4-4" /></svg>
+            </span>
+            <span><b>Authenticator app</b><small>Google Authenticator, Microsoft Authenticator or another TOTP app.</small></span>
+            <svg className="mfa-method-check" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>
+          </div>
+          <button type="button" className="btn btn-primary login-submit auth-action"
+            data-loading={pending === "enroll"} aria-busy={pending === "enroll"} aria-label="Set up authenticator"
+            disabled={blocked} onClick={() => void beginSetup()}>
+            <span className="auth-button-label">Set up authenticator</span>
+            {pending === "enroll" && <AuthLoadingDots />}
           </button>
         </>
       )}
@@ -71,38 +102,39 @@ export function StaffMfa({ busy, getOptions, enroll, verify, signOut }: Props) {
       )}
       {setup && (
         <div className="mfa-enrollment">
+          <h2>Set up your authenticator app</h2>
           {setup.qrCode && <img className="authenticator-qr" src={setup.qrCode} alt="Authenticator setup QR code" />}
-          <p className="mfa-instruction">{setup.qrCode ? "Scan the QR code or enter the setup key manually." : "Enter this setup key in your authenticator app."}</p>
+          <p className="mfa-instruction">{setup.qrCode ? "Scan this code in your authenticator app." : "Enter the setup key in your authenticator app."}</p>
           <details className="mfa-manual-key" open={!setup.qrCode ? true : undefined}>
             <summary>Enter setup key manually</summary>
             <code className="staff-mfa-key">{setup.setupKey}</code>
-            <p>Keep your setup key private.</p>
+            <p>Keep this key private.</p>
           </details>
         </div>
       )}
       {!setup && options && options.totp.length > 1 && (
         <label className="mfa-factor-label">Authenticator
-          <select value={factorId} disabled={busy} onChange={event => { setFactorId(event.target.value); setCode(""); }}>
+          <select value={factorId} disabled={blocked} onChange={event => { setFactorId(event.target.value); setCode(""); }}>
             {options.totp.map(factor => <option key={factor.id} value={factor.id}>{factor.name}</option>)}
           </select>
         </label>
       )}
       {factorId && (
         <>
-          <label className="mfa-code-label">Verification code
-            <input className="mfa-code-input" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
-              value={code} disabled={busy}
-              onChange={event => setCode(event.target.value.replace(/\D/g, "").slice(0,6))}
-              onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void confirm(); } }}
-              placeholder="000000" />
-          </label>
-          <p className="mfa-instruction">Enter the 6-digit code from your app.</p>
-          <button type="button" className="btn btn-primary login-submit" disabled={busy || !/^\d{6}$/.test(code)} onClick={() => void confirm()}>
-            {busy ? "Verifying…" : "Verify and continue"}
+          {!setup && <div className="mfa-return-icon" aria-hidden="true">
+            <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2 3.5 6v5c0 5.6 4 9.1 8.5 11 4.5-1.9 8.5-5.4 8.5-11V6L12 2Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
+          </div>}
+          <VerificationCodeInput code={code} onChange={setCode} disabled={blocked} onConfirm={() => void confirm()} />
+          <button type="button" className="btn btn-primary login-submit auth-action"
+            data-loading={pending === "verify"} aria-busy={pending === "verify"} aria-label="Verify and continue"
+            disabled={blocked || !/^\d{6}$/.test(code)} onClick={() => void confirm()}>
+            <span className="auth-button-label">Verify and continue</span>
+            {pending === "verify" && <AuthLoadingDots />}
           </button>
         </>
       )}
-      <button type="button" className="text-link mfa-signout" disabled={busy} onClick={() => { setSetup(null); setCode(""); void signOut(); }}>Sign out</button>
+      <button type="button" className="text-link mfa-signout" disabled={busy || pending !== null}
+        onClick={() => { setSetup(null); setCode(""); void signOut(); }}>Sign out</button>
     </section>
   );
 }

@@ -23,3 +23,7 @@ The browser audit also checks the signed-out login footer at all six viewport si
 ## Unified sign-in UI
 
 The sign-in form includes opt-in remembered email, password recovery and help text links, native passkey entry, and inline Terms of Service and Privacy Policy links. The audit checks four role MFA gates and all login dialogs at six viewport sizes, including recovery acknowledgement through a fictional fixture. It does not send actual recovery emails or exercise device biometrics.
+
+## Login layout and authenticator refinement
+
+The existing campus brand is retained. The email/password form leads, followed by one aligned row each for Google, Microsoft and passkey. Remember me and Forgot password share a row; Help is centered on its own line. Successful controller notices render in a fixed top-centered nine-second toast, pausing on hover/focus, dismissible without changing layout. Errors and recovery instructions remain persistent. Existing authenticator factors open code entry automatically; new enrollment requires an explicit action, with centered QR and optional manual key. The responsive suite checks single-line provider labels, equal widths, consistent spacing, aligned form options, six enrollment viewports, toast lifetime/no reflow, and desktop/mobile dark mode. The test QR is a harmless fictional image; no live credentials or screenshots are persisted by the browser audit.

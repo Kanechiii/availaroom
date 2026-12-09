@@ -207,8 +207,7 @@ try{
     await waitFor(()=>visible(".staff-mfa"),role+" MFA gate");
     assert.equal(await present(".workspace[data-screen]"),false);
     assert.equal(await present(".sso-btn"),false);
-    await click(".staff-mfa .login-submit");
-    await waitFor(()=>visible('.staff-mfa input[autocomplete="one-time-code"]'),role+" code entry");
+    await waitFor(()=>visible('.staff-mfa input[autocomplete="one-time-code"]'),role+" automatic code entry");
     assert.equal(await execute(()=>document.querySelector(".staff-mfa .login-submit").disabled),true);
     await setViewport(390,844);
     assert(await visible('.staff-mfa input[autocomplete="one-time-code"]'));
@@ -238,7 +237,21 @@ try{
         if(!button.classList.contains("login-consent-link")&&b.height<43)errors.push("Undersized touch target");
       }
       const a=help.getBoundingClientRect(),b=row.querySelector(".login-forgot").getBoundingClientRect();
-      if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1)errors.push("Help and recovery overlap");
+      const remember=row.querySelector(".login-remember"),c=remember.getBoundingClientRect();
+      if(remember.textContent.trim()!=="Remember me")errors.push("Remember me copy incorrect");
+      if(Math.abs((b.top+b.bottom)-(c.top+c.bottom))>2)errors.push("Remember me and Forgot password are not on one row");
+      if(c.right>b.left+1||a.top<Math.max(b.bottom,c.bottom)-1)errors.push("Help or recovery controls overlap");
+      const submit=document.querySelector(".login-card > .login-submit");
+      const stack=document.querySelector(".sso-stack");
+      const providers=[...stack.querySelectorAll(".sso-btn")];
+      if(providers.length!==3||stack.getBoundingClientRect().top<submit.getBoundingClientRect().bottom+8)errors.push("Providers must follow the Sign in button");
+      const sr=submit.getBoundingClientRect();
+      for(let i=0;i<providers.length;i++){
+        const p=providers[i],r=p.getBoundingClientRect(),span=p.querySelector("span"),t=span.getBoundingClientRect();
+        if(Math.abs(r.left-sr.left)>1||Math.abs(r.right-sr.right)>1||r.height<43)errors.push("Provider control not aligned");
+        if(t.height>parseFloat(getComputedStyle(span).lineHeight)+1)errors.push("Provider text wraps");
+        if(i&&Math.abs(r.top-providers[i-1].getBoundingClientRect().bottom-10)>1)errors.push("Provider spacing inconsistent");
+      }
       if(document.documentElement.scrollWidth>innerWidth+1||document.body.scrollWidth>innerWidth+1)errors.push("Login page horizontal overflow");
       if(document.querySelector(".login-privacy,.login-campus-note"))errors.push("Removed login footer copy still present");
       if(document.querySelector(".login-card").textContent.includes("Your access level is assigned by an administrator after your identity is verified"))errors.push("Removed sign-in statement still present");
@@ -273,6 +286,72 @@ try{
     }
     console.log("PASS login options, password recovery and policy dialogs at "+width+"x"+height);
   }
+  // First-time enrollment: the local fixture image checks the real QR layout,
+  // never fetches or persists a live authenticator secret.
+  for(const [width,height] of sizes){
+    await setViewport(width,height);
+    await wd("/url","POST",{url:app+"/?fixtureMfa=required&fixtureEnrollment=new"});
+    await waitFor(()=>execute(()=>document.querySelector(".staff-mfa .login-submit")?.textContent.includes("Set up authenticator")),"enrollment action");
+    await click(".staff-mfa .login-submit");
+    await waitFor(()=>execute(()=>{const q=document.querySelector(".authenticator-qr");return q?.complete&&q.naturalWidth>0;}),"QR image loaded");
+    const issues=await execute(()=>{
+      const q=document.querySelector(".authenticator-qr").getBoundingClientRect();
+      const section=document.querySelector(".staff-mfa").getBoundingClientRect();
+      const code=document.querySelector(".mfa-code-input").getBoundingClientRect();
+      const errors=[];
+      if(Math.abs((q.left+q.right)-(section.left+section.right))>2)errors.push("QR not centered");
+      if(q.width<160||Math.abs(q.width-q.height)>1||q.left<0||q.right>innerWidth+1)errors.push("QR size or bounds");
+      if(code.top<q.bottom||Math.abs((code.left+code.right)-(section.left+section.right))>2)errors.push("Code not below centered QR");
+      if(document.documentElement.scrollWidth>innerWidth+1)errors.push("Enrollment overflows");
+      return errors;
+    });
+    assert.deepEqual(issues,[],"Authenticator enrollment at "+width);
+    await click(".mfa-manual-key summary");
+    assert(await visible(".staff-mfa-key"),"Manual setup key available");
+    await click(".mfa-manual-key summary");
+    assert.equal(await visible(".staff-mfa-key"),false,"Manual key can be hidden");
+    console.log("PASS centered authenticator enrollment at "+width+"x"+height);
+  }
+  // A real auth notice is simulated without sending mail or changing a password.
+  await setViewport(1440,900);
+  await wd("/url","POST",{url:app+"/?fixtureNotice=password"});
+  await waitFor(()=>visible(".auth-notice-toast"),"Password notice");
+  await delay(550);
+  const before=await execute(()=>document.querySelector(".login-card").getBoundingClientRect().toJSON());
+  const toast=await execute(()=>{const r=document.querySelector(".auth-notice-toast").getBoundingClientRect();return {center:(r.left+r.right)/2,top:r.top,text:document.querySelector(".auth-notice-toast").textContent};});
+  assert(Math.abs(toast.center-720)<2&&toast.top>=0&&toast.top<30&&toast.text.includes("Password updated"),"Top-centered password notification");
+  await delay(3000);
+  assert(await visible(".auth-notice-toast"),"Notice remains long enough to read");
+  await waitFor(async()=>!await present(".auth-notice-toast"),"Notice auto-dismisses",12000);
+  const after=await execute(()=>document.querySelector(".login-card").getBoundingClientRect().toJSON());
+  for(const k of ["x","y","width","height"])assert(Math.abs(before[k]-after[k])<1,"Notice must not reflow login panel");
+  await setViewport(320,568);
+  await wd("/url","POST",{url:app+"/?fixtureNotice=password"});
+  await waitFor(()=>visible(".auth-notice-toast"),"Mobile password notice");
+  await delay(250);
+  await inspectPanel(".auth-notice-toast");
+  await click(".auth-notice-toast button");
+  await waitFor(async()=>!await present(".auth-notice-toast"),"Notice dismisses on demand");
+  // Dark-mode check at desktop and narrow mobile; no changes to stored auth.
+  for(const [width,height] of [[1440,900],[390,844]]){
+    await setViewport(width,height);
+    const toggle=width>820?".login-top .icon-btn":".login-mobile-hero-top .icon-btn";
+    await click(toggle);
+    await waitFor(()=>present(".theme-dark"),"Login dark mode");
+    const errors=await execute(()=>{
+      const errors=[];
+      if(document.documentElement.scrollWidth>innerWidth+1)errors.push("Dark login overflow");
+      for(const p of document.querySelectorAll(".login-card .sso-btn")){
+        const r=p.getBoundingClientRect();
+        if(r.left<0||r.right>innerWidth+1||r.height<43)errors.push("Dark provider outside viewport");
+      }
+      return errors;
+    });
+    assert.deepEqual(errors,[],"Dark login at "+width);
+    await click(toggle);
+    await waitFor(async()=>!await present(".theme-dark"),"Return to light mode");
+  }
+  console.log("PASS timed password toast, manual dismissal and dark login");
   const logs=await wd("/log","POST",{type:"browser"});
   assert.deepEqual(logs.filter(log=>log.level==="SEVERE"&&log.source==="javascript"),[],"No uncaught JavaScript errors");
   console.log("Responsive UI audit passed with fictional user context.");

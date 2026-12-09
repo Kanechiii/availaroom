@@ -26,7 +26,6 @@ export function AccountSecurity({ auth }: { auth: Props }) {
         <p>Your account requires authenticator verification, including when you use Google, Microsoft or a passkey.</p>
       </div>
       {(error || auth.error) && <p className="login-error-banner" role="alert">{error || auth.error}</p>}
-      {auth.notice && <p className="help-success-box" role="status">{auth.notice}</p>}
       <div className="help-guide-item">
         <b>Passkey</b>
         <p>Add a passkey on a trusted device. Your authenticator code is still required after sign-in.</p>

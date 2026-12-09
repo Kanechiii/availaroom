@@ -16,6 +16,7 @@ import { cleanDisplayName, profileDisplayName } from "./auth/displayName";
 import { resolveAuthScreen, type RequestedScreen } from "./auth/screen";
 import { StaffMfa } from "./auth/StaffMfa";
 import { AccountSecurity } from "./auth/AccountSecurity";
+import { AuthNoticeToast } from "./auth/AuthNoticeToast";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import qcuMainBuilding from "./assets/qcu-main-building.jpg";
 import qcuAdminBuilding from "./assets/qcu-admin-building.jpg";
@@ -1325,7 +1326,6 @@ function Login({
   const [showPass, setShowPass] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [helpDialog, setHelpDialog] = useState<"help" | "terms" | "privacy" | null>(null);
   const [helpTab, setHelpTab] = useState<"reset" | "access" | "support">("reset");
   const [resetEmail, setResetEmail] = useState("");
@@ -1401,7 +1401,6 @@ function Login({
     event.preventDefault();
     if (disabled) return;
     setFormError(null);
-    setSuccessMessage(null);
     if (isRecovery) {
       if (password.length < 12) {
         setFormError("Use a password with at least 12 characters.");
@@ -1414,7 +1413,6 @@ function Login({
       if (await auth.updatePassword(password)) {
         setPassword("");
         setConfirmPassword("");
-        setSuccessMessage("Password updated. Sign in with your new password.");
       }
       return;
     }
@@ -1437,7 +1435,6 @@ function Login({
   const handleSsoConnect = (provider: "google" | "azure") => {
     if (disabled) return;
     setFormError(null);
-    setSuccessMessage(null);
     void auth.signInWithOAuth(provider);
   };
 
@@ -1461,7 +1458,7 @@ function Login({
   };
 
   const heading = needsMfa
-    ? "Set up or verify your authenticator"
+    ? "Two-step verification"
     : isRecovery
     ? "Choose a new password"
     : checking
@@ -1559,10 +1556,12 @@ function Login({
             <h1>{heading}</h1>
             <p>
               {needsMfa
-                ? "Complete two-step verification to access your assigned dashboard."
+                ? "Use your authenticator app to continue."
                 : isRecovery
-                  ? "Set a new password for your AvailaRoom email account."
-                  : "Students, instructors, security and administrative personnel sign in with their approved campus account."}
+                  ? "Choose a password with at least 12 characters."
+                  : showSignIn
+                    ? "Sign in with your approved campus account."
+                    : null}
             </p>
           </div>
 
@@ -1570,12 +1569,6 @@ function Login({
             <div className="login-error-banner" role="alert">
               <Icon name="warning" size={16} />
               <span>{displayedError}</span>
-            </div>
-          )}
-          {(successMessage || auth.notice) && (
-            <div className="help-success-box" role="status">
-              <Icon name="check" size={20} />
-              <p>{successMessage || auth.notice}</p>
             </div>
           )}
           {auth.status === "unconfigured" && (
@@ -1650,34 +1643,6 @@ function Login({
 
           {showSignIn && (
             <>
-              <div className="sso-stack" role="group" aria-label="Institutional single sign-on">
-                <button
-                  type="button"
-                  className="sso-btn"
-                  disabled={disabled}
-                  onClick={() => handleSsoConnect("google")}
-                >
-                  <img src={googleLogo} alt="" width={20} height={20} />
-                  <span>Continue with Google</span>
-                </button>
-                <button
-                  type="button"
-                  className="sso-btn"
-                  disabled={disabled}
-                  onClick={() => handleSsoConnect("azure")}
-                >
-                  <img src={microsoftLogo} alt="" width={20} height={20} />
-                  <span>Continue with Microsoft</span>
-                </button>
-              </div>
-              <button type="button" className="sso-btn login-passkey" disabled={disabled}
-                onClick={() => { setFormError(null); setSuccessMessage(null); void auth.signInWithPasskey(); }}>
-                <Icon name="lock" size={19} />
-                <span>Continue with a passkey</span>
-              </button>
-              <div className="login-divider" aria-hidden="true">
-                <span>or sign in with email</span>
-              </div>
               <label>
                 Email address
                 <input
@@ -1760,12 +1725,10 @@ function Login({
                           try { window.localStorage.removeItem("availaroom-remembered-email-v1"); } catch { /* optional preference */ }
                         }
                       }} />
-                    <span>Remember me <small>(email only)</small></span>
+                    <span>Remember me</span>
                   </label>
-                  <div className="login-support-links">
-                    <button type="button" className="text-link login-forgot" disabled={disabled} onClick={() => openHelp("reset")}>Forgot password?</button>
-                    <button type="button" className="text-link login-help-trigger" disabled={disabled} onClick={() => openHelp("access")}>Need help signing in?</button>
-                  </div>
+                  <button type="button" className="text-link login-forgot" disabled={disabled} onClick={() => openHelp("reset")}>Forgot password?</button>
+                  <button type="button" className="text-link login-help-trigger" disabled={disabled} onClick={() => openHelp("access")}>Need help signing in?</button>
                 </div>
               )}
               <button type="submit" className="btn btn-primary login-submit" disabled={disabled}>
@@ -1786,12 +1749,30 @@ function Login({
           )}
 
           {showSignIn && (
-            <p className="login-consent">
+            <>
+              <div className="login-divider" aria-hidden="true"><span>or</span></div>
+              <div className="sso-stack" role="group" aria-label="Other sign-in methods">
+                <button type="button" className="sso-btn" disabled={disabled} onClick={() => handleSsoConnect("google")}>
+                  <img src={googleLogo} alt="" width={20} height={20} />
+                  <span>Continue with Google</span>
+                </button>
+                <button type="button" className="sso-btn" disabled={disabled} onClick={() => handleSsoConnect("azure")}>
+                  <img src={microsoftLogo} alt="" width={20} height={20} />
+                  <span>Continue with Microsoft</span>
+                </button>
+                <button type="button" className="sso-btn login-passkey" disabled={disabled}
+                  onClick={() => { setFormError(null); void auth.signInWithPasskey(); }}>
+                  <Icon name="lock" size={20} />
+                  <span>Continue with a passkey</span>
+                </button>
+              </div>
+              <p className="login-consent">
               By continuing, you agree to AvailaRoom&apos;s{" "}
               <button type="button" className="login-consent-link" onClick={() => setHelpDialog("terms")}>Terms of Service</button>
               {" and "}
-              <button type="button" className="login-consent-link" onClick={() => setHelpDialog("privacy")}>Privacy Policy</button>.
-            </p>
+                <button type="button" className="login-consent-link" onClick={() => setHelpDialog("privacy")}>Privacy Policy</button>.
+              </p>
+            </>
           )}
         </form>
       </div>
@@ -8882,6 +8863,7 @@ function AppContent({ screen, go }: { screen: Screen; go: (next: Screen) => void
   return (
     <AppErrorBoundary>
       <div className={dark ? "theme-dark" : ""}>
+        {auth.notice && <AuthNoticeToast key={auth.notice} message={auth.notice} />}
         {screen === "landing" && <Landing go={go} dark={dark} toggleTheme={() => setDark(!dark)} />}
         {screen === "login" && <Login go={go} dark={dark} toggleTheme={() => setDark(!dark)} />}
         {screen === "student" && (

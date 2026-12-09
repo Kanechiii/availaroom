@@ -8,6 +8,12 @@ on:
         options: [plan, apply]
         default: plan
         required: true
+      scope:
+        description: "Initial rollout or exact pre-acceptance inventory-policy upgrade"
+        type: choice
+        options: [initial, inventory-policy-upgrade]
+        default: initial
+        required: true
       approved_sha:
         description: "Exact reviewed main commit SHA with green CI"
         type: string
@@ -48,6 +54,7 @@ jobs:
       - name: Reviewed staging database rollout
         env:
           ROLLOUT_MODE: ${{ inputs.mode }}
+          AVAILAROOM_STAGING_SCOPE: ${{ inputs.scope }}
           AVAILAROOM_STAGING_PROJECT_REF: ${{ vars.AVAILAROOM_STAGING_PROJECT_REF }}
           AVAILAROOM_EXISTING_PROJECT_REF: ${{ vars.AVAILAROOM_EXISTING_PROJECT_REF }}
           AVAILAROOM_STAGING_DB_URL: ${{ secrets.AVAILAROOM_STAGING_DB_URL }}

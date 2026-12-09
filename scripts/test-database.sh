@@ -17,6 +17,10 @@ fi
 psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
   -f "$repo_dir/supabase/tests/bootstrap.sql"
 for migration in "$repo_dir"/supabase/migrations/*.sql; do
+  if [[ "$(basename "$migration")" == "20261209172929_consolidate_inventory_read_policies.sql" ]]; then
+    echo 'Verify inventory scope on the original baseline before consolidation'
+    psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$repo_dir/supabase/tests/inventory_read_scope.sql"
+  fi
   psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
 done
 psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assertEmpty, assertPlan, assertVerified, migrationFiles, validateTarget } from "./staging-rollout.mjs";
+import { assertEmpty, assertPlan, assertVerified, migrationFiles, migrationFingerprint, validateTarget } from "./staging-rollout.mjs";
 const staging = "s".repeat(20), existing = "e".repeat(20);
 const direct = "postgresql://postgres:fixture@db." + staging + ".supabase.co:5432/postgres";
 const pooled = "postgresql://postgres." + staging + ":fixture@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres";
@@ -44,4 +44,30 @@ test("postflight requires exact ledger and fail-closed security assertions",()=>
   for(const change of [{rls_missing:1},{users:1},{anon_snapshot:true},{member_snapshot:false},{realtime_revision:false},{auth_trigger:false},{public_definers:1},{membership_write:true}]){
     assert.throws(()=>assertVerified({...verified,...change},versions,versions));
   }
+});
+
+import { BASELINE_VERSIONS, BASELINE_DIGEST, INVENTORY_UPGRADE_FILE, assertInventorySource, assertInventoryLedger, assertInventoryState, inventoryPolicyExpectations } from "./inventory-policy-upgrade.mjs";
+test("inventory upgrade requires exact prior source digest and one CLI-generated pending migration",()=>{
+  assert.deepEqual(assertInventorySource(files,migrationFingerprint(files.slice(0,-1))),[INVENTORY_UPGRADE_FILE]);
+  assert.equal(migrationFingerprint(files.slice(0,-1)),BASELINE_DIGEST);
+  for(const f of [files.slice(1),files.slice(0,-1),[...files,"20261210101010_unexpected.sql"],[...files.slice(0,-1),"20261210101010_other.sql"]])
+    assert.throws(()=>assertInventorySource(f,BASELINE_DIGEST));
+  assert.throws(()=>assertInventorySource(files,"changed"));
+});
+test("inventory upgrade cannot replay a partial, initial, already-applied or unknown ledger",()=>{
+  assert.doesNotThrow(()=>assertInventoryLedger(BASELINE_VERSIONS,"before"));
+  assert.doesNotThrow(()=>assertInventoryLedger(versions,"after"));
+  for(const ledger of [[],BASELINE_VERSIONS.slice(1),versions,[...BASELINE_VERSIONS,"20261210101010"]])assert.throws(()=>assertInventoryLedger(ledger,"before"));
+  assert.throws(()=>assertInventoryLedger(BASELINE_VERSIONS,"after"));
+});
+test("inventory catalog rejects grant drift, broadened predicates and missing restrictive policies",()=>{
+  const state={db:"postgres",role:"postgres",empty:true,rls_missing:0,anon_access:0,private_access:0,membership_write:false,inventory_write:false,policies:inventoryPolicyExpectations("before")};
+  assert.doesNotThrow(()=>assertInventoryState(state,"before"));
+  assert.doesNotThrow(()=>assertInventoryState({...state,policies:inventoryPolicyExpectations("after")},"after"));
+  for(const change of [{db:"other"},{role:"anon"},{empty:false},{rls_missing:1},{anon_access:1},{private_access:1},{membership_write:true},{inventory_write:true},{policies:[]}])assert.throws(()=>assertInventoryState({...state,...change},"before"));
+  for(const field of ["qual","check","roles","kind","cmd"]){
+    const changed=state.policies.map((p,i)=>i===0?{...p,[field]:"unexpected"}:p);
+    assert.throws(()=>assertInventoryState({...state,policies:changed},"before"));
+  }
+  assert.throws(()=>assertInventoryState(state,"after"));
 });

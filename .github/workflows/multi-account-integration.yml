@@ -23,15 +23,6 @@ jobs:
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: '2.108.0'
-      - name: Generate candidate migration filename with pinned CLI
-        run: |
-          work=$(mktemp -d)
-          trap 'rm -rf -- "$work"' EXIT
-          cd "$work"
-          supabase init >/dev/null
-          supabase migration new --help >/dev/null
-          supabase migration new consolidate_inventory_read_policies
-          find supabase/migrations -maxdepth 1 -type f -name '*.sql' -printf 'GENERATED_MIGRATION %f\n'
       - name: Validate runner syntax
         run: |
           bash -n scripts/run-multi-account-e2e.sh

@@ -193,6 +193,55 @@ async function run(){
   ok(await rpc(D,"withdraw_announcement",{p_id:noticeId}),"Withdraw announcement");
   await receive("Withdrawal");
   check(!notice(await snapshot(A))&&!notice(await snapshot(B)),"Withdrawn announcement remains visible");
+  stage="representative-volume concurrent API reads";
+  // The disposable-only guard was checked before any fixtures. Bulk seed using
+  // trusted setup, but all measured requests use actual isolated public-key sessions.
+  const beforeScale=new Map(await Promise.all(active.map(async a=>[a.name,await snapshot(a)])));
+  const extraRooms=Array.from({length:199},(_,i)=>({id:randomUUID(),building_id:building.id,code:"LOAD-"+(i+1),name:"Fixture load room "+(i+1),floor:1,capacity:30}));
+  ok(await setup.from("rooms").insert(extraRooms),"Seed disposable volume rooms");
+  const owners=[A,B,I];
+  const records=Array.from({length:2000},(_,i)=>{
+    const starts=Date.now()+86400000*(2+Math.floor(i/extraRooms.length));
+    return {id:randomUUID(),room_id:extraRooms[i%extraRooms.length].id,requester_id:owners[i%owners.length].id,request_key:randomUUID(),starts_at:new Date(starts).toISOString(),ends_at:new Date(starts+3600000).toISOString(),purpose:"Fictional load fixture",course:"Fixture course"};
+  });
+  for(let offset=0;offset<records.length;offset+=250){
+    ok(await setup.from("reservations").insert(records.slice(offset,offset+250)),"Seed disposable volume requests");
+  }
+  const expected=new Map(active.map(a=>{
+    const previous=beforeScale.get(a.name);
+    const own=a===D?records:a===S?[]:records.filter(r=>r.requester_id===a.id);
+    return [a.name,{rooms:previous.rooms.length+extraRooms.length,conditions:previous.conditions.length+extraRooms.length,reservations:new Set([...previous.reservations.map(r=>r.id),...own.map(r=>r.id)]),tasks:previous.tasks.length+((a===D||a===S)?records.length:0)}];
+  }));
+  const metrics=[];
+  const benchmark=async a=>{
+    const start=performance.now();
+    const data=await snapshot(a);
+    const ms=performance.now()-start;
+    const bytes=Buffer.byteLength(JSON.stringify(data),"utf8");
+    const wanted=expected.get(a.name);
+    check(data.rooms.length===wanted.rooms&&data.conditions.length===wanted.conditions,"Inventory count at volume "+a.name);
+    check(data.reservations.length===wanted.reservations.size&&new Set(data.reservations.map(r=>r.id)).size===wanted.reservations.size&&data.reservations.every(r=>wanted.reservations.has(r.id)),"Reservation scope at volume "+a.name);
+    check(data.tasks.length===wanted.tasks,"Task scope at volume "+a.name);
+    check(data.tasks.every(t=>!["course","purpose","requester_id","reservation_id"].some(k=>k in t)),"Redacted task projection at volume "+a.name);
+    check(data.notifications.length<=100,"Notification response limit");
+    check(bytes<=5*1024*1024,"Snapshot response exceeded 5 MiB smoke budget");
+    metrics.push({role:a.name,ms,bytes});
+  };
+  // Warm every role before measuring. Ten bounded rounds, five concurrent
+  // independent sessions, no parallel writers during the read-only benchmark.
+  await Promise.all(active.map(benchmark));metrics.length=0;
+  const wall=performance.now();
+  for(let round=0;round<10;round++)await Promise.all(active.map(benchmark));
+  const seconds=(performance.now()-wall)/1000;
+  const sorted=metrics.map(x=>x.ms).sort((a,b)=>a-b);
+  const percentile=p=>sorted[Math.ceil(sorted.length*p)-1];
+  const p95=percentile(.95);
+  check(metrics.length===50&&p95<=10000,"Snapshot load smoke latency budget exceeded");
+  for(const a of active){
+    const rows=metrics.filter(x=>x.role===a.name);
+    console.log("LOAD role="+a.name+" requests="+rows.length+" max_bytes="+Math.max(...rows.map(x=>x.bytes))+" max_ms="+Math.round(Math.max(...rows.map(x=>x.ms))));
+  }
+  console.log("PASS volume snapshot load requests=50 concurrency=5 rooms=200 added_requests=2000 p50_ms="+Math.round(percentile(.5))+" p95_ms="+Math.round(p95)+" max_ms="+Math.round(sorted.at(-1))+" requests_per_second="+(50/seconds).toFixed(1));
   stage="live membership revocation with an existing verified session";
   const sessionBefore=ok(await B.client.auth.getSession(),"Student B verified session").session;
   check(sessionBefore?.user.id===B.id,"Student B session missing");

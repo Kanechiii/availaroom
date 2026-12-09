@@ -110,7 +110,7 @@ manual schema drift, confirm the project identity, or approve a deployment.
 | Notifications and reports | Private reads, role targeting, expiry, safe aggregate totals/export |
 | Session lifecycle | Separate same-account sessions require independent TOTP; local logout revokes that refresh token without revoking other sessions; verify expired/revoked refresh handling and document access JWT lifetime |
 | Realtime and connectivity | Real multi-account updates, reconnection/polling, stale/offline write gating, logout cleanup |
-| Capacity and reliability | Representative load, revision contention and snapshot latency; bounded error behavior |
+| Capacity and reliability | Representative hosted load, revision contention and snapshot latency; bounded error behavior; review [performance methodology](PERFORMANCE.md) and the latest disposable measurements |
 | Responsive and accessibility | Desktop, tablet, phone, keyboard, contrast, reduced motion, real-device review |
 | Release recovery | Tested restoration/forward-fix, monitored health, approved change window |
 

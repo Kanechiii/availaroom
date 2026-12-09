@@ -22,7 +22,7 @@ enables TOTP, starts local services, checks the CLI dry-run plan, pushes the sou
 only its own stack and volumes on exit. It refuses non-loopback targets,
 nonempty fixture projects and missing opt-in. Do not forward a hosted
 project into the local port. A service key is used only for empty-state
-checks, fictional account/membership setup and trusted membership lifecycle testing. Operational clients
+checks, fictional account/membership setup, representative-volume fixtures and trusted membership lifecycle testing. Operational clients
 use isolated in-memory sessions and the public key. Never commit CLI output.
 
 ## Assertions
@@ -39,6 +39,10 @@ use isolated in-memory sessions and the public key. Never commit CLI output.
   recovers missed changes from the server snapshot.
 - Targeted announcement, independent same-role receipts, withdrawal,
   logout without losing another account's session.
+- Representative-volume load: 200 rooms, 2,000 additional pending requests,
+  five concurrent real sessions, 50 measured snapshots; check scoped IDs,
+  redacted tasks, response size and a broad smoke latency limit. See
+  [performance methodology](PERFORMANCE.md).
 - Trusted suspension of an already authenticated AAL2 account blocks its
   operational snapshot and direct reservation reads without token replacement;
   self-reactivation is denied, and trusted restoration restores scoped access.

@@ -65,7 +65,8 @@ export class AuthController {
         return;
       }
       // Do not call/await Supabase inside its auth callback: it can hold an auth lock.
-      if (this.booting || this.state.busy || this.locallySignedOut) return;
+      if (this.booting || this.state.busy || this.locallySignedOut ||
+          (this.state.status === "mfa-required" && event === "TOKEN_REFRESHED")) return;
       if (this.refreshTimer) clearTimeout(this.refreshTimer);
       this.refreshTimer = setTimeout(() => {
         void this.refreshAccess();
@@ -228,7 +229,7 @@ export class AuthController {
   verifyMfa = async (factorId: string, code: string): Promise<boolean> => {
     const userId = this.mfaUserId();
     if (!userId) return false;
-    return this.action(async () => {
+    const verified = await this.action(async () => {
       if (!factorId || !/^\d{6}$/.test(code)) throw { code: "mfa_invalid_code" };
       await this.gateway!.verifyTotp(factorId, code);
       if (this.mfaUserId() !== userId) return;
@@ -237,6 +238,7 @@ export class AuthController {
       await this.refreshAccess();
       if (this.state.status === "mfa-required") throw { code: "mfa_not_verified" };
     });
+    return verified && this.state.status === "active" && this.state.user?.id === userId;
   };
 
   requestPasswordReset = async (email: string): Promise<boolean> =>

@@ -54,7 +54,8 @@ export function createAuthGateway(config: AuthConfig): AuthGateway {
     async getAssuranceLevel() {
       const { data, error } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
       if (error) throw error;
-      return data.currentLevel;
+      // Treat any new or unknown SDK assurance value as unverified.
+      return data.currentLevel === "aal2" ? "aal2" : data.currentLevel === "aal1" ? "aal1" : null;
     },
     async getMfaOptions() {
       const { data, error } = await client.auth.mfa.listFactors();

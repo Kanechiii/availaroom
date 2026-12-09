@@ -455,7 +455,7 @@ describe("staff sign-in and mandatory step-up", () => {
     await store.start();
     gateway.getMembership.mockResolvedValue({...membership,role:"security",status:"suspended"});
     gateway.getAssuranceLevel.mockResolvedValue("aal2");
-    await store.verifyMfa("fixture-factor","123456");
+    expect(await store.verifyMfa("fixture-factor","123456")).toBe(false);
     expect(store.getSnapshot()).toMatchObject({status:"suspended",role:null});
   });
   it("does not allow a non-staff session to initiate the staff challenge", async () => {

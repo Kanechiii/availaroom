@@ -1,17 +1,22 @@
 import type { AppRole } from "../auth/types";
 
-export type Building = {id:string; campus_name:string; code:string; name:string; active:boolean; created_at:string};
-export type Room = {id:string; building_id:string; code:string; name:string; floor:number; capacity:number|null; active:boolean; created_at:string};
+export type Building = {id:string; campus_name:string; code:string; name:string; active:boolean; created_at:string; inventory_version?:number};
+export type Room = {id:string; building_id:string; code:string; name:string; floor:number; capacity:number|null; active:boolean; created_at:string; inventory_version?:number};
 export type ConditionState = "unknown"|"vacant"|"occupied"|"restricted";
 export type RoomCondition = {room_id:string; state:ConditionState; observed_at:string|null; restriction_reason:string|null; version:number; updated_at:string};
 export type ReservationStatus = "pending"|"approved"|"rejected"|"cancelled";
 export type Slot = {room_id:string; starts_at:string; ends_at:string};
 export type Task = Slot & {id:string; status:ReservationStatus; updated_at:string; release_requested_at:string|null; released_at:string|null};
 export type Reservation = Task & {course:string; purpose:string};
-export type Snapshot = {server_time:string; revision:number; buildings:Building[]; rooms:Room[]; conditions:RoomCondition[]; reservations:Reservation[]; busy:Slot[]; tasks:Task[]};
+export type InventoryAction = "building_edit"|"room_edit"|"room_deactivate"|"room_reactivate"|"flag"|"clear";
+export type InventoryEvent = {id:string;building_id:string|null;room_id:string|null;action:InventoryAction;reason:string|null;occurred_at:string};
+export type Snapshot = {server_time:string; revision:number; buildings:Building[]; rooms:Room[]; conditions:RoomCondition[]; reservations:Reservation[]; busy:Slot[]; tasks:Task[]; inventory_history?:InventoryEvent[]};
 export type RequestInput = {p_room_id:string; p_request_key:string; p_starts_at:string; p_ends_at:string; p_course:string; p_purpose:string};
 export type BuildingInput = Pick<Building,"campus_name"|"code"|"name">;
 export type RoomInput = Pick<Room,"building_id"|"code"|"name"|"floor"|"capacity">;
+export type RoomEdit = Pick<Room,"code"|"name"|"floor"|"capacity"|"active">;
+export type BuildingEditArgs = {p_building_id:string;p_version:number;p_campus_name:string;p_code:string;p_name:string};
+export type RoomEditArgs = {p_room_id:string;p_version:number;p_code:string;p_name:string;p_floor:number;p_capacity:number|null;p_active:boolean};
 export type Command =
   | {kind:"submit"; input:RequestInput}
   | {kind:"decide"; id:string; status:Exclude<ReservationStatus,"pending">; version:string}
@@ -19,7 +24,9 @@ export type Command =
   | {kind:"propose"; id:string; version:string}
   | {kind:"confirm"; id:string; version:string; roomVersion:number}
   | {kind:"building"; input:BuildingInput}
-  | {kind:"room"; input:RoomInput};
+  | {kind:"room"; input:RoomInput}
+  | {kind:"edit-building"; id:string; version:number; input:BuildingInput}
+  | {kind:"edit-room"; id:string; version:number; input:RoomEdit};
 export type OperationsGateway = {
   snapshot():Promise<Snapshot>;
   execute(command:Command):Promise<void>;
@@ -37,17 +44,19 @@ const texts = (v:Record<string,unknown>,keys:string[]) => keys.every(k=>str(v[k]
 const slot = (v:unknown):v is Slot => record(v)&&str(v.room_id)&&date(v.starts_at)&&date(v.ends_at)&&Date.parse(v.starts_at)<Date.parse(v.ends_at);
 const task = (v:unknown):v is Task => record(v)&&str(v.id)&&["pending","approved","rejected","cancelled"].includes(String(v.status))&&date(v.updated_at)&&nullable(v.release_requested_at,date)&&nullable(v.released_at,date)&&slot(v);
 const rows = (v:unknown,test:(x:unknown)=>boolean) => Array.isArray(v)&&v.every(test);
+const validVersion=(v:unknown)=>v===undefined||(integer(v)&&v>=0);
+const inventoryEvent=(v:unknown)=>record(v)&&str(v.id)&&nullable(v.building_id,str)&&nullable(v.room_id,str)&&["building_edit","room_edit","room_deactivate","room_reactivate","flag","clear"].includes(String(v.action))&&nullable(v.reason,str)&&date(v.occurred_at)&&!("actor_id" in v)&&!("before_data" in v)&&!("after_data" in v);
 export function parseSnapshot(v:unknown):Snapshot {
   if (!record(v)||!date(v.server_time)||!integer(v.revision)||v.revision<0
-    ||!rows(v.buildings,b=>record(b)&&texts(b,["id","campus_name","code","name"])&&typeof b.active==="boolean"&&date(b.created_at))
-    ||!rows(v.rooms,r=>record(r)&&texts(r,["id","building_id","code","name"])&&integer(r.floor)&&nullable(r.capacity,integer)&&typeof r.active==="boolean"&&date(r.created_at))
+    ||!rows(v.buildings,b=>record(b)&&texts(b,["id","campus_name","code","name"])&&typeof b.active==="boolean"&&date(b.created_at)&&validVersion(b.inventory_version))
+    ||!rows(v.rooms,r=>record(r)&&texts(r,["id","building_id","code","name"])&&integer(r.floor)&&nullable(r.capacity,integer)&&typeof r.active==="boolean"&&date(r.created_at)&&validVersion(r.inventory_version))
     ||!rows(v.conditions,c=>record(c)&&str(c.room_id)&&["unknown","vacant","occupied","restricted"].includes(String(c.state))&&integer(c.version)&&c.version>=0&&nullable(c.observed_at,date)&&nullable(c.restriction_reason,str)&&date(c.updated_at))
     ||!rows(v.reservations,r=>record(r)&&str(r.course)&&str(r.purpose)&&task(r))
-    ||!rows(v.busy,slot)||!rows(v.tasks,task)) throw new Error("Invalid operations snapshot");
+    ||!rows(v.busy,slot)||!rows(v.tasks,task)||(v.inventory_history!==undefined&&!rows(v.inventory_history,inventoryEvent))) throw new Error("Invalid operations snapshot");
   return v as unknown as Snapshot;
 }
 export function assertSnapshotScope(snapshot:Snapshot,role:AppRole):Snapshot {
-  if ((role==="security"&&snapshot.reservations.length)||(role!=="admin"&&role!=="security"&&snapshot.tasks.length)) throw {code:"42501",message:"OPERATIONS_FORBIDDEN"};
+  if ((role==="security"&&snapshot.reservations.length)||(role!=="admin"&&role!=="security"&&snapshot.tasks.length)||(role!=="admin"&&snapshot.inventory_history?.length)) throw {code:"42501",message:"OPERATIONS_FORBIDDEN"};
   return snapshot;
 }
 export function manilaInstant(value:string):string|null {

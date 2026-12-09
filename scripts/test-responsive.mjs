@@ -370,8 +370,13 @@ try{
     await waitFor(()=>visible(".landing-nav"),"Public landing page");
     // The real app opens the public landing page for a signed-out auto route.
     // Navigate using its visible login control rather than changing routing.
-    const selector=await visible(".landing-nav .desktop-login")?".landing-nav .desktop-login":".landing-nav .mobile-nav-login";
-    await click(selector);
+    const desktop=await visible(".landing-nav .desktop-login");
+    if(!desktop){
+      await click(".landing-nav .mobile-menu");
+      await waitFor(()=>visible(".landing-nav .mobile-nav-login"),"Mobile navigation opens");
+      await delay(250);
+    }
+    await click(desktop?".landing-nav .desktop-login":".landing-nav .mobile-nav-login");
     await waitFor(()=>visible(".login-card"),"Login opened from public home");
   }
   for(const [width,height] of [[1440,900],[390,844],[320,568]]){

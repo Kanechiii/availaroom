@@ -18,13 +18,17 @@ where n.nspname in ('auth','public','private') and c.relkind='S'
 order by n.nspname,c.relname
 \gexec
 -- Compare meaningful security and schema properties by name, not cluster OID.
--- ACL entries are normalized by sorting, since restore may reorder grants.
+-- ACL entries are normalized by sorting. pg_dump may omit an explicit ACL
+-- that equals PostgreSQL's built-in default. NULL is not an empty ACL: it
+-- denotes the object's default privileges. Preserve all grantors, grantees,
+-- privileges and grant options, including explicit nondefault ACLs.
 select jsonb_build_array('schema',nspname,pg_get_userbyid(nspowner),
   array(select x::text from unnest(nspacl) x order by x::text))::text
 from pg_namespace where nspname in ('auth','public','private','extensions') order by nspname;
 select jsonb_build_array('relation',n.nspname,c.relname,c.relkind,pg_get_userbyid(c.relowner),
   c.relrowsecurity,c.relforcerowsecurity,
-  array(select x::text from unnest(c.relacl) x order by x::text))::text
+  array(select x::text from unnest(coalesce(c.relacl,
+    acldefault(case when c.relkind='S' then 's'::"char" else 'r'::"char" end,c.relowner))) x order by x::text))::text
 from pg_class c join pg_namespace n on n.oid=c.relnamespace
 where n.nspname in ('auth','public','private') and c.relkind in ('r','p','S','v','m')
 order by n.nspname,c.relname;

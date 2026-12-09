@@ -17,7 +17,10 @@ duration, restores into a separate empty database with exit-on-error and
 one transaction, then compares deterministic contents of all fixture
 tables and sequence state. It also compares selected catalog definitions,
 RLS, ACLs, function definitions/ownership, triggers, indexes, extensions
-and publication membership.
+and publication membership. Relation ACL comparison expands implicit default
+privileges using PostgreSQL's own acldefault and preserves grant options;
+a transactional negative control proves an extra private-table grant still
+changes the fingerprint and is rolled back.
 
 Restored behavior is tested using synthetic Auth claims: AAL1 denied,
 student ownership and receipt isolation, staff redaction, overlap rejection,

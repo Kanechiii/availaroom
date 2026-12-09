@@ -85,6 +85,21 @@ JS
   exit 1
 fi
 echo 'PASS restored table contents, sequence state and security catalog fingerprints match'
+stage=acl-negative-control
+# Prove normalization still detects an additional privilege. Change only the
+# isolated synthetic target, inside a transaction that is always rolled back.
+{
+  printf '%s\n' 'begin;' 'grant select on private.notifications to authenticated;'
+  cat "$repo_dir/supabase/tests/restore_fingerprint.sql"
+  printf '%s\n' 'rollback;'
+} | db "$target_db" >"$work/acl-control.txt" 2>"$work/error.log"
+if cmp -s "$work/target.txt" "$work/acl-control.txt"; then
+  echo 'FAIL fingerprint ignored an actual extra private-table privilege.' >&2
+  exit 1
+fi
+fingerprint "$target_db" "$work/target-after-control.txt"
+cmp -s "$work/target.txt" "$work/target-after-control.txt"
+echo 'PASS ACL normalization detects an actual grant change; control rolled back'
 stage=restored-behavior
 db "$target_db" <"$repo_dir/supabase/tests/restore_assertions.sql" >"$work/assertions.log" 2>&1
 echo 'PASS restored authorization, overlap, stale condition, notification receipt and new-write assertions'

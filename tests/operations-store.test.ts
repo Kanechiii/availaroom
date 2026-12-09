@@ -143,6 +143,69 @@ describe("role-scoped realtime operations store",()=>{
     await store.refresh();expect(store.getSnapshot().snapshot).toBeNull();expect(store.getSnapshot().failure?.recovery).toBe("reauthenticate");
     store.stop();
   });
+  it("discards pre-reconnect data and keeps writes locked until a new snapshot succeeds",async()=>{
+    const f=fake(),store=new OperationsStore(f.gateway,"security");await ready(store);
+    const old=deferred<Snapshot>(),fresh=deferred<Snapshot>();
+    vi.mocked(f.gateway.snapshot).mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise);
+    const pending=store.refresh();await Promise.resolve();
+    store.setOnline(false);store.setOnline(true);f.connect(false);
+    old.resolve(makeSnapshot(99));
+    await vi.waitFor(()=>expect(store.diagnostics().discardedSnapshots).toBe(1));
+    expect(store.getSnapshot().snapshot?.revision).toBe(1);
+    expect(store.getSnapshot().status).toBe("connecting");
+    expect(store.canWrite()).toBe(false);
+    fresh.resolve(makeSnapshot(2));await pending;
+    expect(store.getSnapshot().snapshot?.revision).toBe(2);
+    expect(store.canWrite()).toBe(true);
+    expect(store.diagnostics().networkTransitions).toBe(2);
+    store.stop();
+  });
+  it("ignores obsolete errors from before reconnect",async()=>{
+    const f=fake(),store=new OperationsStore(f.gateway,"student");await ready(store);
+    const old=deferred<Snapshot>();
+    vi.mocked(f.gateway.snapshot).mockReturnValueOnce(old.promise).mockResolvedValueOnce(makeSnapshot(3));
+    const pending=store.refresh();await Promise.resolve();
+    store.setOnline(false);store.setOnline(true);
+    old.reject({code:"42501",message:"old connection"});
+    await pending;
+    expect(store.getSnapshot().snapshot?.revision).toBe(3);
+    expect(store.getSnapshot().failure).toBeNull();
+    expect(store.diagnostics().discardedSnapshots).toBe(1);
+    expect(store.diagnostics().snapshotFailures).toBe(0);
+    store.stop();
+  });
+  it("exports only allowlisted session metrics and resets them on logout",async()=>{
+    let now=100;const f=fake(),store=new OperationsStore(f.gateway,"student",()=>now);
+    await ready(store);
+    const attempt=deferred<Snapshot>();
+    vi.mocked(f.gateway.snapshot).mockReturnValueOnce(attempt.promise);
+    const pending=store.refresh();await Promise.resolve();now+=40;
+    attempt.reject({code:"42501",message:"private email@example.invalid bearer fake-token",details:"raw response"});
+    await pending;
+    const d=store.diagnostics();
+    expect(d).toMatchObject({version:1,status:"error",snapshotFailures:1,consecutiveFailures:1,lastSnapshotDurationMs:40,lastRecovery:"reauthenticate",snapshotAgeMs:null});
+    expect(Object.keys(d).sort()).toEqual(["version","status","online","subscribed","snapshotAgeMs","lastRecovery","snapshotAttempts","snapshotSuccesses","snapshotFailures","discardedSnapshots","consecutiveFailures","lastSnapshotDurationMs","networkTransitions","subscriptionDisconnects","subscriptionErrors","writeFailures"].sort());
+    expect(JSON.stringify(d)).not.toMatch(/email|fake-token|raw response|42501|student/);
+    vi.mocked(f.gateway.snapshot).mockResolvedValue(makeSnapshot(2));await store.refresh();
+    expect(store.diagnostics().consecutiveFailures).toBe(0);
+    expect(store.diagnostics().snapshotFailures).toBe(1);
+    store.stop();
+    expect(store.diagnostics()).toMatchObject({snapshotAttempts:0,snapshotSuccesses:0,snapshotFailures:0,discardedSnapshots:0,lastSnapshotDurationMs:null,lastRecovery:null,online:false});
+  });
+  it("counts a dropped live channel only once per transition",async()=>{
+    const f=fake(),store=new OperationsStore(f.gateway,"security");await ready(store);
+    f.connect(true);await store.refresh();f.connect(false);f.connect(false);
+    expect(store.getSnapshot().status).toBe("polling");
+    expect(store.diagnostics().subscriptionDisconnects).toBe(1);
+    store.stop();
+  });
+  it("clears session records even if subscription cleanup throws",async()=>{
+    const f=fake(),store=new OperationsStore(f.gateway,"student");await ready(store);
+    f.unsub.mockImplementation(()=>{throw new Error("cleanup error");});
+    expect(()=>store.stop()).not.toThrow();
+    expect(store.getSnapshot().snapshot).toBeNull();
+    expect(store.diagnostics().snapshotAttempts).toBe(0);
+  });
   it("never substitutes prototype data if the gateway is missing",()=>{
     const store=new OperationsStore(null,"admin");store.start();
     expect(store.getSnapshot().status).toBe("error");expect(store.getSnapshot().snapshot).toBeNull();expect(store.canWrite()).toBe(false);store.stop();

@@ -52,6 +52,9 @@ jobs:
       - name: Staging migration rollout guard tests
         if: matrix.mode == 'preview'
         run: node --test scripts/staging-rollout.test.mjs
+      - name: Static staging liveness probe regression tests
+        if: matrix.mode == 'preview'
+        run: node --test scripts/check-frontend-health.test.mjs
       - name: Authentication regression tests
         if: matrix.mode == 'preview'
         run: pnpm test

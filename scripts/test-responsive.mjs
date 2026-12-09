@@ -187,6 +187,33 @@ try{
     }
     console.log("PASS responsive dashboard, profile and navigation: "+width+"x"+height);
   }
+  // Exercise role routing and the staff gate using only the isolated UI fixture.
+  await setViewport(1440,900);
+  for (const role of ["instructor","security","admin"]) {
+    await wd("/url","POST",{url:app+"/?fixtureRole="+role});
+    await waitFor(()=>visible('.workspace[data-screen="'+role+'"]'),role+" dashboard");
+    assert.equal(await execute(()=>document.querySelectorAll(".workspace[data-screen]").length),1);
+    await click(".profile-chip-btn");
+    await waitFor(()=>visible(".profile-menu-panel"),role+" profile menu");
+    assert.equal(await execute(()=>document.querySelector(".profile-menu-identity b").textContent),name);
+    await escape();
+    await waitFor(async()=>!await present(".profile-menu-panel"),role+" profile menu closes");
+    console.log("PASS approved "+role+" dashboard and profile");
+  }
+  for (const role of ["security","admin"]) {
+    await wd("/url","POST",{url:app+"/?fixtureRole="+role+"&fixtureMfa=required"});
+    await waitFor(()=>visible(".staff-mfa"),role+" MFA gate");
+    assert.equal(await present(".workspace[data-screen]"),false);
+    assert.equal(await present(".sso-btn"),false);
+    await click(".staff-mfa .login-submit");
+    await waitFor(()=>visible('.staff-mfa input[autocomplete="one-time-code"]'),role+" code entry");
+    assert.equal(await execute(()=>document.querySelector(".staff-mfa .login-submit").disabled),true);
+    await setViewport(390,844);
+    assert(await visible('.staff-mfa input[autocomplete="one-time-code"]'));
+    assert.equal(await execute(()=>document.documentElement.scrollWidth>innerWidth+1),false,"MFA screen has horizontal overflow");
+    await setViewport(1440,900);
+    console.log("PASS blocked "+role+" dashboard and authenticator form");
+  }
   const logs=await wd("/log","POST",{type:"browser"});
   assert.deepEqual(logs.filter(log=>log.level==="SEVERE"&&log.source==="javascript"),[],"No uncaught JavaScript errors");
   console.log("Responsive UI audit passed with fictional user context.");

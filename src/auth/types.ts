@@ -7,6 +7,7 @@ export type AuthStatus =
   | "checking-access"
   | "active"
   | "pending"
+  | "mfa-required"
   | "suspended"
   | "error"
   | "recovery"
@@ -20,10 +21,22 @@ export type AuthState = {
   busy: boolean;
 };
 
-// Keep provider/session secrets outside React state. This port is also used by deterministic tests.
+export type MfaFactor = { id: string; name: string };
+export type MfaOptions = { totp: MfaFactor[]; otherVerified: boolean };
+export type MfaEnrollment = { factorId: string; setupKey: string };
+
+export function requiresStaffMfa(role: AppRole): boolean {
+  return role === "security" || role === "admin";
+}
+
+// Keep provider/session secrets outside shared React state. This port is also used by deterministic tests.
 export type AuthGateway = {
   getUser(): Promise<AuthUser | null>;
   getMembership(userId: string): Promise<Membership | null>;
+  getAssuranceLevel(): Promise<"aal1" | "aal2" | null>;
+  getMfaOptions(): Promise<MfaOptions>;
+  enrollTotp(): Promise<MfaEnrollment>;
+  verifyTotp(factorId: string, code: string): Promise<void>;
   exchangeCode(code: string): Promise<void>;
   signIn(email: string, password: string): Promise<void>;
   oauthUrl(provider: "google" | "azure", redirectTo: string): Promise<string>;

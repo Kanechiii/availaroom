@@ -13986,3 +13986,9 @@ footer > small {
     transition: none;
   }
 }
+
+/* Staff verification uses the existing responsive login card. */
+.staff-mfa { min-width: 0; }
+.staff-mfa-key { display: block; margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--soft); font-size: 14px; overflow-wrap: anywhere; user-select: all; }
+.staff-mfa .btn { min-height: 44px; white-space: normal; }
+.staff-mfa label, .staff-mfa input, .staff-mfa select { min-width: 0; max-width: 100%; }

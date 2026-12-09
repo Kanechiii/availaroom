@@ -8,12 +8,11 @@ type Props = {
   getOptions(): Promise<MfaOptions | null>;
   enroll(): Promise<MfaEnrollment | null>;
   verify(factorId: string, code: string): Promise<boolean>;
-  signOut(): Promise<void>;
-};
+ };
 
 // Only supported TOTP is offered. No SMS/email fallback is simulated.
 // Enrollment keys and code stay in this mounted screen, never in storage.
-export function StaffMfa({ busy, getOptions, enroll, verify, signOut, error }: Props) {
+export function StaffMfa({ busy, getOptions, enroll, verify, error }: Props) {
   const [options, setOptions] = useState<MfaOptions | null>(null);
   const [factorId, setFactorId] = useState("");
   const [setup, setSetup] = useState<MfaEnrollment | null>(null);
@@ -23,21 +22,45 @@ export function StaffMfa({ busy, getOptions, enroll, verify, signOut, error }: P
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState<"enroll" | "verify" | null>(null);
   const requested = useRef(false);
+  const mounted = useRef(false);
+  const lookupInFlight = useRef(false);
+  const [lookupFailed, setLookupFailed] = useState(false);
   const inFlight = useRef(false);
   const blocked = busy || loading || pending !== null;
   const isNew = options && !options.totp.length && !options.otherVerified;
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const load = async () => {
+    if (lookupInFlight.current) return;
+    lookupInFlight.current = true;
     setLoading(true);
+    setLookupFailed(false);
     try {
-      const result = await getOptions();
-      if (!result) return;
-      setOptions(result);
-      setFactorId(result.totp[0]?.id ?? "");
-      setSetup(null);
-      setCode("");
-    } finally { setLoading(false); }
+      // A session can still be settling immediately after the first factor.
+      // Retry factor discovery only (never enrollment or code verification).
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (!mounted.current) return;
+        const result = await getOptions().catch(() => null);
+        if (!mounted.current) return;
+        if (result) {
+          setOptions(result);
+          setFactorId(result.totp[0]?.id ?? "");
+          if (!result.totp.length) setCode("");
+          setSetup(null);
+          return;
+        }
+        if (attempt < 2) await new Promise<void>(resolve => window.setTimeout(resolve, 600 * (attempt + 1)));
+      }
+      if (mounted.current) setLookupFailed(true);
+    } finally {
+      lookupInFlight.current = false;
+      if (mounted.current) setLoading(false);
+    }
   };
-  // Returning users go directly to verification. Enrollment requires consent.
+  // The code UI is present immediately; a real factor is still required.
+  // Enrollment is shown only after confirming that no verified factor exists.
   useEffect(() => {
     if (busy || requested.current) return;
     requested.current = true;
@@ -80,9 +103,11 @@ export function StaffMfa({ busy, getOptions, enroll, verify, signOut, error }: P
           <li data-state={setup ? "current" : "next"} aria-current={setup ? "step" : undefined}>2. Verify</li>
         </ol>
       )}
-      {!options && (
-        loading ? <div className="mfa-loading"><AuthLoadingDots /><p className="mfa-instruction">Checking your authenticator</p></div> :
-          <button type="button" className="btn btn-primary login-submit" disabled={busy} onClick={() => void load()}>Try again</button>
+      {lookupFailed && !options && (
+        <div className="mfa-lookup-error">
+          <p role="alert">Could not connect to your authenticator. Check your connection.</p>
+          <button type="button" className="text-link mfa-reconnect" disabled={busy || loading} onClick={() => void load()}>Retry connection</button>
+        </div>
       )}
       {isNew && !factorId && (
         <>
@@ -123,23 +148,21 @@ export function StaffMfa({ busy, getOptions, enroll, verify, signOut, error }: P
           </select>
         </label>
       )}
-      {!factorId && visibleError && <InlineAuthError message={visibleError} />}
-      {factorId && (
+      {options && !factorId && visibleError && <InlineAuthError message={visibleError} />}
+      {(!options || factorId) && (
         <>
           {!setup && <div className="mfa-return-icon" aria-hidden="true">
             <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2 3.5 6v5c0 5.6 4 9.1 8.5 11 4.5-1.9 8.5-5.4 8.5-11V6L12 2Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
           </div>}
-          <VerificationCodeInput code={code} onChange={value => { setCode(value); setDismissedError(error); }} disabled={blocked} onConfirm={() => void confirm()} error={visibleError} />
+          <VerificationCodeInput code={code} onChange={value => { setCode(value); setDismissedError(error); }} disabled={pending !== null || (!!options && busy)} onConfirm={() => void confirm()} error={options ? visibleError : null} />
           <button type="button" className="btn btn-primary login-submit auth-action"
             data-loading={pending === "verify"} aria-busy={pending === "verify"} aria-label="Verify and continue"
-            disabled={blocked || !/^\d{6}$/.test(code)} onClick={() => void confirm()}>
+            disabled={blocked || !factorId || !/^\d{6}$/.test(code)} onClick={() => void confirm()}>
             <span className="auth-button-label">Verify and continue</span>
             {pending === "verify" && <AuthLoadingDots />}
           </button>
         </>
       )}
-      <button type="button" className="text-link mfa-signout" disabled={busy || pending !== null}
-        onClick={() => { setSetup(null); setCode(""); void signOut(); }}>Sign out</button>
-    </section>
+     </section>
   );
 }

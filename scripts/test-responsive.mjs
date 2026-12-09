@@ -310,7 +310,9 @@ try{
       if(bar.scrollWidth>bar.clientWidth+1)errors.push("Consent text overflows");
       for(const link of bar.querySelectorAll("button"))if(getComputedStyle(link).textDecorationLine.includes("underline"))errors.push("Policy link underlined");
       if(document.querySelector(".login-visual,.login-quote,.login-mobile-hero"))errors.push("Obsolete split screen present");
-      if(document.querySelectorAll(".auth-campus-photo").length!==1)errors.push("Expected one still campus photo");
+      if(document.querySelectorAll(".auth-campus-photo").length!==3)errors.push("Expected three campus photo layers");
+      if(document.querySelector(".login-heading p"))errors.push("Redundant sign-in subtitle");
+      if(innerWidth>=768&&innerHeight>=605&&(card.bottom>innerHeight+1||header.getBoundingClientRect().top<0||document.documentElement.scrollHeight>innerHeight+1))errors.push("Header and login must fit desktop viewport without scroll");
       if(document.documentElement.scrollWidth>innerWidth+1||document.body.scrollWidth>innerWidth+1)errors.push("Login page horizontal overflow");
       if(document.querySelector(".login-privacy,.login-campus-note"))errors.push("Removed login footer copy still present");
       if(document.querySelector(".login-card").textContent.includes("Your access level is assigned by an administrator after your identity is verified"))errors.push("Removed sign-in statement still present");
@@ -374,6 +376,23 @@ try{
   await click(".login-dialog .modal-close");
   await waitFor(async()=>!await present(".login-dialog"),"Help X closes");
   console.log("PASS animated help panel resizing");
+  // Transient factor discovery failures never replace code entry with a
+  // standalone retry panel, and cannot authorize a session.
+  await wd("/url","POST",{url:app+"/?fixtureMfa=required&fixtureLookup=retry"});
+  await waitFor(()=>visible(".mfa-code-input"),"Code entry during factor lookup");
+  assert.equal(await present(".mfa-signout"),false);
+  await waitForAuthTarget(".mfa-code-input");
+  await typeValue(".mfa-code-input","012345");
+  await waitFor(()=>execute(()=>!document.querySelector(".staff-mfa .login-submit").disabled),"Real factor becomes available after retry");
+  assert.equal(await present(".workspace[data-screen]"),false);
+  await wd("/url","POST",{url:app+"/?fixtureMfa=required&fixtureLookup=fail"});
+  await waitFor(()=>visible(".mfa-reconnect"),"Persistent lookup failure is inline");
+  assert(await visible(".mfa-code-input"));
+  assert.equal(await execute(()=>document.querySelector(".staff-mfa .login-submit").disabled),true);
+  assert.equal(await present(".workspace[data-screen]"),false);
+  await click(".login-home-link");
+  await waitFor(()=>visible(".landing-nav"),"Home safely cancels MFA session");
+  console.log("PASS direct MFA entry, automatic factor retry and fail-closed recovery");
   // First-time enrollment: the local fixture image checks the real QR layout,
   // never fetches or persists a live authenticator secret.
   for(const [width,height] of sizes){
@@ -452,6 +471,7 @@ try{
       return errors;
     });
     assert.deepEqual(errors,[],"Dark login at "+width);
+    assert(await execute(()=>getComputedStyle(document.querySelector(".auth-gradient")).backgroundImage.includes("255, 255, 255")),"Dark card has a light gradient background");
     await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[{name:"prefers-color-scheme",value:"light"}]}});
     assert.equal(await present(".theme-dark"),true,"OS change does not override the explicit choice");
     await click(toggle);
@@ -533,17 +553,36 @@ try{
     await waitFor(()=>visible(".mfa-code-input"),"Returning authenticator entry");
     const input=".mfa-code-input";
     const button=".staff-mfa .login-submit";
-    await typeValue(input,"012345");
+    await waitForAuthTarget(input);
+    await click(input);
+    assert.equal(await execute(()=>[...document.querySelectorAll(".mfa-code-cell")].findIndex(e=>e.dataset.cursor==="true")),0,"Click cannot skip first empty cell");
+    assert.equal(await execute(()=>getComputedStyle(document.querySelector(".mfa-code-control")).outlineStyle),"none","No outer focus border");
+    assert.equal(await execute(()=>getComputedStyle(document.querySelector(".mfa-code-input")).opacity),"0","Native glyphs cannot overlay visual cells");
+    await typeValue(input,"a! ");
+    await waitFor(()=>visible('.auth-notice-toast[data-variant="error"]'),"Numbers-only toast");
+    assert.equal(await execute(()=>document.querySelector(".mfa-code-input").value),"","Non-digits never enter the code");
+    assert.equal(await execute(()=>[...document.querySelectorAll(".mfa-code-cell")].findIndex(e=>e.dataset.cursor==="true")),0);
+    await click('.auth-notice-toast[data-variant="error"] button');
+    await typeValue(input,"0");
+    assert.equal(await execute(()=>[...document.querySelectorAll(".mfa-code-cell")].findIndex(e=>e.dataset.cursor==="true")),1,"First digit advances to second box");
+    await typeValue(input,"12345");
     assert.equal(await execute(()=>document.querySelector(".mfa-code-input").value),"012345");
-    // Exercise the paste handler with an isolated synthetic clipboard payload.
-    // No access to the host clipboard or actual authenticator values.
-    await execute(()=>{
+    // Native Ctrl+A selects the actual value; only the visual cells paint selection.
+    await wd("/actions","POST",{actions:[{type:"key",id:"keyboard",actions:[{type:"keyDown",value:"\uE009"},{type:"keyDown",value:"a"},{type:"keyUp",value:"a"},{type:"keyUp",value:"\uE009"}]}]});
+    await waitFor(()=>execute(()=>document.querySelectorAll('.mfa-code-cell[data-selected="true"]').length===6),"Ctrl+A selects all six visual digits");
+    const pasteCode=async value=>execute(v=>{
       const target=document.querySelector(".mfa-code-input");
       const data=new DataTransfer();
-      data.setData("text/plain","012 345");
+      data.setData("text/plain",v);
       target.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));
-    });
-    assert.equal(await execute(()=>document.querySelector(".mfa-code-input").value),"012345","Formatted paste preserves all digits");
+    },value);
+    await pasteCode("12 345");
+    assert.equal(await execute(()=>document.querySelector(".mfa-code-input").value),"012345","Invalid paste rejected intact");
+    await waitFor(()=>visible('.auth-notice-toast[data-variant="error"]'),"Invalid paste toast");
+    await click('.auth-notice-toast[data-variant="error"] button');
+    await pasteCode("654321");
+    assert.equal(await execute(()=>document.querySelector(".mfa-code-input").value),"654321","Six-digit paste replaces selection");
+    await pasteCode("012345");
     assert.equal(await execute(()=>[...document.querySelectorAll(".mfa-code-cell")].map(e=>e.textContent).join("")),"012345","Visual cells preserve leading zero");
     await scrollClick(button);
     await waitFor(()=>visible(button+" > .auth-loading-dots"),"MFA verification pending");
@@ -558,17 +597,21 @@ try{
   await openSignedOutLogin("fixturePending=1");
   await waitFor(()=>visible(".login-passkey"),"Reduced-motion login");
   assert.equal(await execute(()=>getComputedStyle(document.querySelector(".login-card")).animationName),"none");
+  assert.equal(await execute(()=>getComputedStyle(document.querySelector(".auth-gradient")).animationName),"none");
   await scrollClick(".login-passkey");
   await waitFor(()=>visible(".login-passkey .auth-loading-dots"),"Reduced-motion loading");
   assert.equal(await execute(()=>getComputedStyle(document.querySelector(".auth-loading-dots i")).animationName),"none");
   await waitFor(()=>execute(()=>!document.querySelector(".login-passkey").disabled),"Reduced-motion request settles");
   await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[]}});
   console.log("PASS reduced-motion authentication feedback");
-  await waitFor(()=>execute(()=>{const i=document.querySelector(".auth-campus-photo");return i?.complete&&i.naturalWidth>0;}),"Local campus photo loaded");
-  assert.equal(await execute(()=>getComputedStyle(document.querySelector(".auth-gradient")).animationName),"none");
+  await waitFor(()=>execute(()=>document.querySelectorAll(".auth-campus-photo").length===3&&[...document.querySelectorAll(".auth-campus-photo")].every(i=>i.complete&&i.naturalWidth>0)),"All local campus photos loaded");
+  assert.equal(await execute(()=>getComputedStyle(document.querySelector(".auth-gradient")).animationName),"authGradientDrift");
+  await waitFor(()=>execute(()=>document.querySelector(".auth-backdrop").dataset.paused==="false"),"Decorative motion resumes");
+  const activePhoto=await execute(()=>[...document.querySelectorAll(".auth-campus-photo")].findIndex(i=>i.dataset.active==="true"));
+  await waitFor(()=>execute(initial=>[...document.querySelectorAll(".auth-campus-photo")].findIndex(i=>i.dataset.active==="true")!==initial,activePhoto),"Campus images rotate",12000);
   assert.equal(await present(".auth-motion-toggle"),false);
   assert(await visible(".login-nav-controls .icon-btn"),"Theme control remains available");
-  console.log("PASS still campus background and simplified login header");
+  console.log("PASS animated campus crossfades and simplified login header");
   const logs=await wd("/log","POST",{type:"browser"});
   assert.deepEqual(logs.filter(log=>log.level==="SEVERE"&&log.source==="javascript"),[],"No uncaught JavaScript errors");
   console.log("Responsive UI audit passed with fictional user context.");

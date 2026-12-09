@@ -1,4 +1,6 @@
-import { useId, useRef, useState, type ClipboardEvent } from "react";
+import { useId, useRef, useState, type ClipboardEvent, type MouseEvent } from "react";
+import { createPortal } from "react-dom";
+import { AuthNoticeToast } from "./AuthNoticeToast";
 
 // Used only during an actual pending operation; the accessible button name
 // and layout remain stable even when its label is visually replaced by dots.
@@ -18,20 +20,32 @@ export function PasswordEye({ visible }: { visible: boolean }) {
   );
 }
 
-// One semantic input, not six independent fields. The six cells are visual
-// only. Native keyboard entry, selection, leading zeroes and autofill work.
+// One accessible native input, six visual cells. Native text/selection is
+// never painted over the cells; pointer placement cannot skip empty digits.
 export function VerificationCodeInput({ code, onChange, disabled, onConfirm, error }: {
   code: string; onChange(value: string): void; disabled: boolean; onConfirm(): void; error?: string | null;
 }) {
   const id = useId();
   const ref = useRef<HTMLInputElement>(null);
   const [selection, setSelection] = useState({ start: 0, end: 0 });
+  const [invalidNotice, setInvalidNotice] = useState(0);
+  const reject = () => setInvalidNotice(value => value + 1);
   const readSelection = (input: HTMLInputElement) =>
-    setSelection({ start: input.selectionStart ?? code.length, end: input.selectionEnd ?? code.length });
+    setSelection({ start: Math.min(input.selectionStart ?? code.length, code.length), end: Math.min(input.selectionEnd ?? code.length, code.length) });
+  const placeCaret = (event: MouseEvent<HTMLInputElement>) => {
+    if (window.matchMedia("(forced-colors: active)").matches) return;
+    const input = event.currentTarget;
+    const cells = Array.from(input.parentElement?.querySelectorAll(".mfa-code-cell") ?? []);
+    if (!cells.length) return;
+    const index = cells.findIndex(cell => event.clientX <= cell.getBoundingClientRect().right);
+    const caret = Math.min(index < 0 ? 5 : index, code.length);
+    input.setSelectionRange(caret, caret);
+    setSelection({start: caret, end: caret});
+  };
   const paste = (event: ClipboardEvent<HTMLInputElement>) => {
     event.preventDefault();
-    const digits = event.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
-    if (!digits) return;
+    const digits = event.clipboardData.getData("text");
+    if (!/^[0-9]+$/.test(digits)) { if (digits) reject(); return; }
     const input = event.currentTarget;
     const start = input.selectionStart ?? code.length;
     const end = input.selectionEnd ?? start;
@@ -41,6 +55,9 @@ export function VerificationCodeInput({ code, onChange, disabled, onConfirm, err
     setSelection({start: caret, end: caret});
     requestAnimationFrame(() => ref.current?.setSelectionRange(caret, caret));
   };
+  const toastRoot = invalidNotice ? ref.current?.closest(".login-page") : null;
+  const firstEmpty = Math.min(code.length,5);
+  const cursor = Math.min(selection.start, firstEmpty);
   return (
     <div className="mfa-code-label">
       <label htmlFor={id}>Verification code</label>
@@ -50,8 +67,8 @@ export function VerificationCodeInput({ code, onChange, disabled, onConfirm, err
           {Array.from({length:6}, (_, index) => (
             <span key={index} className="mfa-code-cell"
               data-filled={!!code[index]}
-              data-selected={selection.start !== selection.end && index >= selection.start && index < selection.end}
-              data-cursor={selection.start === selection.end && index === Math.min(selection.start,5)}>
+              data-selected={!!code[index] && selection.start !== selection.end && index >= selection.start && index < selection.end}
+              data-cursor={selection.start === selection.end && index === cursor}>
               {code[index] || "–"}
             </span>
           ))}
@@ -59,12 +76,34 @@ export function VerificationCodeInput({ code, onChange, disabled, onConfirm, err
         <input ref={ref} id={id} className="mfa-code-input" type="text" inputMode="numeric"
           autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6}
           aria-invalid={!!error} aria-describedby={id+"-hint"+(error ? " "+id+"-error" : "")} value={code} disabled={disabled}
-          onChange={event => { const value=event.target.value.replace(/\D/g, "").slice(0,6); onChange(value); readSelection(event.currentTarget); }}
+          onChange={event => {
+            const input = event.currentTarget;
+            if (!/^[0-9]*$/.test(input.value)) {
+              reject();
+              input.value = code;
+              const caret = Math.min(selection.start,code.length);
+              input.setSelectionRange(caret,caret);
+              setSelection({start:caret,end:caret});
+              return;
+            }
+            const value = input.value.slice(0,6);
+            onChange(value);
+            setSelection({start:Math.min(input.selectionStart ?? value.length,value.length),end:Math.min(input.selectionEnd ?? value.length,value.length)});
+          }}
           onSelect={event => readSelection(event.currentTarget)} onFocus={event => readSelection(event.currentTarget)}
-          onPaste={paste}
-          onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); onConfirm(); } }} />
+          onClick={placeCaret} onPaste={paste}
+          onBeforeInput={event => {
+            const data = (event.nativeEvent as InputEvent).data;
+            if (typeof data === "string" && /[^0-9]/.test(data)) { event.preventDefault(); reject(); }
+          }}
+          onKeyDown={event => {
+            if (event.key === "Enter") { event.preventDefault(); onConfirm(); return; }
+            if (!event.ctrlKey && !event.metaKey && !event.altKey && !event.nativeEvent.isComposing &&
+                event.key.length === 1 && !/^[0-9]$/.test(event.key)) { event.preventDefault(); reject(); }
+          }} />
       </div>
       {error && <InlineAuthError id={id+"-error"} message={error} />}
+      {toastRoot && createPortal(<AuthNoticeToast key={invalidNotice} message="Enter numbers only." variant="error" />,toastRoot)}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 // UI-only fixture. Imported only by the dedicated loopback browser test server.
 // Never import this from application source or its normal Vite configuration.
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import type { AppRole, AuthState } from "../../src/auth/types";
 import type { AuthController } from "../../src/auth/controller";
 
@@ -27,6 +27,7 @@ const initial: AuthState = {
 const Context = createContext<ContextValue | null>(null);
 export function AuthProvider({children}: {children: ReactNode}) {
   const [state, setState] = useState(initial);
+  const lookupAttempts = useRef(0);
   const simulatePending = async (error: string) => {
     if (!slow) return;
     setState(prev => ({...prev,busy:true,error:null}));
@@ -47,7 +48,11 @@ export function AuthProvider({children}: {children: ReactNode}) {
     requestPasswordReset: async () => true,
     updatePassword: async () => false,
     refreshAccess: async () => {},
-    getMfaOptions: async () => ({totp:enrollment?[]:[{id:"test-factor",name:"Test authenticator"}],otherVerified:false}),
+    getMfaOptions: async () => {
+      lookupAttempts.current++;
+      if (query.get("fixtureLookup") === "fail" || (query.get("fixtureLookup") === "retry" && lookupAttempts.current === 1)) return null;
+      return {totp:enrollment?[]:[{id:"test-factor",name:"Test authenticator"}],otherVerified:false};
+    },
     enrollMfa: async () => enrollment ? {
       factorId:"test-enrollment", setupKey:"FICTIONAL-KEY-FOR-LAYOUT-ONLY",
       // Harmless local image to test the QR slot, not a real scannable credential.

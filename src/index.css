@@ -14071,6 +14071,11 @@ html:has(.login-page) {
 .auth-notice-toast button:hover { background: rgba(22,100,58,.10); }
 .theme-dark .auth-notice-toast { background: #1c3527; color: #e0f4e6; border-color: #426a4f; box-shadow: 0 8px 28px rgba(0,0,0,.32); }
 .theme-dark .auth-notice-icon { background: #294c36; color: #bce9c8; }
+.auth-notice-toast[data-variant="error"] { color: #8e201c; background: #fff3f1; border-color: #e9b0ab; }
+.auth-notice-toast[data-variant="error"] .auth-notice-icon { color: #a4231d; background: #fbe0dc; }
+.auth-notice-toast[data-variant="error"] button:hover { background: rgba(164,35,29,.10); }
+.theme-dark .auth-notice-toast[data-variant="error"] { color: #ffd5d1; background: #452321; border-color: #94504b; }
+.theme-dark .auth-notice-toast[data-variant="error"] .auth-notice-icon { color: #ffd5d1; background: #67322e; }
 @media (max-width: 820px) {
   .login-page .login-mobile-hero { min-height: 154px; padding-bottom: 35px; }
   .login-page .login-card { padding: 26px clamp(18px, 5vw, 32px) 32px; }
@@ -14193,13 +14198,11 @@ html:has(.login-page) {
 }
 .auth-action[data-loading="true"] > :not(.auth-loading-dots) { visibility: hidden; }
 .login-page .password-toggle:focus-visible,
-.login-page .auth-action:focus-visible,
-.staff-mfa .mfa-code-control:focus-within {
+.login-page .auth-action:focus-visible {
   outline: 2px solid var(--burgundy);
   outline-offset: 3px;
 }
-.theme-dark .login-page :is(.password-toggle,.auth-action):focus-visible,
-.theme-dark .staff-mfa .mfa-code-control:focus-within { outline-color: var(--qcu-gold-soft); }
+.theme-dark .login-page :is(.password-toggle,.auth-action):focus-visible { outline-color: var(--qcu-gold-soft); }
 
 .login-page .login-card-mfa { max-width: 500px; }
 .staff-mfa { gap: 18px; }
@@ -14277,9 +14280,9 @@ html:has(.login-page) {
   transition: border-color 150ms ease, background-color 150ms ease;
 }
 .mfa-code-cell[data-filled="true"] { color: var(--ink); font-weight: 700; background: var(--card); }
-.mfa-code-control:focus-within .mfa-code-cell[data-cursor="true"] { border-color: var(--burgundy); box-shadow: inset 0 0 0 1px var(--burgundy); }
+.mfa-code-control:focus-within .mfa-code-cell[data-cursor="true"] { border-color: var(--burgundy); box-shadow: none; }
 .mfa-code-control:focus-within .mfa-code-cell[data-selected="true"] { background: color-mix(in srgb,var(--burgundy) 18%,var(--card)); }
-.theme-dark .mfa-code-control:focus-within .mfa-code-cell[data-cursor="true"] { border-color: var(--qcu-gold-soft); box-shadow: inset 0 0 0 1px var(--qcu-gold-soft); }
+.theme-dark .mfa-code-control:focus-within .mfa-code-cell[data-cursor="true"] { border-color: var(--qcu-gold-soft); box-shadow: none; }
 .login-page .mfa-code-control .mfa-code-input {
   position: absolute;
   inset: 0;
@@ -14290,6 +14293,7 @@ html:has(.login-page) {
   margin: 0;
   border: 0;
   background: transparent;
+  opacity: 0;
   color: transparent;
   caret-color: transparent;
   box-shadow: none;
@@ -14312,7 +14316,8 @@ html:has(.login-page) {
 }
 @media (forced-colors: active) {
   .mfa-code-cells { visibility: hidden; }
-  .login-page .mfa-code-control .mfa-code-input { color: CanvasText; caret-color: CanvasText; border: 1px solid CanvasText; background: Canvas; }
+  .login-page .mfa-code-control .mfa-code-input { opacity: 1; color: CanvasText; caret-color: CanvasText; border: 1px solid CanvasText; background: Canvas; }
+  .login-page .mfa-code-control .mfa-code-input:focus { background: Canvas; outline: 2px solid Highlight; }
 }
 @media (prefers-reduced-motion: reduce) {
   .auth-loading-dots > i, .password-eye-pupil, .password-eye-slash,
@@ -14323,7 +14328,7 @@ html:has(.login-page) {
 }
 
 
-/* Unified authentication scene: a still, local background and compact card. */
+/* Unified authentication scene: animated local campus photos and compact card. */
 .login-page.login-centered {
   display: grid;
   grid-template-columns: minmax(0,1fr);
@@ -14345,8 +14350,29 @@ html:has(.login-page) {
 .auth-gradient {
   position: absolute;
   inset: 0;
-  background: linear-gradient(125deg,rgba(79,8,29,.88),rgba(11,11,44,.74) 58%,rgba(72,48,23,.70));
+  background: linear-gradient(125deg,rgba(105,12,39,.80),rgba(11,11,44,.66) 52%,rgba(122,86,40,.62));
+  background-size: 220% 220%;
+  animation: authGradientDrift 22s ease-in-out infinite alternate;
 }
+@keyframes authGradientDrift {
+  from { background-position: 0% 35%; }
+  to { background-position: 100% 75%; }
+}
+.auth-pointer-glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at var(--auth-pointer-x,50%) var(--auth-pointer-y,50%),rgba(235,197,111,.18),transparent 56%);
+}
+.theme-dark .login-page.login-centered, .theme-dark .auth-backdrop { background: #ece9e5; }
+.theme-dark .auth-gradient {
+  background-image: linear-gradient(125deg,rgba(255,255,255,.86),rgba(241,239,236,.60) 54%,rgba(255,249,237,.76));
+}
+.theme-dark .auth-pointer-glow {
+  background: radial-gradient(ellipse at var(--auth-pointer-x,50%) var(--auth-pointer-y,50%),rgba(255,255,255,.42),transparent 56%);
+}
+.auth-backdrop[data-paused="true"] .auth-gradient { animation-play-state: paused; }
+.auth-backdrop[data-paused="true"] .auth-campus-photo { transition: none; }
+.auth-backdrop[data-paused="true"] .auth-pointer-glow { display: none; }
 .auth-campus-photo {
   position: absolute;
   inset: 0;
@@ -14355,7 +14381,10 @@ html:has(.login-page) {
   object-fit: cover;
   object-position: center;
   filter: saturate(.75);
+  opacity: 0;
+  transition: opacity 1600ms ease-in-out;
 }
+.auth-campus-photo[data-active="true"] { opacity: 1; }
 .login-centered .login-top {
   display: grid;
   grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
@@ -14409,6 +14438,20 @@ html:has(.login-page) {
 .login-centered .login-top .brand b span { color: #e0b85c; }
 .login-centered .login-top .brand small { color: #fff; font-size: 8px; letter-spacing: .16em; }
 .login-centered .login-top .brand .brand-mark { flex-shrink: 0; }
+.theme-dark .login-centered .login-top .brand b { color: #0b0b2c; }
+.theme-dark .login-centered .login-top .brand b span { color: #690c27; }
+.theme-dark .login-centered .login-top .brand small { color: #302b3a; }
+.theme-dark .login-centered .login-top :is(.brand,.login-home-link,.icon-btn):focus-visible { outline-color: #690c27; }
+.theme-dark .login-centered :is(.login-home-link,.login-nav-controls .icon-btn) {
+  color: #0b0b2c;
+  border-color: rgba(11,11,44,.25);
+  background: rgba(255,255,255,.78);
+}
+.theme-dark .login-centered :is(.login-home-link,.login-nav-controls .icon-btn):hover:not(:disabled) {
+  color: #690c27;
+  background: #fff;
+  border-color: rgba(105,12,39,.4);
+}
 .login-page.login-centered .login-form-wrap {
   display: grid;
   place-items: center;
@@ -14550,7 +14593,29 @@ html:has(.login-page) {
   .login-page.login-centered .login-card { padding-block: 14px; }
 }
 
-/* Entrance only: nothing continues to move behind a sign-in form. */
+/* Compact sign-in: maintain large targets and allow scrolling only if needed. */
+.login-page.login-centered .login-card-signin { padding-block: 14px; }
+.login-centered .login-card-signin .login-heading { margin: 0 0 8px; }
+.login-centered .login-card-signin .login-heading h1 { margin: 0; }
+.login-page.login-centered .login-card-signin > label,
+.login-page.login-centered .login-card-signin .login-password-group { margin-bottom: 5px; }
+.login-page.login-centered .login-card-signin .login-form-options { margin: -4px 0 0; }
+.login-page.login-centered .login-card-signin .login-divider { margin: 4px 0; }
+.login-page.login-centered .login-card-signin .login-consent { margin-top: 6px; padding-top: 5px; }
+.login-centered .mfa-lookup-error { text-align: center; font-size: 12px; color: var(--muted); }
+.login-centered .mfa-reconnect { min-height: 44px; margin: 2px auto 0; }
+@media (min-width: 768px) and (max-height: 730px) {
+  .login-centered .login-top { padding-block: 4px 0; }
+  .login-page.login-centered .login-form-wrap { padding-block: 4px 10px; }
+  .login-page.login-centered .login-card-signin { padding-block: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-gradient { animation: none; }
+  .auth-campus-photo { transition: none; }
+  .auth-pointer-glow { display: none; }
+}
+
+/* Finite entrance transitions, independent of the decorative background. */
 @media (prefers-reduced-motion: no-preference) {
   .login-centered .login-top { animation: authHeaderIn 240ms ease-out both; }
   .login-page.login-centered .login-card { animation: authPanelIn 300ms var(--ease-out) both; }

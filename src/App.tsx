@@ -1563,30 +1563,30 @@ function Login({ go, dark, toggleTheme }: {
               ? "You are signed in"
               : "Sign in to AvailaRoom";
 
+  const returnHome = async () => {
+    if (disabled) return;
+    // Leaving an unfinished authentication screen cancels its session.
+    // Do not expose a protected view or strand the user on a failed challenge.
+    if (needsMfa) await auth.signOut();
+    go("landing");
+  };
+
   return (
     <div className="login-page login-centered">
       <AuthBackdrop />
       <header className="login-top">
         <div className="login-nav-controls">
-          <button type="button" className="login-home-link" disabled={disabled} onClick={() => go("landing")}>Home</button>
+          <button type="button" className="login-home-link" disabled={disabled} onClick={() => void returnHome()}>Home</button>
           <ThemeButton dark={dark} toggle={toggleTheme} />
         </div>
-        <Brand inverse onClick={() => { if (!disabled) go("landing"); }} />
+        <Brand inverse={!dark} onClick={() => void returnHome()} />
       </header>
       <div className="login-form-wrap">
         <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{pendingMessage}</span>
-        <form ref={cardRef} className={`login-card${needsMfa ? " login-card-mfa" : ""}`} onSubmit={submit} noValidate aria-busy={auth.busy || checking || pendingAction !== null}>
+        <form ref={cardRef} className={`login-card${needsMfa ? " login-card-mfa" : showSignIn ? " login-card-signin" : ""}`} onSubmit={submit} noValidate aria-busy={auth.busy || checking || pendingAction !== null}>
           <div className="login-heading" key={heading}>
             <h1>{heading}</h1>
-            <p>
-              {needsMfa
-                ? null
-                : isRecovery
-                  ? "Choose a password with at least 12 characters."
-                  : showSignIn
-                    ? "Use your campus account."
-                    : null}
-            </p>
+            {isRecovery && <p>Choose a password with at least 12 characters.</p>}
           </div>
 
           {displayedError && !showSignIn && !isRecovery && !needsMfa && (
@@ -1638,7 +1638,7 @@ function Login({ go, dark, toggleTheme }: {
 
           {needsMfa && (
             <StaffMfa key={auth.user?.id} busy={auth.busy} getOptions={auth.getMfaOptions}
-              enroll={auth.enrollMfa} verify={auth.verifyMfa} signOut={auth.signOut} error={auth.error} />
+              enroll={auth.enrollMfa} verify={auth.verifyMfa} error={auth.error} />
           )}
 
           {auth.status === "active" && (

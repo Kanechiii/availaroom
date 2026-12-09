@@ -503,6 +503,54 @@ try{
   await confirmOps(".ops-record .btn-primary");
   await waitFor(()=>hasOpsText(".ops-panel","No active verification or release tasks"),"Security releases class room");
   console.log("PASS academic series publication, instructor schedule, scoped data, session confirmation and release");
+  // Future relocation: proposal must not change the booking or hold the destination.
+  await openOperations("admin","relocation");await navOps(7);
+  await waitFor(()=>visible(".ops-relocation-form"),"Relocation proposal form");
+  await chooseFirstAcademic("[data-relocation-booking]");
+  await chooseFirstAcademic("[data-relocation-destination]");
+  assert.equal(await execute(()=>document.querySelector(".ops-relocation-form button[type=submit]").disabled),true,"Suitability acknowledgement required");
+  await click("[data-relocation-verify]");
+  await click(".ops-relocation-form button[type=submit]");
+  await waitFor(()=>hasOpsText(".ops-relocation-record","Replacement proposed"),"Relocation proposed");
+  await openOperations("student","relocation");await navOps(5);
+  await waitFor(()=>hasOpsText(".ops-relocation-record","Not yet confirmed"),"Owner sees proposal but not approval");
+  assert.equal(await present("[data-relocation-confirm]"),false);
+  await navOps(3);await waitFor(()=>hasOpsText(".ops-record","FIX-101"),"Original room still assigned");
+  await openOperations("security","relocation");await navOps(4);
+  await waitFor(()=>visible("[data-relocation-confirm]"),"Security relocation queue");
+  assert.equal(await hasOpsText(".ops-relocation-record","Private affected booking"),false,"Security proposal excludes private course");
+  assert.equal(await execute(()=>document.querySelector("[data-relocation-confirm]").disabled),true);
+  await click("[data-relocation-attest]");
+  await confirmOps("[data-relocation-confirm]");
+  await waitFor(()=>hasOpsText(".ops-relocation-record","Relocation confirmed"),"Future relocation confirmed");
+  await openOperations("student","relocation");await navOps(3);
+  await waitFor(()=>hasOpsText(".ops-record h3","FIX-102"),"Owner sees reassigned room");
+  await navOps(5);await waitFor(()=>hasOpsText(".ops-relocation-record","Relocation confirmed"),"Completed owner history");
+  for(const [width,height] of [[390,844],[320,568]]){
+    await setViewport(width,height);
+    assert.equal(await execute(()=>document.documentElement.scrollWidth>innerWidth+1),false,"Relocation history horizontal overflow "+width);
+  }
+  await setViewport(1440,900);
+  // Active academic class: explicit physical vacancy and source-clearance attestation.
+  await openOperations("admin","relocation-active");await navOps(7);
+  await chooseFirstAcademic("[data-relocation-booking]");
+  await chooseFirstAcademic("[data-relocation-destination]");
+  await click("[data-relocation-verify]");await click(".ops-relocation-form button[type=submit]");
+  await waitFor(()=>hasOpsText(".ops-relocation-record","Replacement proposed"),"Active relocation proposed");
+  await openOperations("security","relocation-active");await navOps(4);
+  await waitFor(()=>visible("[data-relocation-vacancy]"),"Active replacement needs vacancy observation");
+  assert.equal(await execute(()=>document.querySelector("[data-relocation-confirm]").disabled),true);
+  await confirmOps("[data-relocation-vacancy]");
+  await waitFor(()=>hasOpsText(".ops-relocation-verification","Verified vacant"),"Physical vacancy recorded separately");
+  await click("[data-relocation-attest]");
+  assert.equal(await execute(()=>document.querySelector("[data-relocation-confirm]").disabled),true,"Active source clearance required");
+  await click("[data-relocation-cleared]");await confirmOps("[data-relocation-confirm]");
+  await waitFor(()=>hasOpsText(".ops-relocation-record","Relocation confirmed"),"Active class relocated");
+  await navOps(2);await waitFor(()=>hasOpsText(".ops-room:first-child","Safety restricted"),"Original restriction preserved");
+  await openOperations("instructor","relocation-active");await navOps(5);
+  await waitFor(()=>hasOpsText(".ops-academic-records .ops-record h3","FIX-102"),"Class occurrence retains assignment and identity");
+  assert(await hasOpsText(".ops-academic-records .ops-record","TEST-3 · Occurrence 1"));
+  console.log("PASS emergency relocation proposal, role privacy, active verification, atomic assignment fixture and owner history");
   await openOperations("student","denied");
   assert.equal(await present(".ops-room"),false,"No data fallback when access is denied");
   console.log("PASS role workflows, cross-tab fixture synchronization, room restrictions, release, inventory lifecycle and maintenance history");

@@ -1,6 +1,6 @@
 // Keep this narrow schema in sync with supabase/migrations. Regenerate with the CLI after applying migrations.
 import type { Membership } from "./types";
-import type { Building, Room, BuildingInput, RoomInput, RequestInput, Snapshot, BuildingEditArgs, RoomEditArgs, MapPositionArgs, AcademicSeriesInput } from "../operations/model";
+import type { Building, Room, BuildingInput, RoomInput, RequestInput, Snapshot, BuildingEditArgs, RoomEditArgs, MapPositionArgs, AcademicSeriesInput, RelocationProposalInput, RelocationConfirmationInput } from "../operations/model";
 
 type Profile = { id: string; display_name: string; created_at: string };
 export type Database = {
@@ -23,6 +23,9 @@ export type Database = {
     };
     Views: { [_ in never]: never };
     Functions: {
+      propose_room_relocation: { Args: RelocationProposalInput; Returns: string };
+      confirm_room_relocation: { Args: RelocationConfirmationInput; Returns: string };
+      withdraw_room_relocation: { Args: {p_proposal_id:string}; Returns: string };
       publish_academic_series: { Args: AcademicSeriesInput; Returns: string };
       confirm_academic_session: { Args: {p_reservation_id:string;p_expected_updated_at:string}; Returns: string };
       set_building_map_position: { Args: MapPositionArgs; Returns: number };

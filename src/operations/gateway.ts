@@ -21,6 +21,9 @@ export function createOperationsGateway(client:SupabaseClient<Database>):Operati
           case "confirm": return client.rpc("confirm_room_release",{p_task_id:command.id,p_expected_updated_at:command.version,p_room_version:command.roomVersion});
           case "building": return client.from("buildings").insert(command.input).select("id").single();
           case "room": return client.from("rooms").insert(command.input).select("id").single();
+          case "propose-relocation": return client.rpc("propose_room_relocation",command.input);
+          case "confirm-relocation": return client.rpc("confirm_room_relocation",command.input);
+          case "withdraw-relocation": return client.rpc("withdraw_room_relocation",{p_proposal_id:command.id});
           case "publish-academic": return client.rpc("publish_academic_series",command.input);
           case "confirm-academic": return client.rpc("confirm_academic_session",{p_reservation_id:command.id,p_expected_updated_at:command.version});
           case "map-position": return client.rpc("set_building_map_position",{p_building_id:command.id,p_version:command.version,p_x:command.x,p_y:command.y,p_verified:command.verified});
@@ -32,6 +35,8 @@ export function createOperationsGateway(client:SupabaseClient<Database>):Operati
       // PostgREST void RPCs return null. Non-void submissions/inventory must
       // return an ID; an unexpected result is not proof of success.
       if(command.kind==="submit"&&typeof result.data!=="string") throw new Error("Missing submitted request ID");
+      if((command.kind==="propose-relocation"||command.kind==="confirm-relocation")&&result.data!==command.input.p_proposal_id) throw new Error("Missing relocation decision ID");
+      if(command.kind==="withdraw-relocation"&&result.data!==command.id) throw new Error("Missing withdrawal ID");
       if(command.kind==="publish-academic"&&result.data!==command.input.p_series_id) throw new Error("Missing published series ID");
       if((command.kind==="decide"||command.kind==="confirm-academic")&&typeof result.data!=="string") throw new Error("Missing decision version");
       if((command.kind==="edit-building"||command.kind==="edit-room"||command.kind==="map-position")&&(typeof result.data!=="number"||!Number.isSafeInteger(result.data)||result.data<command.version)) throw new Error("Missing inventory version");

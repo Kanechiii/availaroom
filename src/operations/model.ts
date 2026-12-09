@@ -10,10 +10,11 @@ export type RoomCondition = {room_id:string; state:ConditionState; observed_at:s
 export type ReservationStatus = "pending"|"approved"|"rejected"|"cancelled";
 export type Slot = {room_id:string; starts_at:string; ends_at:string};
 export type Task = Slot & {id:string; status:ReservationStatus; updated_at:string; release_requested_at:string|null; released_at:string|null};
-export type Reservation = Task & {course:string; purpose:string};
+export type Reservation = Task & {course:string; purpose:string;academic_series_id?:string|null;academic_occurrence_no?:number|null;academic_section?:string|null;academic_confirmed_at?:string|null;academic_instructor_id?:string|null};
+export type AcademicInstructor={id:string;display_name:string;email:string};
 export type InventoryAction = "building_edit"|"room_edit"|"room_deactivate"|"room_reactivate"|"building_map_pin"|"building_map_clear"|"flag"|"clear";
 export type InventoryEvent = {id:string;building_id:string|null;room_id:string|null;action:InventoryAction;reason:string|null;occurred_at:string};
-export type Snapshot = {server_time:string; revision:number; buildings:Building[]; rooms:Room[]; conditions:RoomCondition[]; reservations:Reservation[]; busy:Slot[]; tasks:Task[]; inventory_history?:InventoryEvent[]};
+export type Snapshot = {server_time:string; revision:number; buildings:Building[]; rooms:Room[]; conditions:RoomCondition[]; reservations:Reservation[]; busy:Slot[]; tasks:Task[]; inventory_history?:InventoryEvent[];academic_instructors?:AcademicInstructor[]};
 export type RequestInput = {p_room_id:string; p_request_key:string; p_starts_at:string; p_ends_at:string; p_course:string; p_purpose:string};
 export type BuildingInput = Pick<Building,"campus_name"|"code"|"name">;
 export type RoomInput = Pick<Room,"building_id"|"code"|"name"|"floor"|"capacity">;
@@ -21,6 +22,7 @@ export type RoomEdit = Pick<Room,"code"|"name"|"floor"|"capacity"|"active">;
 export type BuildingEditArgs = {p_building_id:string;p_version:number;p_campus_name:string;p_code:string;p_name:string};
 export type RoomEditArgs = {p_room_id:string;p_version:number;p_code:string;p_name:string;p_floor:number;p_capacity:number|null;p_active:boolean};
 export type MapPositionArgs = {p_building_id:string;p_version:number;p_x:number|null;p_y:number|null;p_verified:boolean};
+export type AcademicSeriesInput={p_series_id:string;p_instructor_id:string;p_room_id:string;p_starts_at:string;p_ends_at:string;p_course:string;p_section:string;p_weeks:number};
 export type Command =
   | {kind:"submit"; input:RequestInput}
   | {kind:"decide"; id:string; status:Exclude<ReservationStatus,"pending">; version:string}
@@ -31,7 +33,9 @@ export type Command =
   | {kind:"room"; input:RoomInput}
   | {kind:"edit-building"; id:string; version:number; input:BuildingInput}
   | {kind:"edit-room"; id:string; version:number; input:RoomEdit}
-  | {kind:"map-position"; id:string; version:number; x:number|null; y:number|null; verified:boolean};
+  | {kind:"map-position"; id:string; version:number; x:number|null; y:number|null; verified:boolean}
+  | {kind:"publish-academic"; input:AcademicSeriesInput}
+  | {kind:"confirm-academic"; id:string; version:string};
 export type OperationsGateway = {
   snapshot():Promise<Snapshot>;
   execute(command:Command):Promise<void>;
@@ -58,17 +62,25 @@ const validMapFields=(b:Record<string,unknown>)=>{
   return validMapCoordinate(b.map_x)&&validMapCoordinate(b.map_y)&&b.map_reference===CAMPUS_MAP_REFERENCE
     &&date(b.map_verified_at)&&b.active===true&&str(b.campus_name)&&isReferenceCampus(b.campus_name);
 };
+const validAcademicFields=(r:Record<string,unknown>)=>{
+  const fields=[r.academic_series_id,r.academic_occurrence_no,r.academic_section,r.academic_confirmed_at,r.academic_instructor_id];
+  if(fields.every(x=>x===undefined)||fields.every(x=>x===null))return true;
+  return str(r.academic_series_id)&&r.academic_series_id.length>0&&integer(r.academic_occurrence_no)&&r.academic_occurrence_no>=1&&r.academic_occurrence_no<=16
+    &&str(r.academic_section)&&r.academic_section.trim().length>0&&str(r.academic_instructor_id)
+    &&(r.academic_confirmed_at===null||(date(r.academic_confirmed_at)&&date(r.starts_at)&&date(r.ends_at)&&Date.parse(r.academic_confirmed_at)>=Date.parse(r.starts_at)&&Date.parse(r.academic_confirmed_at)<Date.parse(r.ends_at)));
+};
 export function parseSnapshot(v:unknown):Snapshot {
   if (!record(v)||!date(v.server_time)||!integer(v.revision)||v.revision<0
     ||!rows(v.buildings,b=>record(b)&&texts(b,["id","campus_name","code","name"])&&typeof b.active==="boolean"&&date(b.created_at)&&validVersion(b.inventory_version)&&validMapFields(b))
     ||!rows(v.rooms,r=>record(r)&&texts(r,["id","building_id","code","name"])&&integer(r.floor)&&nullable(r.capacity,integer)&&typeof r.active==="boolean"&&date(r.created_at)&&validVersion(r.inventory_version))
     ||!rows(v.conditions,c=>record(c)&&str(c.room_id)&&["unknown","vacant","occupied","restricted"].includes(String(c.state))&&integer(c.version)&&c.version>=0&&nullable(c.observed_at,date)&&nullable(c.restriction_reason,str)&&date(c.updated_at))
-    ||!rows(v.reservations,r=>record(r)&&str(r.course)&&str(r.purpose)&&task(r))
-    ||!rows(v.busy,slot)||!rows(v.tasks,task)||(v.inventory_history!==undefined&&!rows(v.inventory_history,inventoryEvent))) throw new Error("Invalid operations snapshot");
+    ||!rows(v.reservations,r=>record(r)&&str(r.course)&&str(r.purpose)&&validAcademicFields(r)&&task(r))
+    ||!rows(v.busy,slot)||!rows(v.tasks,task)||(v.inventory_history!==undefined&&!rows(v.inventory_history,inventoryEvent))
+    ||(v.academic_instructors!==undefined&&!rows(v.academic_instructors,i=>record(i)&&texts(i,["id","display_name","email"])))) throw new Error("Invalid operations snapshot");
   return v as unknown as Snapshot;
 }
 export function assertSnapshotScope(snapshot:Snapshot,role:AppRole):Snapshot {
-  if ((role==="security"&&snapshot.reservations.length)||(role!=="admin"&&role!=="security"&&snapshot.tasks.length)||(role!=="admin"&&snapshot.inventory_history?.length)) throw {code:"42501",message:"OPERATIONS_FORBIDDEN"};
+  if ((role==="security"&&snapshot.reservations.length)||(role!=="admin"&&role!=="security"&&snapshot.tasks.length)||(role!=="admin"&&snapshot.inventory_history?.length)||(role!=="admin"&&snapshot.academic_instructors?.length)) throw {code:"42501",message:"OPERATIONS_FORBIDDEN"};
   return snapshot;
 }
 export function manilaInstant(value:string):string|null {

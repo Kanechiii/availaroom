@@ -11,6 +11,7 @@ export function describeOperationsError(error: unknown): OperationsFailure {
   const correct = (text: string): OperationsFailure => ({message:text,recovery:"correct-input"});
   if (code === "42501" || code === "PGRST301" || code === "PGRST303") return {message:"Access denied. Check your account permissions and authenticator, then sign in again if needed.",recovery:"reauthenticate"};
   if (code === "PGRST202" || code === "PGRST204" || code === "42883") return {message:"The room operations service is not up to date. Contact campus support; no success has been confirmed.",recovery:"check-status"};
+  if (code === "23P01" && message === "INSTRUCTOR_SCHEDULE_CONFLICT") return refresh("The instructor already has a scheduled class during one of these intervals. No class occurrences were published.");
   if (code === "23P01") return refresh("This time conflicts with an approved reservation. Refresh and choose another time.");
   if (code === "40001" || code === "40P01" || code === "55P03") return refresh("Room or reservation information changed. Refresh before trying again.");
   if (code === "23505" && message === "INVENTORY_CODE_CONFLICT") return correct("That inventory code already exists in the same building or campus.");
@@ -23,6 +24,9 @@ export function describeOperationsError(error: unknown): OperationsFailure {
       case "ROOM_HAS_RESERVATIONS": return refresh("This room has pending or approved reservations. Resolve them through the reservation workflow before changing the inventory.");
       case "ROOM_PHYSICALLY_OCCUPIED": return refresh("Security must recheck the room before its inventory can be changed.");
       case "INVENTORY_UNAVAILABLE": return refresh("The inventory record is no longer available.");
+      case "INVALID_ACADEMIC_SCHEDULE": return correct("Check the course, section and future class interval. Publish 1 to 16 weekly occurrences within the next year, each at most 24 hours.");
+      case "INSTRUCTOR_UNAVAILABLE": return refresh("The selected instructor no longer has an active instructor account.");
+      case "ACADEMIC_SESSION_NOT_ELIGIBLE": return refresh("This class session cannot be confirmed now. Review its latest schedule and release status.");
       case "INVALID_MAP_POSITION": return correct("Choose a valid position on the aerial reference and confirm verification.");
       case "MAP_CAMPUS_MISMATCH": return refresh("This building is not registered in the active reference campus. Review its verified inventory record.");
       case "INVALID_INVENTORY": return correct("Review the inventory code, name, floor and capacity.");

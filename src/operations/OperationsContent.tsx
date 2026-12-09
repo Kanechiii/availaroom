@@ -6,6 +6,8 @@ import { MAX_SNAPSHOT_AGE, type OperationsStore, type OperationsState } from "./
 import { approvedIntervals, duplicateBuilding, duplicateRoom, intervalAvailability, matchesCapacity, nextRequestWindow, parseFutureWindow } from "./availability";
 import { InventoryRegistry } from "./InventoryRegistry";
 import { CampusMap } from "./CampusMap";
+import { AcademicSchedule } from "./AcademicSchedule";
+import { academicLabel,canConfirmClass } from "./academic";
 import { roomIsActive } from "./inventory";
 
 export const operationTitle:Record<AppRole,string>={student:"Student reservations",instructor:"Academic reservations",security:"Campus verification",admin:"Reservation operations"};
@@ -108,16 +110,20 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
   };
   const renderTask=(r:Task,kind:"reservation"|"queue"|"review")=>{
     if(!s)return null;
-    const label=reservationLabel(r,now),condition=s.conditions.find(c=>c.room_id===r.room_id);
+    const condition=s.conditions.find(c=>c.room_id===r.room_id);
     const future=Date.parse(r.starts_at)>now;
     const active=isActive(r,now);
     const booking="course" in r?r as Snapshot["reservations"][number]:null;
+    const label=booking?.academic_series_id?academicLabel(booking,now):reservationLabel(r,now);
+    const assigned=booking?.academic_instructor_id?s.academic_instructors?.find(i=>i.id===booking.academic_instructor_id):null;
     const decide=(status:"approved"|"rejected"|"cancelled")=>showConfirm({kind:"decide",id:r.id,status,version:r.updated_at},status==="approved"?"Approve reservation?":status==="rejected"?"Reject request?":"Cancel reservation?",roomName(s,r.room_id)+" · "+timeRange(r));
     return <article className="ops-record" key={r.id} data-record-id={r.id}>
       <div className="ops-row-head"><div><h3>{roomName(s,r.room_id)}</h3><p>{timeRange(r)} PHT</p></div><Pill kind={statusKind(label)}>{label}</Pill></div>
       {booking&&<><p className="ops-course">{booking.course||"Room reservation"}</p><p>{booking.purpose}</p></>}
+      {booking?.academic_series_id&&<div className="ops-academic-meta"><strong>{booking.academic_section} · Occurrence {booking.academic_occurrence_no}</strong>{role==="admin"&&<p>{assigned?assigned.display_name+(assigned.email?" · "+assigned.email:""):"Assigned instructor account no longer in active roster"}</p>}{booking.academic_confirmed_at&&<p>Session confirmed {formatCampusTime(booking.academic_confirmed_at)} PHT</p>}</div>}
       {r.release_requested_at&&!r.released_at&&<p className="ops-muted">Release requested {formatCampusTime(r.release_requested_at)} PHT</p>}
       {kind==="reservation"&&<div className="ops-actions">
+        {role==="instructor"&&booking&&canConfirmClass(booking,now)&&<Action primary disabled={disable||!condition||condition.state==="restricted"} onClick={()=>showConfirm({kind:"confirm-academic",id:r.id,version:r.updated_at},"Confirm class session?","Confirm your current scheduled class. This does not certify room occupancy or release the booking.")}>Confirm session</Action>}
         {future&&(r.status==="pending"||r.status==="approved")&&<Action disabled={disable} onClick={()=>decide("cancelled")}>Cancel reservation</Action>}
         {active&&!r.release_requested_at&&<Action disabled={disable} onClick={()=>showConfirm({kind:"propose",id:r.id,version:r.updated_at},"Propose early release?","Security must physically confirm vacancy before the reserved interval is released.")}>Propose release</Action>}
       </div>}
@@ -183,6 +189,7 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
     {nav==="restrictions"&&role==="admin"&&<Panel title="Safety restrictions" description="Clear restrictions only after the responsible campus team resolves the issue.">
       {s.rooms.filter(r=>s.conditions.some(c=>c.room_id===r.id&&c.state==="restricted")).length?s.rooms.filter(r=>s.conditions.some(c=>c.room_id===r.id&&c.state==="restricted")).map(renderRoom):<Empty>No active safety restrictions.</Empty>}
     </Panel>}
+    {nav==="academic"&&(role==="admin"||role==="instructor")&&<AcademicSchedule snapshot={s} role={role} now={now} disabled={disable} store={store} renderRecord={r=>renderTask(r,role==="admin"?"review":"reservation")}/>}
     {nav==="inventory"&&role==="admin"&&<Inventory snapshot={s} disabled={disable} store={store} now={now} confirm={showConfirm}/>}
     </>
     }

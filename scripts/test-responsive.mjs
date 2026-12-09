@@ -461,6 +461,48 @@ try{
   assert.equal(await present(".ops-map-pin"),false);
   await click(".ops-map-building");await waitFor(()=>visible(".ops-map-rooms .ops-room"),"Unpinned building retains real rooms");
   console.log("PASS verified campus map, role visibility, image-relative pins, map-to-reservation, restrictions and unpinned fallback");
+  // Academic schedule publication uses the same isolated role fixture.
+  await openOperations("admin","academic");await navOps(6);
+  await waitFor(()=>visible(".ops-academic-form"),"Academic publishing form");
+  async function chooseFirstAcademic(selector){
+    await waitFor(()=>visible(selector),"Academic selector visible");
+    const el=await wd("/element","POST",{using:"css selector",value:selector});
+    await wd("/element/"+el["element-6066-11e4-a52e-4f735466cecf"]+"/value","POST",{text:"\uE015",value:["\uE015"]});
+    await waitFor(()=>execute(s=>!!document.querySelector(s).value,selector),"Academic option selected");
+  }
+  await chooseFirstAcademic("[data-academic-instructor]");
+  await chooseFirstAcademic("[data-academic-room]");
+  await typeValue("[data-academic-course]","Fixture scheduled course");
+  await typeValue("[data-academic-section]","TEST-1");
+  // Use the real numeric input with native clear + send keys.
+  const weekElement=await wd("/element","POST",{using:"css selector",value:"[data-academic-weeks]"});
+  await wd("/element/"+weekElement["element-6066-11e4-a52e-4f735466cecf"]+"/clear","POST",{});
+  await typeValue("[data-academic-weeks]","2");
+  await waitFor(()=>hasOpsText(".ops-academic-preview","2 planned occurrences"),"Weekly occurrence preview");
+  assert.equal(await execute(()=>document.querySelector(".ops-academic-form button[type=submit]").disabled),true,"Explicit schedule verification required");
+  await click("[data-academic-verify]");
+  await click(".ops-academic-form button[type=submit]");
+  await waitFor(()=>hasOpsText(".ops-academic-list","2 of 2 class occurrences"),"Atomic series published in fixture");
+  await openOperations("instructor","academic");await navOps(5);
+  await waitFor(()=>hasOpsText(".ops-academic-list","2 of 2 class occurrences"),"Instructor sees assigned weekly classes");
+  assert.equal(await present(".ops-academic-form"),false,"Instructor cannot publish a schedule");
+  await openOperations("student","academic");
+  assert.equal(await present(".ops-academic"),false);
+  await waitFor(()=>visible(".ops-slot-summary"),"Student sees approved room interval");
+  assert.equal(await hasOpsText(".ops-room","Fixture scheduled course"),false,"Other user's class details private");
+  await openOperations("instructor","academic-active");await navOps(5);
+  await waitFor(()=>hasOpsText(".ops-record","Awaiting session confirmation"),"Active class awaiting instructor confirmation");
+  await confirmOps(".ops-academic-records .ops-record .btn-primary");
+  await waitFor(()=>hasOpsText(".ops-record","Session confirmed"),"Instructor confirmation persisted");
+  await navOps(1);await waitFor(()=>hasOpsText(".ops-room","Not verified"),"Session confirmation did not certify occupancy");
+  await navOps(5);await confirmOps(".ops-academic-records .ops-record .ops-actions button");
+  await waitFor(()=>hasOpsText(".ops-record","Release proposed"),"Class release proposed");
+  await openOperations("security","academic-active");
+  await waitFor(()=>hasOpsText(".ops-record","Release proposed"),"Security sees class release task");
+  assert.equal(await hasOpsText(".ops-record","Active fixture class"),false,"Security task excludes private class details");
+  await confirmOps(".ops-record .btn-primary");
+  await waitFor(()=>hasOpsText(".ops-panel","No active verification or release tasks"),"Security releases class room");
+  console.log("PASS academic series publication, instructor schedule, scoped data, session confirmation and release");
   await openOperations("student","denied");
   assert.equal(await present(".ops-room"),false,"No data fallback when access is denied");
   console.log("PASS role workflows, cross-tab fixture synchronization, room restrictions, release, inventory lifecycle and maintenance history");

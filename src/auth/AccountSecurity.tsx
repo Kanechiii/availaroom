@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { useAuth } from "./AuthProvider";
+import type { AuthController } from "./controller";
+import type { AuthState } from "./types";
 
-export function AccountSecurity() {
-  const auth = useAuth();
+type Props = AuthState & Pick<AuthController, "changeAccountPassword" | "registerPasskey">;
+
+export function AccountSecurity({ auth }: { auth: Props }) {
   const [password,setPassword] = useState("");
   const [confirm,setConfirm] = useState("");
   const [error,setError] = useState<string | null>(null);

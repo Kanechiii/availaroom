@@ -3043,7 +3043,7 @@ function AppShell({
               <Icon name="close" />
             </button>
             <h2>Settings</h2>
-            <AccountSecurity />
+            <AccountSecurity auth={auth} />
             <div className="settings-toggle-list">
               <label className="settings-toggle-row">
                 <span>Dark mode</span>

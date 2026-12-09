@@ -1292,7 +1292,10 @@ footer > small {
   font-size: 13px;
 }
 
-/* Login */
+/* Login: focus changes and short mobile viewports should scroll immediately. */
+html:has(.login-page) {
+  scroll-behavior: auto;
+}
 .login-page {
   display: grid;
   grid-template-columns: minmax(420px, 1.05fr) minmax(500px, 0.95fr);

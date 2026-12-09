@@ -247,6 +247,14 @@ try{
     });
     assert.deepEqual(footerErrors,[],"Login footer layout at "+width);
     for(const [selector,label] of [[".login-help-trigger","Sign-in help and account recovery"],[".login-policy-action:first-child","Account privacy"],[".login-policy-action:last-child","Access policy"]]){
+      // On short screens the footer may be below the fold. Scroll it into view
+      // and verify real hit-testing before using WebDriver's native click.
+      await execute(s=>document.querySelector(s).scrollIntoView({block:"center",inline:"nearest",behavior:"instant"}),selector);
+      await waitFor(()=>execute(s=>{
+        const e=document.querySelector(s),r=e.getBoundingClientRect();
+        const x=r.left+r.width/2,y=r.top+r.height/2;
+        return y>=0&&y<innerHeight&&x>=0&&x<innerWidth&&e.contains(document.elementFromPoint(x,y));
+      },selector),label+" reachable after scroll");
       await click(selector);
       await waitFor(()=>visible('.login-dialog[role="dialog"]'),label+" dialog");
       await delay(250);

@@ -22,7 +22,6 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir -p "$work/supabase/migrations"
-cp "$repo_dir"/supabase/migrations/*.sql "$work/supabase/migrations/"
 project_id="availaroom-e2e-$(basename "$work" | tr -cd 'a-zA-Z0-9')"
 cat > "$work/supabase/config.toml" <<EOF
 project_id = "$project_id"
@@ -52,5 +51,39 @@ if ! (cd "$work" && supabase start >start.log 2>&1); then
   echo 'Local stack startup/migration replay failed; no hosted services were touched.' >&2
   exit 1
 fi
+# Exercise the same version-preserving CLI dry-run and push in a disposable stack.
+cp "$repo_dir"/supabase/migrations/*.sql "$work/supabase/migrations/"
+if ! (cd "$work" && supabase db push --local --dry-run >plan.log 2>&1); then
+  echo 'Disposable migration dry run failed.' >&2
+  exit 1
+fi
+node --input-type=module - "$repo_dir" "$work/plan.log" <<'JS'
+import {readFileSync} from "node:fs";
+import {pathToFileURL} from "node:url";
+import {join} from "node:path";
+const {assertPlan,migrationFiles}=await import(pathToFileURL(join(process.argv[2],"scripts/staging-rollout.mjs")));
+assertPlan(readFileSync(process.argv[3],"utf8"),migrationFiles());
+console.log("PASS CLI dry-run filenames and ordering.");
+JS
+if ! (cd "$work" && supabase db push --local --yes >push.log 2>&1); then
+  echo 'Disposable migration push failed.' >&2
+  exit 1
+fi
 (cd "$work" && supabase status -o json >status.json 2>status.log)
+# Check exact recorded versions using only the isolated CLI database endpoint.
+node --input-type=module - "$repo_dir" "$work/status.json" <<'JS'
+import {readFileSync} from "node:fs";
+import {spawnSync} from "node:child_process";
+import {pathToFileURL} from "node:url";
+import {join} from "node:path";
+const output=JSON.parse(readFileSync(process.argv[3],"utf8"));
+const url=new URL((output.env??output).DB_URL);
+if (!["postgresql:","postgres:"].includes(url.protocol)||!["127.0.0.1","localhost"].includes(url.hostname)||url.port!=="54322"||url.pathname!=="/postgres"||url.search||url.hash) throw new Error("Unexpected disposable database endpoint");
+const env=Object.fromEntries(Object.entries(process.env).filter(([name])=>!/^PG/i.test(name)));
+const r=spawnSync("psql",["-X","-w","-qAt","-v","ON_ERROR_STOP=1","--dbname",url.href,"-c","select coalesce(json_agg(version order by version),'[]'::json) from supabase_migrations.schema_migrations"],{encoding:"utf8",env,timeout:30000});
+if(r.status!==0||r.error)throw new Error("Disposable migration ledger query failed");
+const {compareHistory,readMigrationVersions}=await import(pathToFileURL(join(process.argv[2],"scripts/check-migration-history.mjs")));
+if(compareHistory(readMigrationVersions(),JSON.parse(r.stdout)).status!=="matched")throw new Error("Disposable migration ledger differs from repository");
+console.log("PASS CLI push preserved every source migration version.");
+JS
 node "$repo_dir/scripts/test-multi-account.mjs" "$work/status.json"

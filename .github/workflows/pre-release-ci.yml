@@ -49,6 +49,9 @@ jobs:
       - name: TypeScript check
         if: matrix.mode == 'preview'
         run: pnpm exec tsc --noEmit
+      - name: Staging migration rollout guard tests
+        if: matrix.mode == 'preview'
+        run: node --test scripts/staging-rollout.test.mjs
       - name: Authentication regression tests
         if: matrix.mode == 'preview'
         run: pnpm test

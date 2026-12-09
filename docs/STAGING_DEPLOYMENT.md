@@ -1,7 +1,6 @@
 # Staging deployment gate
 
-**Status: preparation only.** No hosted project is provisioned, linked, migrated,
-seeded or deployed by this change. Green CI is not hosted acceptance.
+**Status: isolated staging provisioned; initial migration rollout pending.** Green CI is not hosted acceptance. Keep the existing hosted database unchanged.
 
 ## 1. Approve an isolated environment
 
@@ -21,13 +20,34 @@ Only an authorized operator may run the hosted rollout. Require the exact
 candidate SHA and its successful CI, a new healthy project, an empty
 application schema and an explicitly exported empty ledger. Check the
 target project reference in the dashboard immediately before connecting.
-Use the reviewed Supabase CLI workflow with pinned CLI 2.108.0. In an
-isolated checkout, initialize the CLI configuration if missing and inspect
-the installed CLI's help for link, migration list and db push flags. Link
-**only** to the approved staging project; check the linked ref, remote
-migration list and schema. Review `supabase db push --linked --dry-run`
-before approving an actual migration push. The dry run must list precisely
-the expected repository migrations, including the legacy auth foundation.
+Use the manually dispatched [Staging migration rollout](../.github/workflows/staging-migration-rollout.yml)
+workflow on main, after all checks pass on the selected commit. Configure the
+GitHub environment named staging with required reviewer protection and a
+main-only deployment branch policy. Store the two independently verified
+project refs as environment variables AVAILAROOM_STAGING_PROJECT_REF and
+AVAILAROOM_EXISTING_PROJECT_REF. In that environment's secrets, set
+AVAILAROOM_STAGING_DB_URL to the staging project's direct or session pooler
+connection string copied from Connect (port 5432, URL-encoded password).
+Set AVAILAROOM_STAGING_DB_CA to the downloaded staging database CA certificate
+in PEM format. Do not paste credentials into chat, source, PRs or dispatch inputs.
+Use a staging-only credential; no production credential is needed.
+
+Run the workflow in plan mode with the exact approved main SHA. Review the
+ordered filenames and source digest. Then run apply mode for the same SHA
+only after the environment's approval gate. The pinned CLI 2.108.0 uses an
+isolated checkout and explicit database URL, checks TLS with verify-full,
+requires an empty application schema, Auth users and ledger, compares the
+dry-run list, rechecks the preflight, pushes migrations without seeds,
+and verifies exact recorded versions plus initial catalog assertions.
+It never links a project, repairs a ledger, or resets a database. Plan mode
+can initialize empty CLI history infrastructure but does not apply migration
+entries or application objects. This initial rollout intentionally refuses
+partial or previously migrated databases; investigate failures before
+retrying. Local execution is also possible with Node 22, psql and the pinned
+CLI, the same four environment settings, and
+`node scripts/staging-rollout.mjs plan`. For authorized apply, set
+AVAILAROOM_STAGING_APPLY=approved and use apply instead of plan.
+Keep the local credentials outside Git and review the same commit and plan.
 Do not run seed or test fixtures, reset a remote database, repair migration
 history, or push to the existing hosted project. Keep CLI credentials and
 temporary link state outside version control.

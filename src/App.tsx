@@ -7976,10 +7976,10 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   // Remount all prototype dashboard state when identity or approved role changes.
-  return <AppContent key={`${auth.user?.id ?? "guest"}:${auth.role ?? "none"}`} screen={screen} go={go} />;
+  return <AppContent key={`${auth.user?.id ?? "guest"}:${auth.role ?? "none"}`} screen={screen} go={go} notice={auth.notice} />;
 }
 
-function AppContent({ screen, go }: { screen: Screen; go: (next: Screen) => void }) {
+function AppContent({ screen, go, notice }: { screen: Screen; go: (next: Screen) => void; notice: string | null }) {
   const [dark, setDark] = useState(false);
   const idSeqRef = useRef(500);
   const nextSeq = () => {
@@ -8863,7 +8863,7 @@ function AppContent({ screen, go }: { screen: Screen; go: (next: Screen) => void
   return (
     <AppErrorBoundary>
       <div className={dark ? "theme-dark" : ""}>
-        {auth.notice && <AuthNoticeToast key={auth.notice} message={auth.notice} />}
+        {notice && <AuthNoticeToast key={notice} message={notice} />}
         {screen === "landing" && <Landing go={go} dark={dark} toggleTheme={() => setDark(!dark)} />}
         {screen === "login" && <Login go={go} dark={dark} toggleTheme={() => setDark(!dark)} />}
         {screen === "student" && (

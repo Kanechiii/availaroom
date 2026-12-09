@@ -220,7 +220,7 @@ try{
   await waitFor(()=>visible('.workspace[data-screen="student"]'),"student dashboard before sign-out");
   await click(".sidebar-signout");
   await waitFor(()=>visible(".login-card .sso-btn"),"signed-out login card");
-  for(const [width,height] of sizes) {
+  for(const [width,height] of [...sizes,[1353,605]]) {
     await setViewport(width,height);
     const footerErrors=await execute(()=>{
       const errors=[];
@@ -255,16 +255,21 @@ try{
       }
       const card=document.querySelector(".login-card").getBoundingClientRect();
       if(Math.abs((card.left+card.right)/2-innerWidth/2)>2)errors.push("Login card not horizontally centered");
-      if(innerWidth>=768&&innerHeight>=768&&Math.abs((card.top+card.bottom)/2-innerHeight/2)>2)errors.push("Login card not vertically centered: "+JSON.stringify({top:card.top,bottom:card.bottom,height:card.height,viewport:innerHeight,scroll:scrollY}));
+      const header=document.querySelector(".login-top");
+      const brand=header?.querySelector(".brand");
+      const home=header?.querySelector(".login-home-link");
+      const wrap=document.querySelector(".login-form-wrap").getBoundingClientRect();
+      if(!brand||document.querySelector(".login-card .brand"))errors.push("Brand must be outside the card");
+      if(!home||home.textContent.trim()!=="Home"||home.querySelector("svg"))errors.push("Home arrow or label incorrect");
+      if(header?.querySelector(".icon-btn,.auth-motion-toggle"))errors.push("Removed login toolbar controls still present");
+      if(card.width>421||header.getBoundingClientRect().bottom>card.top+1)errors.push("Compact card overlaps header");
+      if(brand&&home&&brand.getBoundingClientRect().left<home.getBoundingClientRect().right)errors.push("Header brand overlaps Home");
+      if(innerHeight>=768&&Math.abs((card.top+card.bottom)-(wrap.top+wrap.bottom-8))>3)errors.push("Login card not centered in available area");
       if(innerHeight>=768&&(card.top<0||card.bottom>innerHeight+1))errors.push("Login card does not fit a normal viewport");
-      if(innerWidth>=768){
-        const r=document.createRange();r.selectNodeContents(bar);
-        const rows=[...r.getClientRects()].filter(x=>x.width>0).map(x=>Math.round(x.top/4));
-        if(Math.max(...rows)-Math.min(...rows)>2)errors.push("Desktop consent wraps");
-      }
+      if(bar.scrollWidth>bar.clientWidth+1)errors.push("Consent text overflows");
       for(const link of bar.querySelectorAll("button"))if(getComputedStyle(link).textDecorationLine.includes("underline"))errors.push("Policy link underlined");
       if(document.querySelector(".login-visual,.login-quote,.login-mobile-hero"))errors.push("Obsolete split screen present");
-      if(document.querySelectorAll(".auth-campus-photo").length!==3)errors.push("Missing campus photo layers");
+      if(document.querySelectorAll(".auth-campus-photo").length!==1)errors.push("Expected one still campus photo");
       if(document.documentElement.scrollWidth>innerWidth+1||document.body.scrollWidth>innerWidth+1)errors.push("Login page horizontal overflow");
       if(document.querySelector(".login-privacy,.login-campus-note"))errors.push("Removed login footer copy still present");
       if(document.querySelector(".login-card").textContent.includes("Your access level is assigned by an administrator after your identity is verified"))errors.push("Removed sign-in statement still present");
@@ -285,6 +290,9 @@ try{
       await delay(250);
       assert.equal(await execute(()=>document.querySelector('.login-dialog[role="dialog"]').getAttribute("aria-label")),label);
       await inspectPanel(".login-dialog");
+      if(label==="Terms of Service"||label==="Privacy Policy"){
+        assert.equal(await present(".login-dialog .policy-review-note,.login-dialog .modal-submit"),false,"Policy uses only the X close control");
+      }
       if(selector===".login-forgot"){
         assert(await visible(".help-reset-form input[type=email]"),"Recovery email input visible");
         // Native WebDriver input and submit; isolated fixture never sends mail.
@@ -299,6 +307,32 @@ try{
     }
     console.log("PASS login options, password recovery and policy dialogs at "+width+"x"+height);
   }
+  // Verify height transitions with the actual help tabs, not artificial CSS fixtures.
+  await setViewport(1440,900);
+  await click(".login-help-trigger");
+  await delay(350);
+  await execute(()=>{
+    const panel=document.querySelector(".login-dialog");
+    window.__authResizeSeen=false;
+    const observer=new MutationObserver(()=>{
+      if(panel.hasAttribute("data-panel-resizing"))window.__authResizeSeen=true;
+    });
+    observer.observe(panel,{attributes:true,attributeFilter:["data-panel-resizing"]});
+    // This observer is scoped to the fixture page and detached with its document.
+  });
+  const tall=await execute(()=>document.querySelector(".login-dialog").offsetHeight);
+  await click(".login-dialog-tabs button:last-child");
+  await waitFor(()=>execute(()=>window.__authResizeSeen),"Help dialog height transition");
+  await delay(350);
+  const short=await execute(()=>document.querySelector(".login-dialog").offsetHeight);
+  assert(short<tall-20,"Contact support should shrink the dialog");
+  await click(".login-dialog-tabs button:nth-child(2)");
+  await delay(400);
+  assert(await execute(h=>document.querySelector(".login-dialog").offsetHeight>h+20,short),"Account guide should expand the dialog");
+  await inspectPanel(".login-dialog");
+  await click(".login-dialog .modal-close");
+  await waitFor(async()=>!await present(".login-dialog"),"Help X closes");
+  console.log("PASS animated help panel resizing");
   // First-time enrollment: the local fixture image checks the real QR layout,
   // never fetches or persists a live authenticator secret.
   for(const [width,height] of sizes){
@@ -307,6 +341,7 @@ try{
     await waitFor(()=>execute(()=>document.querySelector(".staff-mfa .login-submit")?.textContent.includes("Set up authenticator")),"enrollment action");
     await click(".staff-mfa .login-submit");
     await waitFor(()=>execute(()=>{const q=document.querySelector(".authenticator-qr");return q?.complete&&q.naturalWidth>0;}),"QR image loaded");
+    await delay(350);
     const issues=await execute(()=>{
       const q=document.querySelector(".authenticator-qr").getBoundingClientRect();
       const section=document.querySelector(".staff-mfa").getBoundingClientRect();
@@ -323,6 +358,7 @@ try{
     });
     assert.deepEqual(issues,[],"Authenticator enrollment at "+width);
     await click(".mfa-manual-key summary");
+    await delay(300);
     assert(await visible(".staff-mfa-key"),"Manual setup key available");
     await click(".mfa-manual-key summary");
     assert.equal(await visible(".staff-mfa-key"),false,"Manual key can be hidden");
@@ -351,8 +387,7 @@ try{
   // Dark-mode check at desktop and narrow mobile; no changes to stored auth.
   for(const [width,height] of [[1440,900],[390,844]]){
     await setViewport(width,height);
-    const toggle=".login-top .icon-btn:not(.auth-motion-toggle)";
-    await click(toggle);
+    await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[{name:"prefers-color-scheme",value:"dark"}]}});
     await waitFor(()=>present(".theme-dark"),"Login dark mode");
     const errors=await execute(()=>{
       const errors=[];
@@ -364,16 +399,18 @@ try{
       return errors;
     });
     assert.deepEqual(errors,[],"Dark login at "+width);
-    await click(toggle);
+    await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[{name:"prefers-color-scheme",value:"light"}]}});
     await waitFor(async()=>!await present(".theme-dark"),"Return to light mode");
   }
-  console.log("PASS timed password toast, manual dismissal and dark login");
+  await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[]}});
+  console.log("PASS timed password toast, manual dismissal and system-themed login");
   // Pending states use delayed, failing test operations. No network auth.
   async function typeValue(selector,value){
     const e=await wd("/element","POST",{using:"css selector",value:selector});
     await wd("/element/"+e["element-6066-11e4-a52e-4f735466cecf"]+"/value","POST",{text:value,value:Array.from(value)});
   }
   async function scrollClick(selector){
+    await waitFor(async()=>!await present(".login-card[data-panel-resizing]"),"Login panel settled");
     await execute(s=>document.querySelector(s).scrollIntoView({block:"center",inline:"nearest",behavior:"instant"}),selector);
     await click(selector);
   }
@@ -390,6 +427,7 @@ try{
     }
     await click(desktop?".landing-nav .desktop-login":".landing-nav .mobile-nav-login");
     await waitFor(()=>visible(".login-card"),"Login opened from public home");
+    await delay(350);
   }
   for(const [width,height] of [[1440,900],[390,844],[320,568]]){
     await setViewport(width,height);
@@ -464,19 +502,17 @@ try{
   await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[{name:"prefers-reduced-motion",value:"reduce"}]}});
   await openSignedOutLogin("fixturePending=1");
   await waitFor(()=>visible(".login-passkey"),"Reduced-motion login");
+  assert.equal(await execute(()=>getComputedStyle(document.querySelector(".login-card")).animationName),"none");
   await scrollClick(".login-passkey");
   await waitFor(()=>visible(".login-passkey .auth-loading-dots"),"Reduced-motion loading");
   assert.equal(await execute(()=>getComputedStyle(document.querySelector(".auth-loading-dots i")).animationName),"none");
   await waitFor(()=>execute(()=>!document.querySelector(".login-passkey").disabled),"Reduced-motion request settles");
   await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[]}});
   console.log("PASS reduced-motion authentication feedback");
-  await waitFor(()=>execute(()=>document.querySelectorAll(".auth-campus-photo").length===3&&[...document.querySelectorAll(".auth-campus-photo")].every(i=>i.complete&&i.naturalWidth>0)),"Local campus photos loaded");
-  await click(".auth-motion-toggle");
-  assert.equal(await execute(()=>document.querySelector(".auth-backdrop").dataset.paused),"true");
-  assert.equal(await execute(()=>getComputedStyle(document.querySelector(".auth-gradient")).animationPlayState),"paused");
-  await click(".auth-motion-toggle");
-  assert.equal(await execute(()=>document.querySelector(".auth-backdrop").dataset.paused),"false");
-  console.log("PASS campus background image loading and motion control");
+  await waitFor(()=>execute(()=>{const i=document.querySelector(".auth-campus-photo");return i?.complete&&i.naturalWidth>0;}),"Local campus photo loaded");
+  assert.equal(await execute(()=>getComputedStyle(document.querySelector(".auth-gradient")).animationName),"none");
+  assert.equal(await present(".auth-motion-toggle,.login-top .icon-btn"),false);
+  console.log("PASS still campus background and simplified login header");
   const logs=await wd("/log","POST",{type:"browser"});
   assert.deepEqual(logs.filter(log=>log.level==="SEVERE"&&log.source==="javascript"),[],"No uncaught JavaScript errors");
   console.log("Responsive UI audit passed with fictional user context.");

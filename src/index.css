@@ -14122,7 +14122,7 @@ html:has(.login-page) {
   cursor: pointer;
   transition: background-color 160ms ease, color 160ms ease, scale 160ms ease;
 }
-.login-page .password-field .password-toggle:hover:not(:disabled) { color: var(--burgundy); background: var(--soft); }
+.login-page .password-field .password-toggle:hover:not(:disabled) { color: var(--burgundy); background: transparent; }
 .theme-dark .login-page .password-field .password-toggle:hover:not(:disabled) { color: var(--qcu-gold-soft); }
 .login-page .password-field .password-toggle:active:not(:disabled) { scale: .92; }
 .password-eye { flex-shrink: 0; }
@@ -14323,13 +14323,11 @@ html:has(.login-page) {
 }
 
 
-/* Unified authentication scene. Fixed decoration; the content remains in normal
-   flow and may scroll on short viewports, zoom or longer validation messages. */
+/* Unified authentication scene: a still, local background and compact card. */
 .login-page.login-centered {
-  --auth-pointer-x: 50%;
-  --auth-pointer-y: 50%;
   display: grid;
   grid-template-columns: minmax(0,1fr);
+  grid-template-rows: auto 1fr;
   position: relative;
   isolation: isolate;
   min-height: 100vh;
@@ -14347,13 +14345,7 @@ html:has(.login-page) {
 .auth-gradient {
   position: absolute;
   inset: 0;
-  background: linear-gradient(125deg,#0b0b2c 8%,#690c27 42%,#20203d 68%,#9a6b35 100%);
-  background-size: 220% 220%;
-  animation: authGradientDrift 22s ease-in-out infinite alternate;
-}
-@keyframes authGradientDrift {
-  from { background-position: 0% 35%; }
-  to { background-position: 100% 75%; }
+  background: linear-gradient(125deg,rgba(79,8,29,.88),rgba(11,11,44,.74) 58%,rgba(72,48,23,.70));
 }
 .auth-campus-photo {
   position: absolute;
@@ -14362,92 +14354,70 @@ html:has(.login-page) {
   height: 100%;
   object-fit: cover;
   object-position: center;
-  opacity: 0;
   filter: saturate(.75);
-  transition: opacity 1600ms ease-in-out;
 }
-.auth-campus-photo[data-active="true"] { opacity: .20; }
-.auth-pointer-glow {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at var(--auth-pointer-x) var(--auth-pointer-y),rgba(224,184,92,.15),transparent 58%);
-  opacity: .8;
-}
-.auth-backdrop[data-paused="true"] .auth-gradient { animation-play-state: paused; }
-.auth-backdrop[data-paused="true"] .auth-campus-photo { transition: none; }
-.auth-backdrop[data-paused="true"] .auth-pointer-glow { opacity: 0; }
 .login-centered .login-top {
-  display: flex;
-  position: absolute;
-  z-index: 4;
-  top: 8px;
-  left: clamp(12px,2vw,28px);
-  right: clamp(12px,2vw,28px);
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+  position: relative;
+  inset: auto;
+  z-index: 1;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  padding: 10px clamp(12px,2vw,28px) 4px;
 }
-.login-centered .login-top-actions { display: flex; align-items: center; gap: 8px; }
-.login-centered .login-top .icon-btn,
 .login-centered .login-home-link {
+  justify-self: start;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  min-width: 44px;
-  padding: 0 12px;
+  padding: 0 16px;
   border-radius: var(--radius-pill);
   color: #fff;
   border: 1px solid rgba(255,255,255,.30);
-  background: rgba(11,11,44,.6);
-  font: inherit;
+  background: rgba(11,11,44,.48);
   font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 160ms ease, transform 160ms ease;
+  font-weight: 700;
+  transition: background-color 160ms ease;
 }
-.login-centered .login-top .icon-btn { padding: 0; width: 44px; height: 44px; }
-.login-centered .login-top :is(.icon-btn,.login-home-link):hover:not(:disabled) { background: rgba(11,11,44,.88); }
-.login-centered .login-top :is(.icon-btn,.login-home-link):focus-visible { outline: 2px solid #e0b85c; outline-offset: 3px; }
+.login-centered .login-home-link:hover:not(:disabled) { background: rgba(11,11,44,.8); }
+.login-centered .login-top :is(.brand,.login-home-link):focus-visible { outline: 2px solid #e0b85c; outline-offset: 3px; }
+.login-centered .login-top .brand { color: #fff; min-height: 44px; justify-self: center; gap: 8px; }
+.login-centered .login-top .brand b { color: #fff; font-size: 17px; }
+.login-centered .login-top .brand b span { color: #e0b85c; }
+.login-centered .login-top .brand small { color: #fff; font-size: 8px; letter-spacing: .16em; }
+.login-centered .login-top .brand .brand-mark { flex-shrink: 0; }
 .login-page.login-centered .login-form-wrap {
   display: grid;
   place-items: center;
   align-content: center;
-  min-height: 100vh;
-  min-height: 100dvh;
-  padding: 60px 16px;
+  min-height: 0;
+  padding: 10px 16px 18px;
   margin: 0;
   border-radius: 0;
   background: transparent;
   z-index: auto;
 }
 .login-page.login-centered .login-card {
-  width: min(100%, 510px);
-  max-width: 510px;
+  width: min(100%, 420px);
+  max-width: 420px;
   margin: 0;
-  padding: 22px 24px;
+  padding: 18px 20px;
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 20px;
+  border-radius: 18px;
   box-shadow: 0 18px 68px rgba(0,0,0,.24);
-  /* Do not animate geometry: the card must be centered even during sign-in. */
   animation: none;
 }
-.login-page.login-centered .login-card-mfa { max-width: 440px; }
-.login-centered .login-card > .brand {
-  display: flex;
-  width: fit-content;
-  margin: 0 auto 10px;
-  min-height: 40px;
-  max-width: 100%;
-  padding: 0;
-}
-.login-centered .login-card > .brand .brand-mark { flex-shrink: 0; }
-.login-centered .login-heading { margin: 0 0 14px; }
-.login-centered .login-heading h1 { font-size: clamp(22px, 2vw, 27px); line-height: 1.2; margin: 0 0 4px; }
+.login-page.login-centered .login-card-mfa { max-width: 420px; }
+.login-centered .login-card[data-panel-resizing="true"] { overflow: clip; }
+
+.login-centered .login-heading { margin: 0 0 10px; }
+.login-centered .login-heading h1 { font-size: clamp(22px, 2vw, 25px); line-height: 1.2; margin: 0 0 4px; }
 .login-centered .login-heading p { font-size: 13px; line-height: 1.45; }
 .login-centered .login-card > label,
-.login-centered .login-password-group { margin: 0 0 12px; font-size: 13px; }
+.login-centered .login-password-group { margin: 0 0 9px; font-size: 13px; }
 .login-centered .login-card > label input,
 .login-centered .login-password-group input {
   min-height: 44px;
@@ -14457,19 +14427,21 @@ html:has(.login-page) {
   font-size: 14px;
 }
 .login-centered .login-password-group input { padding-right: 52px; }
-.login-centered .password-field .password-toggle { top: 5px; bottom: 0; height: 44px; right: 1px; }
-.login-centered .login-form-options { margin: -4px 0 8px; gap: 0 8px; }
+.login-centered .password-field .password-toggle { top: 5px; bottom: 0; height: 44px; right: 1px; background: transparent; box-shadow: none; }
+.login-centered .password-field .password-toggle:is(:hover,:active,:focus-visible) { background: transparent; box-shadow: none; }
+.theme-dark .login-centered .password-toggle:focus-visible { outline-color: var(--qcu-gold-soft); }
+.login-centered .login-form-options { margin: -5px 0 3px; gap: 0 8px; }
 .login-centered .login-form-options .text-link,
 .login-centered .login-remember { font-size: 12px; min-height: 44px; }
 .login-centered .login-submit { min-height: 44px; font-size: 14px; }
-.login-centered .login-divider { margin: 10px 0; font-size: 12px; }
+.login-centered .login-divider { margin: 7px 0; font-size: 12px; }
 .login-centered .sso-stack { gap: 8px; }
 .login-centered .sso-btn { min-height: 44px; padding: 8px 12px; font-size: 13px; }
 .login-centered .login-consent {
-  margin: 12px 0 0;
-  padding-top: 10px;
+  margin: 9px 0 0;
+  padding-top: 7px;
   font-size: 11.5px;
-  line-height: 1.6;
+  line-height: 1.5;
   text-wrap: pretty;
   overflow-wrap: normal;
 }
@@ -14528,33 +14500,53 @@ html:has(.login-page) {
   max-height: calc(100dvh - 24px);
   overflow-y: auto;
 }
-.login-centered .login-dialog h2 { font-size: 21px; }
+.login-centered .login-dialog { animation: none; }
+.login-centered .login-dialog h2 { font-size: 21px; padding-right: 46px; }
+.login-centered .login-dialog .modal-close { width: 40px; height: 40px; top: 14px; right: 14px; }
+.login-centered .login-dialog .help-guide-list { margin-bottom: 0; }
+.login-centered .login-help-content > p { color: var(--muted); margin: 0 0 10px; }
 .login-centered .login-dialog p { line-height: 1.5; font-size: 13px; }
 .login-centered .login-dialog .help-guide-list { gap: 8px; }
 .login-centered .login-dialog .help-guide-item { padding: 12px; }
 @media (max-width: 560px) {
-  .login-page.login-centered .login-form-wrap { padding: 58px 12px; }
-  .login-page.login-centered .login-card { padding: 18px 18px 20px; border-radius: 16px; }
-  .login-centered .login-card > .brand { display: flex; }
+  .login-centered .login-top { grid-template-columns: auto minmax(0,1fr); padding: 8px 12px 4px; }
+  .login-centered .login-top .brand { justify-self: end; }
+  .login-page.login-centered .login-form-wrap { padding: 8px 12px 16px; }
+  .login-page.login-centered .login-card { padding: 16px 16px 18px; border-radius: 16px; }
   .login-centered .login-card input:not([type="checkbox"]):not(.mfa-code-input) { font-size: 16px; }
   .login-centered .login-consent { font-size: 12px; }
   .login-centered .login-dialog { padding: 22px 16px; }
 }
-@media (max-height: 730px) {
-  .login-page.login-centered .login-form-wrap { padding-block: 56px 14px; }
-  .login-page.login-centered .login-card { padding-block: 16px; }
-  .login-centered .login-heading { margin-bottom: 10px; }
-  .login-centered .login-card > .brand { margin-bottom: 7px; }
-  .login-centered .login-form-options { margin-bottom: 4px; }
+@media (max-width: 360px) {
+  .login-centered .login-top .brand b { font-size: 15px; }
+  .login-centered .login-top .brand small { font-size: 7px; }
+  .login-centered .login-home-link { padding-inline: 12px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .auth-gradient { animation: none; }
-  .auth-campus-photo { transition: none; }
-  .auth-pointer-glow { display: none; }
-  .login-centered .login-top :is(.icon-btn,.login-home-link) { transition: none; }
+@media (max-height: 730px) {
+  .login-page.login-centered .login-form-wrap { padding-block: 4px 10px; }
+  .login-page.login-centered .login-card { padding-block: 14px; }
 }
 
-/* Desktop navigation lives outside the card column; preserve symmetric vertical centering without reserving a mobile toolbar gutter. */
-@media (min-width: 768px) {
-  .login-page.login-centered .login-form-wrap { padding: 20px 16px; }
+/* Entrance only: nothing continues to move behind a sign-in form. */
+@media (prefers-reduced-motion: no-preference) {
+  .login-centered .login-top { animation: authHeaderIn 240ms ease-out both; }
+  .login-page.login-centered .login-card { animation: authPanelIn 300ms var(--ease-out) both; }
+  .login-centered .login-card > :is(.login-heading,.login-email-group,.login-password-group,.login-form-options,.login-submit,.login-divider,.sso-stack,.login-consent),
+  .login-centered .staff-mfa > :is(.mfa-method,.mfa-enrollment,.mfa-return-icon,.mfa-code-label),
+  .login-centered .login-help-content, .login-centered .help-success-box {
+    animation: authContentIn 220ms ease-out both;
+  }
+  .login-centered .login-card > :is(.login-form-options,.login-submit,.login-divider,.sso-stack,.login-consent) { animation-delay: 35ms; }
+  .login-centered .modal-backdrop { animation: authBackdropIn 180ms ease-out both; }
+  .login-centered .login-dialog { animation: authPanelIn 220ms var(--ease-out) both; }
+}
+@keyframes authHeaderIn { from { opacity: .35; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes authPanelIn { from { opacity: .25; transform: translateY(9px); } to { opacity: 1; transform: none; } }
+@keyframes authContentIn { from { opacity: .4; } to { opacity: 1; } }
+@keyframes authBackdropIn { from { opacity: .5; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .login-centered .login-top .login-home-link,
+  .login-centered .login-dialog-tabs button,
+  .login-centered .login-top .brand-mark { transition: none; }
+  .login-centered .login-top .brand:hover .brand-mark { transform: none; }
 }

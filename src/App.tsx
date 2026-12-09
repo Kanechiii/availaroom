@@ -19,6 +19,7 @@ import { AccountSecurity } from "./auth/AccountSecurity";
 import { AuthNoticeToast } from "./auth/AuthNoticeToast";
 import { AuthLoadingDots, PasswordEye, InlineAuthError } from "./auth/AuthControls";
 import { AuthBackdrop } from "./auth/AuthBackdrop";
+import { usePanelResize } from "./auth/usePanelResize";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import qcuMainBuilding from "./assets/qcu-main-building.jpg";
 import qcuAdminBuilding from "./assets/qcu-admin-building.jpg";
@@ -1309,15 +1310,7 @@ function Landing({
   );
 }
 
-function Login({
-  go,
-  dark,
-  toggleTheme,
-}: {
-  go: (s: Screen) => void;
-  dark: boolean;
-  toggleTheme: () => void;
-}) {
+function Login({ go }: { go: (s: Screen) => void }) {
   const auth = useAuth();
   const [email, setEmail] = useState(() => {
     try { return window.localStorage.getItem("availaroom-remembered-email-v1") || ""; } catch { return ""; }
@@ -1330,7 +1323,6 @@ function Login({
   const emailId = useId();
   const confirmId = useId();
   const resetId = useId();
-  const [pausedBackground, setPausedBackground] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{email?: string; password?: string; confirm?: string}>({});
   const [lastAction, setLastAction] = useState<"password" | "google" | "azure" | "passkey" | "recovery" | null>(null);
   const [dismissedError, setDismissedError] = useState<string | null>(null);
@@ -1346,6 +1338,9 @@ function Login({
   const [resetSent, setResetSent] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLFormElement>(null);
+  usePanelResize(cardRef, true);
+  usePanelResize(dialogRef, helpDialog !== null);
 
   const isRecovery = auth.status === "recovery";
   const checking = auth.status === "loading" || auth.status === "checking-access";
@@ -1565,35 +1560,16 @@ function Login({
               : "Sign in to AvailaRoom";
 
   return (
-    <div className="login-page login-centered"
-      onPointerMove={event => {
-        if (pausedBackground || event.pointerType !== "mouse" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-        // Only decorative CSS variables change. No credentials or pointer data
-        // leave the browser; the card itself never moves with the pointer.
-        const el = event.currentTarget;
-        el.style.setProperty("--auth-pointer-x", (event.clientX / Math.max(1, window.innerWidth) * 100).toFixed(1) + "%");
-        el.style.setProperty("--auth-pointer-y", (event.clientY / Math.max(1, window.innerHeight) * 100).toFixed(1) + "%");
-      }}>
-      <AuthBackdrop paused={pausedBackground} />
+    <div className="login-page login-centered">
+      <AuthBackdrop />
       <header className="login-top">
-        <button type="button" className="login-home-link" disabled={disabled} onClick={() => go("landing")}>← Home</button>
-        <div className="login-top-actions">
-          <button type="button" className="icon-btn auth-motion-toggle" aria-pressed={pausedBackground}
-            aria-label={pausedBackground ? "Resume background motion" : "Pause background motion"}
-            title={pausedBackground ? "Resume background motion" : "Pause background motion"}
-            onClick={() => setPausedBackground(value => !value)}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              {pausedBackground ? <path d="m9 5 11 7-11 7Z" /> : <><path d="M9 5v14M15 5v14" /></>}
-            </svg>
-          </button>
-          <ThemeButton dark={dark} toggle={toggleTheme} />
-        </div>
+        <button type="button" className="login-home-link" disabled={disabled} onClick={() => go("landing")}>Home</button>
+        <Brand inverse onClick={() => { if (!disabled) go("landing"); }} />
       </header>
       <div className="login-form-wrap">
         <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{pendingMessage}</span>
-        <form className={`login-card${needsMfa ? " login-card-mfa" : ""}`} onSubmit={submit} noValidate aria-busy={auth.busy || checking || pendingAction !== null}>
-          <Brand onClick={() => { if (!disabled) go("landing"); }} />
-          <div className="login-heading">
+        <form ref={cardRef} className={`login-card${needsMfa ? " login-card-mfa" : ""}`} onSubmit={submit} noValidate aria-busy={auth.busy || checking || pendingAction !== null}>
+          <div className="login-heading" key={heading}>
             <h1>{heading}</h1>
             <p>
               {needsMfa
@@ -1601,7 +1577,7 @@ function Login({
                 : isRecovery
                   ? "Choose a password with at least 12 characters."
                   : showSignIn
-                    ? "Sign in with your approved campus account."
+                    ? "Use your campus account."
                     : null}
             </p>
           </div>
@@ -1695,7 +1671,7 @@ function Login({
                     setEmail(event.target.value);
                     clearInputError("email");
                   }}
-                  placeholder="Your approved email address"
+                  placeholder="Enter your email address"
                   autoComplete="username"
                   inputMode="email"
                   required
@@ -1832,7 +1808,7 @@ function Login({
               </div>
               {providerError && <InlineAuthError message={providerError} />}
               <p className="login-consent">
-              By continuing, you agree to AvailaRoom&apos;s{" "}
+              By continuing, you agree to the{" "}
               <button type="button" className="login-consent-link" onClick={() => setHelpDialog("terms")}>Terms of Service</button>
               {" and "}
                 <button type="button" className="login-consent-link" onClick={() => setHelpDialog("privacy")}>Privacy Policy</button>.
@@ -1862,7 +1838,7 @@ function Login({
               <Icon name="close" />
             </button>
             <h2>Need help signing in?</h2>
-            <p>Recover your AvailaRoom password or ask for help with campus access.</p>
+            <p>Recover your password or get help with your account.</p>
             <div className="login-dialog-tabs" role="group" aria-label="Sign-in help topics">
               <button
                 type="button"
@@ -1890,10 +1866,11 @@ function Login({
               </button>
             </div>
 
+            <div className="login-help-content" key={helpTab}>
             {helpTab === "reset" && (
               <>
                 <p>
-                  Enter your approved email to reset your AvailaRoom password. You may need to verify your authenticator.
+                  Enter your email to reset your AvailaRoom password.
                 </p>
                 {resetSent ? (
                   <div className="help-success-box" role="status">
@@ -1901,8 +1878,7 @@ function Login({
                     <div>
                       <b>Check your inbox</b>
                       <p>
-                        If this account can receive recovery email, check your inbox and spam
-                        folder. Open the recovery link in the same browser you used here.
+                        If recovery is available, check your inbox and spam folder. Open the link in this browser.
                       </p>
                     </div>
                   </div>
@@ -1937,8 +1913,7 @@ function Login({
                       className="btn btn-primary modal-submit"
                       disabled={disabled}
                     >
-                      {auth.busy ? "Please wait…" : "Request a recovery link"}{" "}
-                      <Icon name="arrow" size={16} />
+                      {auth.busy ? "Please wait…" : "Send recovery link"}
                     </button>
                   </form>
                 )}
@@ -1947,27 +1922,22 @@ function Login({
             {helpTab === "access" && (
               <div className="help-guide-list">
                 <div className="help-guide-item">
-                  <b>Use your approved account</b>
+                  <b>Sign in with your account</b>
                   <p>
-                    Choose Google, Microsoft, a registered passkey, or your AvailaRoom email and
-                    password. Campus access requires approval and authenticator verification.
-                    If you first used Google or Microsoft, set your separate AvailaRoom password in
-                    Settings after signing in, or use the recovery link.
+                    Use Google, Microsoft, a registered passkey, or your AvailaRoom password.
+                    Set a separate AvailaRoom password in Settings or use password recovery.
                   </p>
                 </div>
                 <div className="help-guide-item">
                   <b>Roles are assigned</b>
                   <p>
-                    An administrator assigns student, instructor, security, or administrator access.
-                    Changing a profile or selecting another provider does not grant a different
-                    role.
+                    Your assigned role controls access. Changing your profile or sign-in method does not change your role.
                   </p>
                 </div>
                 <div className="help-guide-item">
                   <b>Waiting for approval?</b>
                   <p>
-                    Contact the AvailaRoom administrator through your institution&apos;s verified
-                    support channel. After approval, choose “Check access again.”
+                    Contact your campus administrator. Once access is granted, choose “Check access again.”
                   </p>
                 </div>
               </div>
@@ -1977,13 +1947,13 @@ function Login({
                 <div>
                   <b>Contact the AvailaRoom administrator</b>
                   <p>
-                    Use the support channel published by your institution. Describe the issue and
-                    the sign-in method you used.
+                    Use your campus support channel. Include the issue and your sign-in method.
                   </p>
                   <p>Never send your password, recovery link, or verification code to support.</p>
                 </div>
               </div>
             )}
+            </div>
           </div>
         </div>
       )}
@@ -2009,9 +1979,7 @@ function Login({
                   <div className="help-guide-item"><b>Privacy questions</b><p>Contact the campus administrator through a verified institutional channel for questions about account access, data handling, retention or deletion.</p></div>
                 </>
               )}
-              <p className="policy-review-note">These are interim service notices. The university must review and approve its official terms and privacy policy before public deployment.</p>
             </div>
-            <button type="button" className="btn btn-primary modal-submit" onClick={() => setHelpDialog(null)}>Close</button>
           </div>
         </div>
       )}
@@ -8041,6 +8009,16 @@ export default function App() {
 
 function AppContent({ screen, go, notice }: { screen: Screen; go: (next: Screen) => void; notice: string | null }) {
   const [dark, setDark] = useState(false);
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const update = () => setSystemDark(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  // Login uses the device theme; dashboard and public-home controls remain independent.
+  const displayDark = screen === "login" ? systemDark : dark;
   const idSeqRef = useRef(500);
   const nextSeq = () => {
     idSeqRef.current += 1;
@@ -8922,10 +8900,10 @@ function AppContent({ screen, go, notice }: { screen: Screen; go: (next: Screen)
 
   return (
     <AppErrorBoundary>
-      <div className={dark ? "theme-dark" : ""}>
+      <div className={displayDark ? "theme-dark" : ""}>
         {notice && <AuthNoticeToast key={notice} message={notice} />}
         {screen === "landing" && <Landing go={go} dark={dark} toggleTheme={() => setDark(!dark)} />}
-        {screen === "login" && <Login go={go} dark={dark} toggleTheme={() => setDark(!dark)} />}
+        {screen === "login" && <Login go={go} />}
         {screen === "student" && (
           <StudentDashboard
             go={go}

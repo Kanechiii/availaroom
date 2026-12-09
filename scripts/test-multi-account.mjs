@@ -57,10 +57,12 @@ async function run(){
   deny(await guest.rpc("operations_snapshot"),"Anonymous snapshot");
   const specs=[["studentA","student"],["studentB","student"],["instructor","instructor"],["security","security"],["admin","admin"],["pending",null],["suspended","admin"]];
   const accounts={};
+  let studentACredentials;
   stage="independent passwords and verified TOTP";
   for(const [name,role] of specs){
     const email=name.toLowerCase()+"-"+randomUUID()+"@example.invalid";
     const password=randomBytes(24).toString("base64url")+"Aa1!";
+    if(name==="studentA")studentACredentials={email,password}; // Disposable, in-memory only.
     const {user}=ok(await setup.auth.admin.createUser({email,password,email_confirm:true,user_metadata:{role:"admin"}}),"Create "+name);
     if(role)ok(await setup.from("memberships").insert({user_id:user.id,role,status:name==="suspended"?"suspended":"active"}),"Seed "+name+" membership");
     const client=make(anon);clients.push(client);
@@ -191,12 +193,45 @@ async function run(){
   ok(await rpc(D,"withdraw_announcement",{p_id:noticeId}),"Withdraw announcement");
   await receive("Withdrawal");
   check(!notice(await snapshot(A))&&!notice(await snapshot(B)),"Withdrawn announcement remains visible");
-  stage="logout";
+  stage="live membership revocation with an existing verified session";
+  const sessionBefore=ok(await B.client.auth.getSession(),"Student B verified session").session;
+  check(sessionBefore?.user.id===B.id,"Student B session missing");
+  const suspended=ok(await setup.from("memberships").update({status:"suspended"}).eq("user_id",B.id).select("user_id,status").single(),"Trusted suspension");
+  check(suspended.user_id===B.id&&suspended.status==="suspended","Suspension did not take effect");
+  const suspendedSession=ok(await B.client.auth.getSession(),"Existing suspended session").session;
+  check(suspendedSession?.access_token===sessionBefore.access_token,"Test must retain the original verified token");
+  check(ok(await B.client.auth.getUser(),"Suspended identity still authenticated").user?.id===B.id,"Suspension test lost identity");
+  deny(await rpc(B,"operations_snapshot"),"Suspended existing AAL2 snapshot");
+  check(ok(await B.client.from("reservations").select("id"),"Suspended direct reservation read").length===0,"Suspended account retained reservation access");
+  deny(await B.client.from("memberships").update({status:"active"}).eq("user_id",B.id),"Suspended account cannot reactivate itself");
+  check(row(await snapshot(A),idA),"Suspension affected another student");
+  const restored=ok(await setup.from("memberships").update({status:"active"}).eq("user_id",B.id).select("user_id,status").single(),"Trusted restoration");
+  check(restored.user_id===B.id&&restored.status==="active","Restoration did not take effect");
+  check(row(await snapshot(B),idB),"Restored membership did not regain scoped access");
+  console.log("PASS live membership suspension and restoration without token replacement.");
+  stage="same-account session isolation and refresh-token revocation";
+  check(!!studentACredentials,"Missing disposable credentials");
+  const second=make(anon);clients.push(second);
+  const secondSignIn=ok(await second.auth.signInWithPassword(studentACredentials),"Second Student A session");
+  studentACredentials=undefined;
+  check(secondSignIn.user.id===A.id,"Second session identity mismatch");
+  const firstSession=ok(await A.client.auth.getSession(),"First Student A session").session;
+  check(firstSession?.refresh_token&&secondSignIn.session?.refresh_token&&firstSession.refresh_token!==secondSignIn.session.refresh_token,"Expected independent refresh tokens");
+  deny(await second.rpc("operations_snapshot"),"Second session must independently complete TOTP");
   await A.client.removeChannel(A.channel);
-  ok(await A.client.auth.signOut({scope:"local"}),"Student A logout");
+  ok(await A.client.auth.signOut({scope:"local"}),"First Student A logout");
   check(ok(await A.client.auth.getSession(),"Logged out session").session===null,"Logout retained session");
   deny(await rpc(A,"operations_snapshot"),"Logged out snapshot");
+  const replay=make(anon);clients.push(replay);
+  const revoked=await replay.auth.refreshSession({refresh_token:firstSession.refresh_token});
+  check(!!revoked.error&&!revoked.data?.session,"Revoked refresh token issued a session");
+  check(ok(await replay.auth.getSession(),"Revoked-token client session").session===null,"Revoked-token client retained a session");
+  const stillActive=ok(await second.auth.refreshSession(),"Refresh independent same-account session").session;
+  check(stillActive?.user.id===A.id,"Local logout revoked the other session");
+  deny(await second.rpc("operations_snapshot"),"Refreshed AAL1 session cannot inherit another session's MFA");
+  ok(await second.auth.signOut({scope:"local"}),"Second Student A logout");
   check(row(await snapshot(B),idB),"Independent Student B session lost");
+  console.log("PASS scoped logout, revoked refresh token and independent same-account AAL1 session.");
   console.log("PASS real password/TOTP, seven isolated identities, RLS, concurrency, revision WebSockets, reconnect, notifications and logout");
 }
 try{await run();}

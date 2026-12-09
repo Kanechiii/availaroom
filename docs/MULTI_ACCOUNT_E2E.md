@@ -22,7 +22,7 @@ enables TOTP, starts local services, checks the CLI dry-run plan, pushes the sou
 only its own stack and volumes on exit. It refuses non-loopback targets,
 nonempty fixture projects and missing opt-in. Do not forward a hosted
 project into the local port. A service key is used only for empty-state
-checks and initial fictional account/membership setup. Operational clients
+checks, fictional account/membership setup and trusted membership lifecycle testing. Operational clients
 use isolated in-memory sessions and the public key. Never commit CLI output.
 
 ## Assertions
@@ -39,6 +39,13 @@ use isolated in-memory sessions and the public key. Never commit CLI output.
   recovers missed changes from the server snapshot.
 - Targeted announcement, independent same-role receipts, withdrawal,
   logout without losing another account's session.
+- Trusted suspension of an already authenticated AAL2 account blocks its
+  operational snapshot and direct reservation reads without token replacement;
+  self-reactivation is denied, and trusted restoration restores scoped access.
+- Two independent sessions on one identity do not share TOTP assurance. Local
+  logout revokes the first refresh token while the second session can refresh
+  and remains AAL1. This does not assert immediate revocation of previously
+  issued access JWTs; they can remain valid until expiry.
 
 The browser suite independently checks dashboards with fictional UI
 fixtures. This integration suite exercises real local APIs, not real browser

@@ -173,7 +173,7 @@ on conflict (user_id) do update
 set role = excluded.role, status = excluded.status;
 ```
 
-Return to AvailaRoom and choose **Check access again**. The approved student dashboard should open. Deliberately substitute `instructor`, `security`, or `admin` only for a verified account that requires that access. The role is an application role; it does not make the person a PostgreSQL administrator.
+Return to AvailaRoom and choose **Check access again**. The account must enroll or verify TOTP before its approved student dashboard opens. Deliberately substitute `instructor`, `security`, or `admin` only for a verified account that requires that access. The role is an application role; it does not make the person a PostgreSQL administrator.
 
 To suspend that account:
 
@@ -183,7 +183,7 @@ set status = 'suspended'
 where user_id = 'REPLACE_WITH_AUTH_USER_UUID'::uuid;
 ```
 
-The UI rechecks access during relevant session/focus changes. More importantly, future campus-table policies must call the active-membership helper on each data request. Previously downloaded data cannot be recalled. The owner can still read their limited self-profile record after suspension.
+The UI rechecks access during relevant session/focus changes. More importantly, operational campus-table policies call the active-membership helper on each data request. Previously downloaded data cannot be recalled. The owner can still read their limited self-profile record after suspension.
 
 Keep a record of approvals and role changes. This initial foundation does not include a role-management UI, approval workflow, or administrative audit-log table. Never copy authorization values from user-editable `user_metadata`; see [Supabase user management](https://supabase.com/docs/guides/auth/managing-user-data).
 
@@ -207,7 +207,7 @@ The SDK auth-event callback does not await database work; the controller schedul
 
 Sign-out uses `scope: 'local'`: other browser/device sessions are not intentionally signed out. On a network failure, local access is cleared and the UI reports that server revocation could not be confirmed. Issued access tokens can remain valid until expiry, so suspension must also be enforced in database policies. See [Supabase sign-out semantics](https://supabase.com/docs/guides/auth/signout).
 
-Review and configure Auth rate limits before an open rollout. CAPTCHA integration is a separate task if required; do not enable a mandatory CAPTCHA without implementing its token flow. MFA enrollment/challenge and enforcement for privileged roles are also still required before sensitive production operations. Require a verified Supabase `aal2` session in the relevant RLS/API rules; do not assume a Google/Microsoft MFA prompt automatically establishes Supabase `aal2`. See [Supabase MFA](https://supabase.com/docs/guides/auth/auth-mfa).
+Review and configure Auth rate limits before an open rollout. CAPTCHA integration is a separate task if required; do not enable a mandatory CAPTCHA without implementing its token flow. MFA enrollment/challenge and verified TOTP AAL2 are implemented for all approved roles in the application and operational database policies. Hosted enrollment and enforcement still require verification. Do not assume a Google/Microsoft MFA prompt or a passkey establishes the required Supabase TOTP assurance. See [Supabase MFA](https://supabase.com/docs/guides/auth/auth-mfa).
 
 ## 10. Run automated checks and complete live tests
 
@@ -219,7 +219,7 @@ pnpm run typecheck
 pnpm run build
 ```
 
-The unit suite covers configuration boundaries, approval states, safe errors, callback deduplication, redirect rejection, logout races, and recovery behavior using a controlled Auth gateway. It is regression coverage for the application controller; it does not log in to Google or Microsoft.
+The unit suite covers configuration boundaries, approval states, safe errors, callback deduplication, redirect rejection, logout races, and recovery behavior using a controlled Auth gateway. It is regression coverage for the application controller; it does not log in to Google or Microsoft. The separate [disposable integration suite](MULTI_ACCOUNT_E2E.md) exercises actual local password/TOTP sessions, live membership suspension/restoration, scoped logout and refresh-token revocation. It does not validate the hosted provider, recovery email or passkey configuration.
 
 For SQL security tests, use an isolated, empty PostgreSQL database named `availaroom_auth_test`, with `psql` installed. Supply only disposable local/CI credentials:
 

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { AppRole } from "../auth/types";
 import { AuthNoticeToast } from "../auth/AuthNoticeToast";
-import { conditionLabel, FLAG_REASONS, formatCampusTime, isActive, manilaInput, manilaInstant, reservationLabel, roomConflict, type Command, type Snapshot, type Task, type Room, type RequestInput } from "./model";
+import { conditionLabel, FLAG_REASONS, formatCampusTime, isActive, manilaInstant, reservationLabel, roomConflict, type Command, type Snapshot, type Task, type Room, type RequestInput } from "./model";
 import { MAX_SNAPSHOT_AGE, type OperationsStore, type OperationsState } from "./store";
+import { approvedIntervals, duplicateBuilding, duplicateRoom, intervalAvailability, matchesCapacity, nextRequestWindow, parseFutureWindow } from "./availability";
 
 export const operationTitle:Record<AppRole,string>={student:"Student reservations",instructor:"Academic reservations",security:"Campus verification",admin:"Reservation operations"};
 type Props={role:AppRole;nav:string;onNav:(id:string)=>void;store:OperationsStore;state:OperationsState;now:number;writable:boolean;displayName:string};
@@ -25,6 +26,10 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
   const owner=role==="student"||role==="instructor";
   const [query,setQuery]=useState("");
   const [building,setBuilding]=useState("");
+  const [floor,setFloor]=useState("");
+  const [capacity,setCapacity]=useState("");
+  const [onlyClear,setOnlyClear]=useState(false);
+  const [windowDraft,setWindowDraft]=useState(()=>nextRequestWindow(now));
   const [draft,setDraft]=useState({room:"",start:"",end:"",course:"",purpose:""});
   const [formError,setFormError]=useState("");
   const [confirm,setConfirm]=useState<{command:Command;title:string;description:string}|null>(null);
@@ -38,10 +43,13 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
   const stale=!!s&&Date.now()-state.receivedAt>MAX_SNAPSHOT_AGE;
   const syncLabel=state.status==="offline"?"Offline":state.status==="error"?"Updates unavailable":stale?"Outdated information":state.status==="live"?"Live":state.status==="polling"?"Polling · live connection unavailable":"Connecting";
   const disable=!writable||stale;
+  const fresh=!!s&&!stale&&(state.status==="live"||state.status==="polling");
+  const interval=parseFutureWindow(windowDraft,now);
   const showConfirm=(command:Command,title:string,description:string)=>setConfirm({command,title,description});
   const chooseRoom=(id:string)=>{
-    const start=Math.ceil((now+10*60_000)/300_000)*300_000;
-    setDraft(old=>({...old,room:id,start:old.start||manilaInput(start),end:old.end||manilaInput(start+3600000)}));
+    const room=s?.rooms.find(r=>r.id===id);
+    if(!s||!room||intervalAvailability(s,room,interval,fresh)!=="clear")return;
+    setDraft(old=>({...old,room:id,start:windowDraft.start,end:windowDraft.end}));
     setFormError("");onNav("request");
   };
   const submit=async(e:FormEvent)=>{
@@ -66,20 +74,29 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
       requestRef.current=null;setDraft({room:"",start:"",end:"",course:"",purpose:""});onNav("reservations");
     }
   };
-  const filtered=useMemo(()=>s?.rooms.filter(r=>(!building||r.building_id===building)&&[r.code,r.name,location(s,r)].join(" ").toLowerCase().includes(query.trim().toLowerCase()))??[],[s,building,query]);
+  const filtered=useMemo(()=>s?.rooms.filter(r=>(!building||r.building_id===building)&&(!floor||String(r.floor)===floor)&&matchesCapacity(r,capacity)&&[r.code,r.name,location(s,r)].join(" ").toLowerCase().includes(query.trim().toLowerCase())&&(!onlyClear||intervalAvailability(s,r,interval,fresh)==="clear"))??[],[s,building,floor,capacity,query,onlyClear,interval?.start,interval?.end,fresh]);
+  const floors=useMemo(()=>[...new Set(s?.rooms.filter(r=>!building||r.building_id===building).map(r=>r.floor)??[])].sort((a,b)=>a-b),[s,building]);
   const renderRoom=(r:Room)=>{
     if(!s)return null;
     const c=s.conditions.find(x=>x.room_id===r.id);
     const physical=conditionLabel(c,now);
     const historical=stale||state.status==="offline"||state.status==="error";
     const current=s.busy.some(b=>b.room_id===r.id&&Date.parse(b.starts_at)<=now&&now<Date.parse(b.ends_at));
-    const next=s.busy.find(b=>b.room_id===r.id&&Date.parse(b.starts_at)>now);
+    const next=s.busy.filter(b=>b.room_id===r.id&&Date.parse(b.starts_at)>now).sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at))[0];
+    const availability=intervalAvailability(s,r,interval,fresh);
+    const conflicts=interval?approvedIntervals(s,r.id,interval):[];
+    const availabilityLabel=availability==="clear"?"No approved conflict":availability==="conflict"?"Approved booking overlaps":availability==="restricted"?"Unavailable · safety restriction":"Availability unconfirmed";
     return <article className="ops-room" key={r.id} data-room-id={r.id}>
       <div className="ops-row-head"><div><h3>{r.code} · {r.name}</h3><p>{location(s,r)}</p></div><Pill kind={statusKind(physical)}>{historical?"Last known: ":""}{physical}</Pill></div>
       {c?.observed_at&&<p className="ops-muted">Last checked {formatCampusTime(c.observed_at)} PHT</p>}
       <p>{current?"Approved reservation in progress":"No active approved reservation"}{next?" · Next: "+formatCampusTime(next.starts_at)+" PHT":""}</p>
       {c?.restriction_reason&&<p className="ops-reason">{c.restriction_reason}</p>}
-      {owner&&<div className="ops-actions"><Action primary disabled={disable||c?.state==="restricted"} onClick={()=>chooseRoom(r.id)}>Request room</Action></div>}
+      {nav==="directory"&&<div className="ops-slot-summary" data-availability={availability}>
+        <div className="ops-row-head"><strong>Selected interval</strong><Pill kind={availability==="clear"?"positive":availability==="conflict"?"warning":availability==="restricted"?"danger":"neutral"}>{availabilityLabel}</Pill></div>
+        {conflicts.length>0&&<details><summary>{conflicts.length} approved {conflicts.length===1?"time slot":"time slots"}{!fresh?" (last known)":""}</summary><ul>{conflicts.map((slot,i)=><li key={slot.starts_at+":"+slot.ends_at+":"+i}>{formatCampusTime(slot.starts_at)} – {formatCampusTime(slot.ends_at)} PHT</li>)}</ul></details>}
+        {availability==="clear"&&<p className="ops-muted">Request still requires approval and does not certify physical vacancy.</p>}
+      </div>}
+      {owner&&<div className="ops-actions"><Action primary disabled={disable||availability!=="clear"} onClick={()=>chooseRoom(r.id)}>Request room</Action></div>}
       {role==="security"&&c&&<ConditionActions room={r} version={c.version} restricted={c.state==="restricted"} disabled={disable} confirm={showConfirm}/>}
       {role==="admin"&&c?.state==="restricted"&&<div className="ops-actions"><Action disabled={disable} onClick={()=>showConfirm({kind:"condition",roomId:r.id,action:"clear",version:c.version},"Clear safety restriction?","This returns the room to not verified. It does not confirm physical vacancy.")}>Clear restriction</Action></div>}
     </article>;
@@ -118,8 +135,21 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
     {s&&<p className="ops-updated">Last database snapshot: {formatCampusTime(s.server_time)} PHT · Revision {s.revision}</p>}
     {!s?<Panel title={state.status==="connecting"?"Loading campus records":"Room information unavailable"}><Empty>{state.status==="connecting"?"Retrieving your authorized records.":"No verified data is available. Refresh or contact campus support; no demo records will be displayed."}</Empty></Panel>:
     <>
-    {nav==="directory"&&<Panel title="Campus directory" description="Physical observations and approved reservations are separate. An observation older than 15 minutes is marked outdated.">
-      <div className="ops-filters"><label>Search rooms<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Room or building"/></label><label>Building<select value={building} onChange={e=>setBuilding(e.target.value)}><option value="">All buildings</option>{s.buildings.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label></div>
+    {nav==="directory"&&<Panel title="Campus directory" description="Find rooms by location, capacity and approved booking intervals. Physical observations older than 15 minutes are marked outdated.">
+      <div className="ops-availability-controls">
+        <div className="ops-row-head"><div><h3>Check a time slot</h3><p>Philippine time (PHT). Only approved bookings block a slot; pending requests do not reserve it.</p></div><Action onClick={()=>setWindowDraft(nextRequestWindow(now))}>Next hour</Action></div>
+        <div className="ops-two">
+          <label>Start date and time<input aria-label="Availability start" type="datetime-local" value={windowDraft.start} onChange={e=>setWindowDraft(old=>({...old,start:e.target.value}))}/></label>
+          <label>End date and time<input aria-label="Availability end" type="datetime-local" value={windowDraft.end} onChange={e=>setWindowDraft(old=>({...old,end:e.target.value}))}/></label>
+        </div>
+        {!interval&&<p className="ops-reason" role="alert">Choose a future start time and a later end time to check availability.</p>}
+        {!fresh&&<p className="ops-muted">Availability cannot be confirmed until the database information is refreshed.</p>}
+      </div>
+      <div className="ops-filters"><label>Search rooms<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Room or building"/></label><label>Building<select value={building} onChange={e=>{setBuilding(e.target.value);setFloor("");}}><option value="">All buildings</option>{s.buildings.map(b=><option key={b.id} value={b.id}>{b.name} · {b.campus_name}</option>)}</select></label>
+        <label>Floor<select value={floor} onChange={e=>setFloor(e.target.value)}><option value="">All floors</option>{floors.map(f=><option key={f} value={String(f)}>{f}</option>)}</select></label>
+        <label>Minimum capacity<input type="number" min={1} step={1} value={capacity} onChange={e=>setCapacity(e.target.value)} placeholder="Any capacity"/></label>
+      </div>
+      <div className="ops-filter-footer"><label className="ops-filter-check"><input type="checkbox" checked={onlyClear} onChange={e=>setOnlyClear(e.target.checked)}/> No approved conflict in selected interval</label><span role="status" className="ops-muted">{filtered.length} of {s.rooms.length} rooms</span><Action onClick={()=>{setQuery("");setBuilding("");setFloor("");setCapacity("");setOnlyClear(false);}}>Clear filters</Action></div>
       {filtered.length?<div className="ops-room-grid">{filtered.map(renderRoom)}</div>:<Empty>{s.rooms.length?"No rooms match your filters.":"No verified rooms have been registered yet."}</Empty>}
     </Panel>}
     {nav==="request"&&owner&&<Panel title={role==="instructor"?"Request academic booking":"Request a room"} description="All times are Philippine time (Asia/Manila). A pending request does not reserve a room; an administrator must approve it.">
@@ -175,12 +205,14 @@ function Inventory({snapshot,disabled,store}:{snapshot:Snapshot;disabled:boolean
     e.preventDefault();setError("");
     const input={campus_name:b.campus_name.trim(),code:b.code.trim(),name:b.name.trim()};
     if(Object.values(input).some(v=>!v)){setError("Fill in the verified campus, building code and name.");return;}
+    if(duplicateBuilding(snapshot,input.campus_name,input.code)){setError("This building code is already registered for the campus. Review the inventory below.");return;}
     if(await store.mutate({kind:"building",input}))setB({campus_name:"",code:"",name:""});
   };
   const addRoom=async(e:FormEvent)=>{
     e.preventDefault();setError("");
     const floor=Number(r.floor),capacity=r.capacity===""?null:Number(r.capacity);
     if(!snapshot.buildings.some(b=>b.id===r.building_id)||!r.code.trim()||!r.name.trim()||!r.floor||!Number.isInteger(floor)||floor<-32768||floor>32767||(capacity!==null&&(!Number.isInteger(capacity)||capacity<1||capacity>2147483647))){setError("Enter a registered building, room code, name, valid floor and optional positive capacity.");return;}
+    if(duplicateRoom(snapshot,r.building_id,r.code)){setError("This room code is already registered in the selected building. Review the inventory below.");return;}
     if(await store.mutate({kind:"room",input:{building_id:r.building_id,code:r.code.trim(),name:r.name.trim(),floor,capacity}}))setR(old=>({...old,code:"",name:"",floor:"",capacity:""}));
   };
   return <Panel title="Verified campus inventory" description="Register only records confirmed by the university. New rooms start with no physical verification.">
@@ -190,5 +222,11 @@ function Inventory({snapshot,disabled,store}:{snapshot:Snapshot;disabled:boolean
       <form className="ops-form" onSubmit={e=>void addRoom(e)}><h3>Register room</h3><label>Building<select required value={r.building_id} onChange={e=>setR({...r,building_id:e.target.value})}><option value="">Select building</option>{snapshot.buildings.map(b=><option key={b.id} value={b.id}>{b.name} · {b.campus_name}</option>)}</select></label><label>Room code<input required maxLength={40} value={r.code} onChange={e=>setR({...r,code:e.target.value})}/></label><label>Room name<input required maxLength={120} value={r.name} onChange={e=>setR({...r,name:e.target.value})}/></label><div className="ops-two"><label>Floor<input type="number" required step={1} min={-32768} max={32767} value={r.floor} onChange={e=>setR({...r,floor:e.target.value})}/></label><label>Capacity (optional)<input type="number" step={1} min={1} max={2147483647} value={r.capacity} onChange={e=>setR({...r,capacity:e.target.value})}/></label></div><button type="submit" className="btn btn-primary ops-action" disabled={disabled||!snapshot.buildings.length}>Register room</button></form>
     </div>
     <p className="ops-muted">{snapshot.buildings.length} registered buildings · {snapshot.rooms.length} registered rooms</p>
+    <div className="ops-inventory-list" aria-label="Registered inventory">
+      {snapshot.buildings.map(building=><details key={building.id}><summary><strong>{building.code} · {building.name}</strong><span>{building.campus_name} · {snapshot.rooms.filter(room=>room.building_id===building.id).length} rooms</span></summary>
+        {snapshot.rooms.some(room=>room.building_id===building.id)?<ul>{snapshot.rooms.filter(room=>room.building_id===building.id).sort((a,b)=>a.floor-b.floor||a.code.localeCompare(b.code)).map(room=><li key={room.id}><strong>{room.code} · {room.name}</strong><span>Floor {room.floor} · {room.capacity===null?"Capacity unlisted":room.capacity+" seats"}</span></li>)}</ul>:<p className="ops-muted">No rooms registered in this building.</p>}
+      </details>)}
+      {!snapshot.buildings.length&&<Empty>No verified buildings have been registered.</Empty>}
+    </div>
   </Panel>;
 }

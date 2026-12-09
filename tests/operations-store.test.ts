@@ -1,0 +1,126 @@
+import { describe, expect, it, vi } from "vitest";
+import { OperationsStore } from "../src/operations/store";
+import { conditionLabel, manilaInstant, manilaInput, parseSnapshot, overlaps, type Command, type Snapshot, type OperationsGateway } from "../src/operations/model";
+
+const time="2026-12-09T04:00:00.000Z";
+const makeSnapshot=(revision=1):Snapshot=>({server_time:time,revision,buildings:[],rooms:[],conditions:[],reservations:[],busy:[],tasks:[]});
+function deferred<T>(){let resolve!:(v:T)=>void;let reject!:(e:unknown)=>void;const promise=new Promise<T>((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject};}
+function fake(){
+  let change=()=>{}, status=(_connected:boolean)=>{};
+  const unsub=vi.fn();
+  const gateway:OperationsGateway={
+    snapshot:vi.fn(async()=>makeSnapshot()),
+    execute:vi.fn(async(_c:Command)=>{}),
+    subscribe:vi.fn((invalidate,connected)=>{change=invalidate;status=connected;return unsub;}),
+  };
+  return {gateway,unsub,change:()=>change(),connect:(v:boolean)=>status(v)};
+}
+const command:Command={kind:"condition",roomId:"room",action:"vacant",version:0};
+async function ready(store:OperationsStore){store.start();await store.refresh();}
+
+describe("role-scoped realtime operations store",()=>{
+  it("does not claim live until a subscribed channel and successful snapshot",async()=>{
+    const f=fake(),store=new OperationsStore(f.gateway,"security");
+    await ready(store);
+    expect(store.getSnapshot().status).toBe("polling");
+    f.connect(true);await store.refresh();
+    expect(store.getSnapshot().status).toBe("live");
+    f.connect(false);
+    expect(store.getSnapshot().status).toBe("polling");
+    store.stop();expect(f.unsub).toHaveBeenCalledOnce();expect(store.getSnapshot().snapshot).toBeNull();
+  });
+  it("coalesces invalidations and rejects older snapshots",async()=>{
+    const f=fake(),pending=deferred<Snapshot>();
+    vi.mocked(f.gateway.snapshot).mockReturnValueOnce(pending.promise).mockResolvedValueOnce(makeSnapshot(2));
+    const store=new OperationsStore(f.gateway,"security");store.start();
+    await Promise.resolve();
+    f.change();f.change();f.change();
+    expect(f.gateway.snapshot).toHaveBeenCalledTimes(1);
+    const done=store.refresh();pending.resolve(makeSnapshot(1));await done;
+    expect(f.gateway.snapshot).toHaveBeenCalledTimes(2);
+    expect(store.getSnapshot().snapshot?.revision).toBe(2);
+    vi.mocked(f.gateway.snapshot).mockResolvedValueOnce(makeSnapshot(1));
+    await store.refresh();
+    expect(store.getSnapshot().snapshot?.revision).toBe(2);
+    expect(store.getSnapshot().status).toBe("error");
+    expect(store.canWrite()).toBe(false);
+    store.stop();
+  });
+  it("discards an old session response and unsubscribes",async()=>{
+    const f=fake(),pending=deferred<Snapshot>();
+    vi.mocked(f.gateway.snapshot).mockReturnValueOnce(pending.promise).mockResolvedValue(makeSnapshot(4));
+    const store=new OperationsStore(f.gateway,"student");store.start();await Promise.resolve();
+    const old=store.refresh();store.stop();store.start();await store.refresh();
+    pending.resolve(makeSnapshot(99));await old;
+    expect(store.getSnapshot().snapshot?.revision).toBe(4);
+    expect(f.unsub).toHaveBeenCalledOnce();store.stop();
+  });
+  it("locks writes while pending and never updates records optimistically",async()=>{
+    const f=fake(),store=new OperationsStore(f.gateway,"security");await ready(store);
+    const pending=deferred<void>();
+    vi.mocked(f.gateway.execute).mockReturnValueOnce(pending.promise);
+    const first=store.mutate(command);
+    expect(store.getSnapshot().busy).toBe(true);
+    expect(await store.mutate(command)).toBe(false);
+    expect(f.gateway.execute).toHaveBeenCalledTimes(1);
+    expect(store.getSnapshot().notice).toBeNull();
+    expect(store.getSnapshot().snapshot?.revision).toBe(1);
+    vi.mocked(f.gateway.snapshot).mockResolvedValue(makeSnapshot(2));
+    pending.resolve();expect(await first).toBe(true);
+    expect(store.getSnapshot().snapshot?.revision).toBe(2);
+    expect(store.getSnapshot().notice?.variant).toBe("success");store.stop();
+  });
+  it("refreshes an ambiguous write without retrying it or showing success",async()=>{
+    const f=fake(),store=new OperationsStore(f.gateway,"security");await ready(store);
+    vi.mocked(f.gateway.execute).mockRejectedValueOnce(new Error("secret connection failure"));
+    vi.mocked(f.gateway.snapshot).mockResolvedValue(makeSnapshot(2));
+    expect(await store.mutate(command)).toBe(false);
+    expect(f.gateway.execute).toHaveBeenCalledTimes(1);
+    expect(store.getSnapshot().notice?.message).toContain("could not be confirmed");
+    expect(store.getSnapshot().notice?.message).not.toContain("secret");
+    expect(store.getSnapshot().snapshot?.revision).toBe(2);store.stop();
+  });
+  it("blocks offline and expired snapshots and recovers on reconnection",async()=>{
+    let now=0;const f=fake(),store=new OperationsStore(f.gateway,"security",()=>now);await ready(store);
+    expect(store.canWrite()).toBe(true);now=46000;expect(store.canWrite()).toBe(false);
+    await store.refresh();expect(store.canWrite()).toBe(true);store.setOnline(false);
+    expect(store.getSnapshot().status).toBe("offline");expect(await store.mutate(command)).toBe(false);
+    store.setOnline(true);await store.refresh();expect(store.canWrite()).toBe(true);store.stop();
+  });
+  it("clears cached records on authorization failures and rejects unexpected role scope",async()=>{
+    const f=fake(),store=new OperationsStore(f.gateway,"student");await ready(store);
+    vi.mocked(f.gateway.snapshot).mockRejectedValueOnce({code:"42501"});
+    await store.refresh();expect(store.getSnapshot().snapshot).toBeNull();expect(store.canWrite()).toBe(false);
+    const unexpected=makeSnapshot(2);unexpected.tasks.push({id:"foreign",room_id:"room",starts_at:time,ends_at:time,status:"pending",updated_at:time,release_requested_at:null,released_at:null});
+    vi.mocked(f.gateway.snapshot).mockResolvedValueOnce(unexpected);
+    await store.refresh();expect(store.getSnapshot().snapshot).toBeNull();expect(store.getSnapshot().failure?.recovery).toBe("reauthenticate");
+    store.stop();
+  });
+  it("never substitutes prototype data if the gateway is missing",()=>{
+    const store=new OperationsStore(null,"admin");store.start();
+    expect(store.getSnapshot().status).toBe("error");expect(store.getSnapshot().snapshot).toBeNull();expect(store.canWrite()).toBe(false);store.stop();
+  });
+});
+describe("campus availability and input semantics",()=>{
+  it("uses Philippine time regardless of device zone",()=>{
+    expect(manilaInstant("2026-12-09T12:00")).toBe(time);
+    expect(manilaInput(Date.parse(time))).toBe("2026-12-09T12:00");
+    expect(manilaInstant("2026-02-30T12:00")).toBeNull();
+    expect(manilaInstant("2026-12-09T25:00")).toBeNull();
+  });
+  it("permits back-to-back intervals and detects overlaps",()=>{
+    expect(overlaps(time,"2026-12-09T05:00:00Z","2026-12-09T05:00:00Z","2026-12-09T06:00:00Z")).toBe(false);
+    expect(overlaps(time,"2026-12-09T05:00:00Z","2026-12-09T04:59:00Z","2026-12-09T06:00:00Z")).toBe(true);
+  });
+  it("labels expired observations without clearing restrictions",()=>{
+    const c={room_id:"r",state:"vacant" as const,observed_at:time,version:1,updated_at:time,restriction_reason:null};
+    expect(conditionLabel(c,Date.parse(time)+60_000)).toBe("Verified vacant");
+    expect(conditionLabel(c,Date.parse(time)+16*60_000)).toBe("Observation outdated");
+    expect(conditionLabel({...c,state:"restricted"},Date.parse(time)+16*60_000)).toBe("Safety restricted");
+  });
+  it("rejects malformed snapshots, rather than rendering an empty directory",()=>{
+    expect(parseSnapshot(makeSnapshot())).toEqual(makeSnapshot());
+    expect(()=>parseSnapshot({revision:1})).toThrow();
+    expect(()=>parseSnapshot({...makeSnapshot(),rooms:[{id:"fake"}]})).toThrow();
+  });
+});

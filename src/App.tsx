@@ -8087,6 +8087,7 @@ function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)
   ];
   return <AppShell role={role} go={go} dark={dark} toggleTheme={toggleTheme} activeNav={nav} onNav={setNav} navItems={navItems}
     notifications={notifications} notificationTitle="Live room updates"
+    notificationActionLabel="View records" onOpenNotificationQueue={item=>setNav(item.category==="Security"?"directory":role==="security"?"queue":role==="admin"?"reviews":"reservations")}
     onMarkNotificationRead={id=>setNotifications(old=>old.map(n=>n.id===id?{...n,read:true}:n))}
     onMarkAllNotificationsRead={()=>setNotifications(old=>old.map(n=>({...n,read:true})))}>
     <OperationsContent role={role} nav={nav} onNav={setNav} {...live} displayName={profileDisplayName(auth.user,undefined,"Campus account")}/>

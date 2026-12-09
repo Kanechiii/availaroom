@@ -71,10 +71,11 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
     if(!s)return null;
     const c=s.conditions.find(x=>x.room_id===r.id);
     const physical=conditionLabel(c,now);
+    const historical=stale||state.status==="offline"||state.status==="error";
     const current=s.busy.some(b=>b.room_id===r.id&&Date.parse(b.starts_at)<=now&&now<Date.parse(b.ends_at));
     const next=s.busy.find(b=>b.room_id===r.id&&Date.parse(b.starts_at)>now);
     return <article className="ops-room" key={r.id} data-room-id={r.id}>
-      <div className="ops-row-head"><div><h3>{r.code} · {r.name}</h3><p>{location(s,r)}</p></div><Pill kind={statusKind(physical)}>{physical}</Pill></div>
+      <div className="ops-row-head"><div><h3>{r.code} · {r.name}</h3><p>{location(s,r)}</p></div><Pill kind={statusKind(physical)}>{historical?"Last known: ":""}{physical}</Pill></div>
       {c?.observed_at&&<p className="ops-muted">Last checked {formatCampusTime(c.observed_at)} PHT</p>}
       <p>{current?"Approved reservation in progress":"No active approved reservation"}{next?" · Next: "+formatCampusTime(next.starts_at)+" PHT":""}</p>
       {c?.restriction_reason&&<p className="ops-reason">{c.restriction_reason}</p>}
@@ -103,10 +104,10 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
         {r.status==="approved"&&future&&<Action disabled={disable} onClick={()=>decide("cancelled")}>Cancel future booking</Action>}
         {active&&<p className="ops-muted">Active bookings require the owner and Security release workflow.</p>}
       </div>}
-      {kind==="queue"&&<><p>Room observation: {conditionLabel(condition,now)}</p><div className="ops-actions">
-        {condition&&condition.state!=="restricted"&&<><Action disabled={disable} onClick={()=>showConfirm({kind:"condition",roomId:r.room_id,action:"vacant",version:condition.version},"Confirm physical vacancy?","Record vacancy only after inspecting the room. This does not approve or release the reservation.")}>Confirm vacancy</Action><Action disabled={disable} onClick={()=>showConfirm({kind:"condition",roomId:r.room_id,action:"occupied",version:condition.version},"Confirm physical occupancy?","Record only a current physical observation.")}>Confirm occupied</Action></>}
-        {active&&r.release_requested_at&&condition&&condition.state!=="restricted"&&<Action primary disabled={disable} onClick={()=>showConfirm({kind:"confirm",id:r.id,version:r.updated_at,roomVersion:condition.version},"Confirm vacant and release?","By confirming, you attest the room is physically vacant. The remaining approved interval will be released.")}>Confirm vacant & release</Action>}
-      </div></>}
+      {kind==="queue"&&<><p>Room observation: {conditionLabel(condition,now)}</p>
+        {condition&&s.rooms.find(x=>x.id===r.room_id)&&<ConditionActions room={s.rooms.find(x=>x.id===r.room_id)!} version={condition.version} restricted={condition.state==="restricted"} disabled={disable} confirm={showConfirm}/>}
+        {active&&r.release_requested_at&&condition&&condition.state!=="restricted"&&<div className="ops-actions"><Action primary disabled={disable} onClick={()=>showConfirm({kind:"confirm",id:r.id,version:r.updated_at,roomVersion:condition.version},"Confirm vacant and release?","By confirming, you attest the room is physically vacant. The remaining approved interval will be released.")}>Confirm vacant & release</Action></div>}
+      </>}
     </article>;
   };
   return <div className="ops-workspace">
@@ -148,7 +149,7 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
     {nav==="inventory"&&role==="admin"&&<Inventory snapshot={s} disabled={disable} store={store}/>}
     </>
     }
-    <dialog ref={dialogRef} className="ops-confirm" onCancel={()=>setConfirm(null)} onClick={e=>{if(e.target===dialogRef.current)setConfirm(null);}}>
+    <dialog ref={dialogRef} className="ops-confirm" aria-label={confirm?.title??"Confirm action"} onCancel={()=>setConfirm(null)} onClick={e=>{if(e.target===dialogRef.current)setConfirm(null);}}>
       {confirm&&<div><h2>{confirm.title}</h2><p>{confirm.description}</p><div className="ops-actions"><Action onClick={()=>setConfirm(null)}>Back</Action><Action primary disabled={disable} onClick={()=>{const command=confirm.command;setConfirm(null);void store.mutate(command);}}>Confirm action</Action></div></div>}
     </dialog>
   </div>;
@@ -159,7 +160,7 @@ function ConditionActions({room,version,restricted,disabled,confirm}:{room:Room;
   if(restricted)return <p className="ops-muted">Only an administrator can clear this restriction.</p>;
   return <>
     <div className="ops-actions">
-      <Action disabled={disabled} onClick={()=>confirm({kind:"condition",roomId:room.id,action:"vacant",version},"Confirm physical vacancy?","Inspect "+room.code+" before confirming that no one is using the room.")}>Confirm vacancy</Action>
+      <Action disabled={disabled} onClick={()=>confirm({kind:"condition",roomId:room.id,action:"vacant",version},"Confirm physical vacancy?","Inspect "+room.code+" before confirming that no one is using the room. This observation does not approve or release a reservation.")}>Confirm vacancy</Action>
       <Action disabled={disabled} onClick={()=>confirm({kind:"condition",roomId:room.id,action:"occupied",version},"Confirm physical occupancy?","Inspect "+room.code+" before recording occupancy.")}>Confirm occupied</Action>
     </div>
     <div className="ops-flag"><label>Safety issue<select value={reason} onChange={e=>setReason(e.target.value)}>{FLAG_REASONS.map(r=><option key={r}>{r}</option>)}</select></label><Action disabled={disabled} onClick={()=>confirm({kind:"condition",roomId:room.id,action:"flag",version,reason},"Flag room for safety?","This blocks new requests and approvals for "+room.code+" until an administrator clears the restriction.")}>Flag room</Action></div>

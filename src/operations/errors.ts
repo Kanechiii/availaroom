@@ -10,6 +10,7 @@ export function describeOperationsError(error: unknown): OperationsFailure {
   const refresh = (text: string): OperationsFailure => ({message:text,recovery:"refresh"});
   const correct = (text: string): OperationsFailure => ({message:text,recovery:"correct-input"});
   if (code === "42501" || code === "PGRST301" || code === "PGRST303") return {message:"Access denied. Check your account permissions and authenticator, then sign in again if needed.",recovery:"reauthenticate"};
+  if (code === "PGRST202" || code === "PGRST204" || code === "42883") return {message:"The room operations service is not up to date. Contact campus support; no success has been confirmed.",recovery:"check-status"};
   if (code === "23P01") return refresh("This time conflicts with an approved reservation. Refresh and choose another time.");
   if (code === "40001" || code === "40P01" || code === "55P03") return refresh("Room or reservation information changed. Refresh before trying again.");
   if (code === "23505") return message === "REQUEST_KEY_CONFLICT"

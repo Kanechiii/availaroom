@@ -184,3 +184,29 @@ Admins can choose a position by clicking the image or entering percentages;
 explicit verification and a version-checked confirmation are required.
 The image is not a navigation or evacuation map; no floor plan geometry is
 invented. Browser fixtures contain fictional records and positions only.
+
+## Academic schedules (proposed migration, not deployed)
+A verified admin publishes an explicit course, section, active instructor,
+registered room, first future interval and one to sixteen weekly occurrences.
+The entire series is atomic; each occurrence follows the existing pending to
+approved lifecycle in the same transaction and uses existing occupancy/queue
+projections. Half-open intervals preserve back-to-back bookings. The existing
+room exclusion protects all approved bookings; a second exclusion prevents
+overlapping approved **scheduled classes** for one instructor across rooms
+(not arbitrary non-class requests). Fixed 168-hour increments preserve PHT
+weekly times. Proposed bounds: up to 16 occurrences, 24 hours per occurrence,
+and last end within 365 days. Review these limits with academic operations.
+Exact series UUID replays do not recreate cancelled occurrences. Changed
+payloads using a previously used series UUID fail. Retention is inherited from
+reservations (including existing account deletion/cascade policy); no promise of
+idempotency after the entire series is deleted. Future individual occurrences
+can be cancelled via existing authorization; active classes use the existing
+early-release and Security confirmation flow. Instructor session confirmation
+requires an owned, active approved class and current version, does not mark
+physical occupancy, and does not release its room. Admin roster includes the
+active instructor account display name and email solely for assignment.
+Other users receive no roster or others' class metadata. Security sees only
+the existing redacted task projection. Students see busy intervals, not a
+personal class timetable (verified section membership is not implemented).
+No external timetable import, bulk cancellation, student enrollment, holiday
+exception engine or relocation is included. No hosted changes were made.

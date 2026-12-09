@@ -139,3 +139,26 @@ do $$ begin
 end $$;
 SQL
 echo 'PASS: both inventory/request race orders preserve booking and active-state invariants'
+
+# Academic conflict serialization uses the same reservation ledger.
+sql <<'SQL'
+insert into auth.users(id,email) values('22222222-2222-2222-2222-222222222222','instructor@example.invalid');
+insert into public.memberships(user_id,role,status) values('22222222-2222-2222-2222-222222222222','instructor','active');
+insert into public.rooms(id,building_id,code,name,floor) values
+ ('aaaaaaaa-0000-0000-0000-000000000006','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','R6','Academic race one',1),
+ ('aaaaaaaa-0000-0000-0000-000000000007','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','R7','Academic race two',1);
+SQL
+instructor=22222222-2222-2222-2222-222222222222
+room6=aaaaaaaa-0000-0000-0000-000000000006
+room7=aaaaaaaa-0000-0000-0000-000000000007
+academic="select public.publish_academic_series('30000000-0000-4000-8000-000000000001','$instructor','$room6',date_trunc('day',now())+interval '3 days',date_trunc('day',now())+interval '3 days 1 hour','Course','Section',2)"
+race 'academic series replay' "$admin" "$academic" "$admin" "$academic" success ''
+race 'instructor overlap across rooms' "$admin" "select public.publish_academic_series('30000000-0000-4000-8000-000000000002','$instructor','$room7',date_trunc('day',now())+interval '4 days',date_trunc('day',now())+interval '4 days 1 hour','Course','Section',1)" "$admin" "select public.publish_academic_series('30000000-0000-4000-8000-000000000003','$instructor','$room6',date_trunc('day',now())+interval '4 days',date_trunc('day',now())+interval '4 days 1 hour','Course','Section',1)" 23P01 INSTRUCTOR_SCHEDULE_CONFLICT
+sql <<'SQL'
+do $$ begin
+  if (select count(*) from public.reservations where academic_series_id='30000000-0000-4000-8000-000000000001' and status='approved')<>2
+    or exists(select 1 from public.reservations where academic_series_id='30000000-0000-4000-8000-000000000003')
+    or (select count(*) from public.reservations where academic_series_id='30000000-0000-4000-8000-000000000002' and status='approved')<>1 then raise exception 'FAIL: academic concurrent state'; end if;
+end $$;
+SQL
+echo 'PASS: concurrent academic retry and cross-room instructor overlap'

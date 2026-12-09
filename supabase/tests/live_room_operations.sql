@@ -32,7 +32,9 @@ do $$ begin
      or has_function_privilege('anon','public.change_room_condition(uuid,text,integer,text)','EXECUTE')
      or has_function_privilege('anon','public.submit_room_request(uuid,uuid,timestamptz,timestamptz,text,text)','EXECUTE')
      or has_function_privilege('anon','public.propose_room_release(uuid,timestamptz)','EXECUTE')
-     or has_function_privilege('anon','public.confirm_room_release(uuid,timestamptz,integer)','EXECUTE') then
+     or has_function_privilege('anon','public.confirm_room_release(uuid,timestamptz,integer)','EXECUTE')
+     or has_column_privilege('authenticated','public.reservations','status','UPDATE')
+     or has_function_privilege('anon','public.set_reservation_status(uuid,text,timestamptz)','EXECUTE') then
     raise exception 'FAIL: operational write, private-data or anonymous grants';
   end if;
 end $$;
@@ -81,7 +83,9 @@ declare r uuid:=current_setting('test.ops_room')::uuid;
 begin
   begin perform public.change_room_condition(r,'vacant',0); raise exception 'FAIL: student confirmed vacancy'; exception when insufficient_privilege then null; end;
   begin insert into public.buildings(campus_name,code,name) values('Fixture','DENIED','Unauthorized'); raise exception 'FAIL: student registered building'; exception when insufficient_privilege then null; end;
+  begin perform public.submit_room_request(r,k,start_at,start_at+interval '2 hours','Course A','  '); raise exception 'FAIL: empty purpose'; exception when check_violation then if sqlerrm<>'INVALID_REQUEST' then raise; end if; end;
   a:=public.submit_room_request(r,k,start_at,start_at+interval '2 hours','Course A','Student request');
+  begin perform public.set_reservation_status(a,'approved',(select updated_at from public.reservations where id=a)); raise exception 'FAIL: student self-approved via RPC'; exception when insufficient_privilege then null; end;
   duplicate_id:=public.submit_room_request(r,k,start_at,start_at+interval '2 hours','Course A','Student request');
   if a is distinct from duplicate_id or (select count(*) from public.reservations)<>1 then raise exception 'FAIL: duplicate request not idempotent'; end if;
   begin perform public.submit_room_request(r,k,start_at,start_at+interval '2 hours','Course A','Changed request'); raise exception 'FAIL: reused request key changed payload'; exception when unique_violation then null; end;
@@ -127,6 +131,7 @@ begin
     end if;
   end;
   v:=(snap->>'revision')::bigint;
+  begin perform public.change_room_condition(r,null,1); raise exception 'FAIL: null action accepted'; exception when check_violation then if sqlerrm<>'INVALID_ROOM_ACTION' then raise; end if; end;
   begin perform public.change_room_condition(r,'occupied',0); raise exception 'FAIL: stale room version accepted'; exception when serialization_failure then null; end;
   if (public.operations_snapshot()->>'revision')::bigint<>v then raise exception 'FAIL: stale action changed revision'; end if;
   perform public.change_room_condition(r,'occupied',1);
@@ -149,13 +154,16 @@ end $$;
 select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare r uuid:=current_setting('test.ops_room')::uuid; a uuid:=current_setting('test.ops_request')::uuid;
-  start_at timestamptz; active_id uuid;
+  start_at timestamptz; active_id uuid; prior_stamp timestamptz;
 begin
-  begin update public.reservations set status='approved' where id=a; raise exception 'FAIL: approved restricted room'; exception when check_violation then null; end;
+  begin perform public.set_reservation_status(a,'approved',(select updated_at from public.reservations where id=a)); raise exception 'FAIL: approved restricted room'; exception when check_violation then null; end;
   begin perform public.change_room_condition(r,'occupied',3); raise exception 'FAIL: admin attested physical occupancy'; exception when insufficient_privilege then null; end;
   perform public.change_room_condition(r,'clear',3);
   if not exists(select 1 from public.room_conditions where room_id=r and state='unknown' and observed_at is null and restriction_reason is null and version=4) then raise exception 'FAIL: clearing restriction incorrectly attested vacancy'; end if;
-  update public.reservations set status='approved' where id=a;
+  select updated_at into prior_stamp from public.reservations where id=a;
+  perform public.set_reservation_status(a,'approved',prior_stamp);
+  begin perform public.set_reservation_status(a,'cancelled',prior_stamp); raise exception 'FAIL: stale decision accepted'; exception when serialization_failure then null; end;
+  begin update public.reservations set status='cancelled' where id=a; raise exception 'FAIL: raw admin status mutation'; exception when insufficient_privilege then null; end;
   if not exists(select room_id from public.room_busy_slots where room_id=r) then raise exception 'FAIL: approval did not create busy slot'; end if;
   -- Set up a second approved booking to become active naturally. Insert as
   -- the student, then approve as admin within the same statement.
@@ -163,16 +171,30 @@ begin
   start_at:=statement_timestamp()+interval '2 seconds';
   active_id:=public.submit_room_request(r,gen_random_uuid(),start_at,start_at+interval '1 hour','Course B','Early release fixture');
   perform set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
-  update public.reservations set status='approved' where id=active_id;
+  perform public.set_reservation_status(active_id,'approved',(select updated_at from public.reservations where id=active_id));
   perform set_config('test.ops_active',active_id::text,true);
 end $$;
 select pg_sleep(3);
+
+select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
+do $$
+declare a uuid:=current_setting('test.ops_active')::uuid;
+begin
+  begin
+    perform public.set_reservation_status(a,'cancelled',(select updated_at from public.reservations where id=a));
+    raise exception 'FAIL: administrator bypassed physical release';
+  exception when check_violation then
+    if sqlerrm<>'ACTIVE_RELEASE_REQUIRED' then raise; end if;
+  end;
+  if not exists(select 1 from public.reservations where id=a and status='approved') then raise exception 'FAIL: failed cancel mutated active reservation'; end if;
+end $$;
 
 select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare a uuid:=current_setting('test.ops_active')::uuid; stamp timestamptz; snap jsonb;
 begin
   select updated_at into stamp from public.reservations where id=a;
+  begin perform public.set_reservation_status(a,'cancelled',stamp); raise exception 'FAIL: owner bypassed physical release'; exception when check_violation then if sqlerrm<>'ACTIVE_RELEASE_REQUIRED' then raise; end if; end;
   begin perform public.propose_room_release(a,stamp-interval '1 second'); raise exception 'FAIL: stale release proposal accepted'; exception when serialization_failure then null; end;
   perform public.propose_room_release(a,stamp);
   snap:=public.operations_snapshot();

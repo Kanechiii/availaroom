@@ -185,3 +185,20 @@ do $$ begin
 end $$;
 SQL
 echo 'PASS: concurrent relocation and competing approval preserve one approved slot'
+
+# Same announcement publication and overlapping read receipts must not duplicate.
+announcement="select public.publish_announcement('50000000-0000-4000-8000-000000000001','all','Race notice','Fixture notice',false,2)"
+race 'announcement publication replay' "$admin" "$announcement" "$admin" "$announcement" success ''
+# Return the same constant after the call so the existing race helper checks
+# successful idempotent outcomes (first insert count 1, second insert count 0).
+receipt="select public.read_notifications(array['50000000-0000-4000-8000-000000000001']::uuid[]); select 'receipt-complete'"
+race 'same-account notification receipt' "$student" "$receipt" "$student" "$receipt" success ''
+sql <<'SQL'
+do $$ begin
+  if (select count(*) from private.notifications where id='50000000-0000-4000-8000-000000000001')<>1
+    or (select count(*) from private.notification_receipts where notification_id='50000000-0000-4000-8000-000000000001')<>1 then
+    raise exception 'FAIL: concurrent notification idempotency';
+  end if;
+end $$;
+SQL
+echo 'PASS: concurrent announcement and receipt idempotency'

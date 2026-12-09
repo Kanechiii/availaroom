@@ -1,6 +1,6 @@
 // Browser-test-only deterministic gateway. No network, credentials or hosted data.
 import type { AppRole } from "../../src/auth/types";
-import type { OperationsGateway, Snapshot } from "../../src/operations/model";
+import type { OperationsGateway, Snapshot, NotificationRecord, NoticeAudience } from "../../src/operations/model";
 import { CAMPUS_MAP_REFERENCE, isReferenceCampus, overlaps, roomConflict } from "../../src/operations/model";
 import { inventoryBlockReason } from "../../src/operations/inventory";
 import { relocationEligible,relocationDestinationIssue,relocationVerificationIssue } from "../../src/operations/relocation";
@@ -13,8 +13,9 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
   const key="availaroom-test-operations-"+caseId;
   const start=()=>new Date(Date.now()-60_000).toISOString();
   const end=()=>new Date(Date.now()+3600000).toISOString();
-  type StoredSnapshot=Snapshot & {owners:Record<string,AppRole>};
-  const seed:StoredSnapshot={server_time:baseTime(),revision:1,owners:caseId==="release"?{"11111111-0000-0000-0000-000000000001":"instructor"}:{},
+  type FixtureNotice=NotificationRecord & {audience:NoticeAudience|"staff";withdrawn_at:string|null};
+  type StoredSnapshot=Snapshot & {owners:Record<string,AppRole>;noticeRecords:FixtureNotice[];receipts:Partial<Record<AppRole,Record<string,string>>>};
+  const seed:StoredSnapshot={server_time:baseTime(),revision:1,noticeRecords:[],receipts:{},owners:caseId==="release"?{"11111111-0000-0000-0000-000000000001":"instructor"}:{},
     buildings:[{id:building,campus_name:"Fixture campus",code:"TEST",name:"Fixture building",active:true,created_at:baseTime(),inventory_version:0}],
     rooms:[{id:room,building_id:building,code:"FIX-101",name:"Fixture room",floor:1,capacity:30,active:true,created_at:baseTime(),inventory_version:0}],
     conditions:[{room_id:room,state:"unknown",observed_at:null,restriction_reason:null,version:0,updated_at:baseTime()}],
@@ -43,7 +44,9 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
   const write=(s:StoredSnapshot)=>{s.revision++;localStorage.setItem(key,JSON.stringify(s));for(const fn of listeners)fn();};
   const listeners=new Set<()=>void>();
   const scope=(stored:StoredSnapshot):Snapshot=>{
-    const {owners,...s}=stored;
+    const {owners,noticeRecords,receipts,...s}=stored;
+    s.notifications=(noticeRecords??[]).filter(n=>!n.withdrawn_at&&Date.parse(n.expires_at)>Date.now()&&(n.audience==="all"||n.audience===role||n.audience==="staff"&&(role==="admin"||role==="security"))).map(({audience:_a,withdrawn_at:_w,...n})=>({...n,read_at:receipts?.[role]?.[n.id]??null})).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,100);
+    s.announcements=role==="admin"?(noticeRecords??[]).filter(n=>n.kind==="announcement").map(n=>({id:n.id,title:n.title,body:n.body,audience:n.audience as NoticeAudience,important:n.important,created_at:n.created_at,expires_at:n.expires_at,withdrawn_at:n.withdrawn_at})):[];
     s.server_time=baseTime();
     s.tasks=(role==="security"||role==="admin")?s.reservations.map(r=>({id:"task-"+r.id,room_id:r.room_id,starts_at:r.starts_at,ends_at:r.ends_at,status:r.status,updated_at:r.updated_at,release_requested_at:r.release_requested_at,released_at:r.released_at})):[];
     s.busy=s.reservations.filter(r=>r.status==="approved").map(r=>({room_id:r.room_id,starts_at:r.room_assigned_from??r.starts_at,ends_at:r.ends_at}));
@@ -71,13 +74,30 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
       const s=read();
       const stamp=baseTime();
       const owner=role==="student"||role==="instructor";
-      if(c.kind==="submit"){
+      const addNotice=(audience:FixtureNotice["audience"],kind:NotificationRecord["kind"],title:string,roomId:string|null,body:string,important=false)=>{
+        s.noticeRecords.push({id:crypto.randomUUID(),audience,kind,title,body,room_id:roomId,important,created_at:stamp,expires_at:new Date(Date.now()+30*86400000).toISOString(),read_at:null,withdrawn_at:null});
+      };
+      if(c.kind==="read-notifications"){
+        const visible=scope(structuredClone(s)).notifications??[];
+        if(!c.ids.length||c.ids.some(id=>!visible.some(n=>n.id===id)))error("23514","NOTIFICATION_UNAVAILABLE");
+        const receipts=s.receipts[role]??={};for(const id of c.ids)receipts[id]??=stamp;
+      }else if(c.kind==="publish-announcement"){
+        if(role!=="admin")error("42501","OPERATIONS_FORBIDDEN");
+        const i=c.input;if(s.noticeRecords.some(n=>n.id===i.p_id))return;
+        s.noticeRecords.push({id:i.p_id,kind:"announcement",audience:i.p_audience,title:i.p_title,body:i.p_body,room_id:null,important:i.p_important,created_at:stamp,expires_at:new Date(Date.now()+i.p_days*86400000).toISOString(),read_at:null,withdrawn_at:null});
+      }else if(c.kind==="withdraw-announcement"){
+        if(role!=="admin")error("42501","OPERATIONS_FORBIDDEN");
+        const n=s.noticeRecords.find(n=>n.id===c.id&&n.kind==="announcement");
+        if(!n)error("23514","NOTIFICATION_UNAVAILABLE");n!.withdrawn_at??=stamp;
+      }else if(c.kind==="submit"){
         if(!owner)error("42501","OPERATIONS_FORBIDDEN");
         const existing=s.reservations.find(r=>r.id===c.input.p_request_key);
         if(existing)return;
         s.owners[c.input.p_request_key]=role;
         if(s.conditions.find(x=>x.room_id===c.input.p_room_id)?.state==="restricted")error("23514","ROOM_RESTRICTED");
         s.reservations.push({id:c.input.p_request_key,room_id:c.input.p_room_id,starts_at:c.input.p_starts_at,ends_at:c.input.p_ends_at,status:"pending",updated_at:stamp,release_requested_at:null,released_at:null,course:c.input.p_course,purpose:c.input.p_purpose});
+        addNotice(role,"reservation","Reservation requested",c.input.p_room_id,"A room request was submitted for administrator review.");
+        addNotice("admin","reservation","Reservation requested",c.input.p_room_id,"A room request was submitted for administrator review.");
       }else if(c.kind==="propose-relocation"){
         if(role!=="admin")error("42501","OPERATIONS_FORBIDDEN");
         const i=c.input,r=s.reservations.find(r=>r.id===i.p_reservation_id);
@@ -161,6 +181,9 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
           const snapshot=scope(structuredClone(s));
           if(c.status==="approved"&&roomConflict(snapshot,r!.room_id,r!.starts_at,r!.ends_at))error("23P01","RESERVATION_CONFLICT");
           r!.status=c.status;
+          const title="Reservation "+c.status;
+          addNotice(s.owners[r!.id],"reservation",title,r!.room_id,"A room request was "+c.status+".");
+          addNotice(c.status==="approved"?"staff":"admin","reservation",title,r!.room_id,"A room request was "+c.status+".");
         }else if(c.kind==="confirm-academic"){
           if(role!=="instructor"||s.owners[r!.id]!=="instructor")error("42501","OPERATIONS_FORBIDDEN");
           r!.academic_confirmed_at=stamp;

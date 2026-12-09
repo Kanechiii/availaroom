@@ -283,3 +283,11 @@ created within 30 days. No historical backfill, external push/email/SMS,
 guaranteed delivery, or proof of comprehension. No automatic deletion job:
 review retention and growth before deployment (expired records stay private).
 Do not use this inbox as an emergency dispatch system.
+
+All live roles now have a Notifications page and the existing header drawer
+reads the same database-confirmed inbox. Read actions are non-optimistic and
+refresh the shared snapshot. Admin publication uses the existing authenticated
+gateway, explicit audience confirmation and a same-payload idempotency key
+within the open form. Older schemas show an unavailable state rather than
+fabricated persisted alerts. Browser role fixtures approximate account
+isolation; actual per-user isolation is tested in PostgreSQL.

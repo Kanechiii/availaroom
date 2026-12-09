@@ -245,8 +245,10 @@ export class AuthController {
     });
   };
 
-  signInWithOAuth = async (provider: "google" | "azure"): Promise<void> => {
-    await this.action(async () => {
+  // A successful result means navigation was initiated, not that login is
+  // complete. The UI can retain its pending state until the browser leaves.
+  signInWithOAuth = async (provider: "google" | "azure"): Promise<boolean> => {
+    return this.action(async () => {
       this.recovery = false;
       ++this.epoch;
       if (this.refreshTimer) clearTimeout(this.refreshTimer);

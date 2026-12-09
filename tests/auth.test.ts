@@ -256,7 +256,7 @@ describe("PKCE and provider redirects", () => {
   it.each(["google", "azure"] as const)("passes the fixed callback to %s", async (provider) => {
     const { store, gateway, browser } = fixture();
     await store.start();
-    await store.signInWithOAuth(provider);
+    expect(await store.signInWithOAuth(provider)).toBe(true);
     expect(gateway.oauthUrl).toHaveBeenCalledWith(provider, config.callbackUrl);
     expect(browser.navigate).toHaveBeenCalledOnce();
   });
@@ -264,7 +264,7 @@ describe("PKCE and provider redirects", () => {
     const { store, gateway, browser } = fixture();
     await store.start();
     gateway.oauthUrl.mockResolvedValue("https://evil.example/auth/v1/authorize");
-    await store.signInWithOAuth("google");
+    expect(await store.signInWithOAuth("google")).toBe(false);
     expect(browser.navigate).not.toHaveBeenCalled();
     expect(store.getSnapshot().error).toBeTruthy();
   });

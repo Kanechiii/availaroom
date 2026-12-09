@@ -55,8 +55,47 @@ async function waitFor(check,label,timeout=30000){
   }
   throw new Error("Timed out: "+label+(last?" ("+last.message+")":""));
 }
+// Native WebDriver clicks must use a settled, hit-testable target. A visible
+// element can still move during entrance or intrinsic-height transitions.
+// Do not use JavaScript click or retry a failed click: persistent overlap
+// must fail the audit, and all actual interactions remain native.
+async function waitForAuthTarget(selector){
+  let previous=null;
+  await waitFor(async()=>{
+    const rect=await execute(s=>{
+      const element=document.querySelector(s);
+      if(!element||element.matches(":disabled"))return null;
+      for(let node=element;node&&node.closest(".login-centered");node=node.parentElement){
+        if(node.hasAttribute("data-panel-resizing"))return null;
+        if(node.matches(".login-help-dialog") && node.querySelector(".login-help-viewport")?.getAnimations().some(animation=>
+          (animation.playState==="running"||animation.pending)&&animation.transitionProperty==="height"
+        ))return null;
+        if(node.getAnimations().some(animation=>
+          (animation.playState==="running"||animation.pending)&&
+          ["authPanelIn","authHeaderIn","authBackdropIn"].includes(animation.animationName)
+        ))return null;
+      }
+      let r=element.getBoundingClientRect();
+      if(r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth){
+        element.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
+        r=element.getBoundingClientRect();
+      }
+      const left=Math.max(0,r.left),right=Math.min(innerWidth,r.right);
+      const top=Math.max(0,r.top),bottom=Math.min(innerHeight,r.bottom);
+      if(right<=left||bottom<=top)return null;
+      const hit=document.elementFromPoint((left+right)/2,(top+bottom)/2);
+      return element.contains(hit)?[r.x,r.y,r.width,r.height]:null;
+    },selector);
+    const stable=rect&&previous&&rect.every((value,index)=>Math.abs(value-previous[index])<1);
+    previous=rect;
+    return !!stable;
+  },"Stable native hit target: "+selector,5000);
+}
 async function click(selector){
   await waitFor(()=>visible(selector),selector);
+  if(await execute(s=>!!document.querySelector(s)?.closest(".login-centered"),selector)){
+    await waitForAuthTarget(selector);
+  }
   const element=await wd("/element","POST",{using:"css selector",value:selector});
   await wd("/element/"+element["element-6066-11e4-a52e-4f735466cecf"]+"/click","POST",{});
 }
@@ -207,8 +246,7 @@ try{
     await waitFor(()=>visible(".staff-mfa"),role+" MFA gate");
     assert.equal(await present(".workspace[data-screen]"),false);
     assert.equal(await present(".sso-btn"),false);
-    await click(".staff-mfa .login-submit");
-    await waitFor(()=>visible('.staff-mfa input[autocomplete="one-time-code"]'),role+" code entry");
+    await waitFor(()=>visible('.staff-mfa input[autocomplete="one-time-code"]'),role+" automatic code entry");
     assert.equal(await execute(()=>document.querySelector(".staff-mfa .login-submit").disabled),true);
     await setViewport(390,844);
     assert(await visible('.staff-mfa input[autocomplete="one-time-code"]'));
@@ -221,7 +259,7 @@ try{
   await waitFor(()=>visible('.workspace[data-screen="student"]'),"student dashboard before sign-out");
   await click(".sidebar-signout");
   await waitFor(()=>visible(".login-card .sso-btn"),"signed-out login card");
-  for(const [width,height] of sizes) {
+  for(const [width,height] of [...sizes,[1353,605]]) {
     await setViewport(width,height);
     const footerErrors=await execute(()=>{
       const errors=[];
@@ -238,7 +276,46 @@ try{
         if(!button.classList.contains("login-consent-link")&&b.height<43)errors.push("Undersized touch target");
       }
       const a=help.getBoundingClientRect(),b=row.querySelector(".login-forgot").getBoundingClientRect();
-      if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1)errors.push("Help and recovery overlap");
+      const remember=row.querySelector(".login-remember"),c=remember.getBoundingClientRect();
+      if(remember.textContent.trim()!=="Remember me")errors.push("Remember me copy incorrect");
+      if(Math.abs((b.top+b.bottom)-(c.top+c.bottom))>2)errors.push("Remember me and Forgot password are not on one row");
+      if(c.right>b.left+1||a.top<Math.max(b.bottom,c.bottom)-1)errors.push("Help or recovery controls overlap");
+      const submit=document.querySelector(".login-card > .login-submit");
+      const stack=document.querySelector(".sso-stack");
+      const providers=[...stack.querySelectorAll(".sso-btn")];
+      if(providers.length!==3||stack.getBoundingClientRect().top<submit.getBoundingClientRect().bottom+8)errors.push("Providers must follow the Sign in button");
+      if(submit.textContent.trim()!=="LOGIN"||submit.querySelector("svg"))errors.push("LOGIN label/arrow incorrect");
+      const sr=submit.getBoundingClientRect();
+      for(let i=0;i<providers.length;i++){
+        const p=providers[i],r=p.getBoundingClientRect(),span=p.querySelector("span"),t=span.getBoundingClientRect();
+        if(Math.abs(r.left-sr.left)>1||Math.abs(r.right-sr.right)>1||r.height<43)errors.push("Provider control not aligned");
+        if(t.height>parseFloat(getComputedStyle(span).lineHeight)+1)errors.push("Provider text wraps");
+        if(i&&Math.abs(r.top-providers[i-1].getBoundingClientRect().bottom-8)>1)errors.push("Provider spacing inconsistent");
+      }
+      const card=document.querySelector(".login-card").getBoundingClientRect();
+      if(Math.abs((card.left+card.right)/2-innerWidth/2)>2)errors.push("Login card not horizontally centered");
+      const header=document.querySelector(".login-top");
+      const brand=header?.querySelector(".brand");
+      const home=header?.querySelector(".login-home-link");
+      const wrap=document.querySelector(".login-form-wrap").getBoundingClientRect();
+      if(!brand||document.querySelector(".login-card .brand"))errors.push("Brand must be outside the card");
+      if(!home||home.textContent.trim()!=="Home"||home.querySelector("svg"))errors.push("Home arrow or label incorrect");
+      const theme=header?.querySelector(".login-nav-controls .icon-btn");
+      if(!theme||header.querySelectorAll(".icon-btn").length!==1||header.querySelector(".auth-motion-toggle"))errors.push("Expected only the theme toggle beside Home");
+      if(card.width>421||header.getBoundingClientRect().bottom>card.top+1)errors.push("Compact card overlaps header");
+      if(theme&&home){
+        const h=home.getBoundingClientRect(),b=theme.getBoundingClientRect();
+        if(b.width<43||b.height<43||Math.abs(b.top-h.top)>2||Math.abs(b.left-h.right-8)>2)errors.push("Theme toggle is not aligned beside Home");
+        if(b.left<0||b.right>innerWidth+1||brand&&brand.getBoundingClientRect().left<b.right+2)errors.push("Header controls overlap or overflow");
+      }
+      if(innerHeight>=768&&Math.abs((card.top+card.bottom)-(wrap.top+wrap.bottom-8))>3)errors.push("Login card not centered in available area");
+      if(innerHeight>=768&&(card.top<0||card.bottom>innerHeight+1))errors.push("Login card does not fit a normal viewport");
+      if(bar.scrollWidth>bar.clientWidth+1)errors.push("Consent text overflows");
+      for(const link of bar.querySelectorAll("button"))if(getComputedStyle(link).textDecorationLine.includes("underline"))errors.push("Policy link underlined");
+      if(document.querySelector(".login-visual,.login-quote,.login-mobile-hero"))errors.push("Obsolete split screen present");
+      if(document.querySelectorAll(".auth-campus-photo").length!==3)errors.push("Expected three campus photo layers");
+      if(document.querySelector(".login-heading p"))errors.push("Redundant sign-in subtitle");
+      if(innerWidth>=768&&innerHeight>=605&&(card.bottom>innerHeight+1||header.getBoundingClientRect().top<0||document.documentElement.scrollHeight>innerHeight+1))errors.push("Header and login must fit desktop viewport without scroll");
       if(document.documentElement.scrollWidth>innerWidth+1||document.body.scrollWidth>innerWidth+1)errors.push("Login page horizontal overflow");
       if(document.querySelector(".login-privacy,.login-campus-note"))errors.push("Removed login footer copy still present");
       if(document.querySelector(".login-card").textContent.includes("Your access level is assigned by an administrator after your identity is verified"))errors.push("Removed sign-in statement still present");
@@ -259,6 +336,9 @@ try{
       await delay(250);
       assert.equal(await execute(()=>document.querySelector('.login-dialog[role="dialog"]').getAttribute("aria-label")),label);
       await inspectPanel(".login-dialog");
+      if(label==="Terms of Service"||label==="Privacy Policy"){
+        assert.equal(await present(".login-dialog .policy-review-note,.login-dialog .modal-submit"),false,"Policy uses only the X close control");
+      }
       if(selector===".login-forgot"){
         assert(await visible(".help-reset-form input[type=email]"),"Recovery email input visible");
         // Native WebDriver input and submit; isolated fixture never sends mail.
@@ -273,6 +353,328 @@ try{
     }
     console.log("PASS login options, password recovery and policy dialogs at "+width+"x"+height);
   }
+  // Check real help tab transitions at normal and narrow widths, including
+  // password recovery. Record actual interpolated heights and constant width.
+  for(const [width,height] of [[1440,900],[390,844],[320,568]]){
+    await setViewport(width,height);
+    await click(".login-help-trigger");
+    await waitForAuthTarget(".login-dialog-tabs button:first-child");
+    const dialogWidth=await execute(()=>document.querySelector(".login-help-dialog").getBoundingClientRect().width);
+    for(const [index,topic] of [[3,"support"],[1,"reset"],[2,"access"],[1,"reset"],[3,"support"],[2,"access"]]){
+      const before=await execute(()=>{
+        const viewport=document.querySelector(".login-help-viewport");
+        window.__helpHeightFrames=[];
+        const start=performance.now();
+        function sample(now){
+          if(!viewport.isConnected)return;
+          window.__helpHeightFrames.push({height:viewport.getBoundingClientRect().height,width:viewport.closest(".login-help-dialog").getBoundingClientRect().width});
+          if(now-start<700)requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+        return viewport.getBoundingClientRect().height;
+      });
+      await click(".login-dialog-tabs button:nth-child("+index+")");
+      await waitFor(()=>execute(k=>document.querySelector(".login-help-content")?.dataset.topic===k,topic),"Help topic "+topic);
+      await waitForAuthTarget(".login-dialog-tabs button:nth-child("+index+")");
+      const result=await execute(()=>{
+        const viewport=document.querySelector(".login-help-viewport");
+        return {height:viewport.getBoundingClientRect().height,natural:viewport.firstElementChild.getBoundingClientRect().height,width:viewport.closest(".login-help-dialog").getBoundingClientRect().width,frames:window.__helpHeightFrames};
+      });
+      assert(Math.abs(result.width-dialogWidth)<=1,"Dialog width changes with topic");
+      assert(Math.abs(result.height-result.natural)<=1,"Final help viewport clips content");
+      assert(result.frames.every(f=>Math.abs(f.width-dialogWidth)<=1),"Dialog width changes during transition");
+      if(Math.abs(result.height-before)>8){
+        const low=Math.min(before,result.height),high=Math.max(before,result.height);
+        assert(result.frames.some(f=>f.height>low+2&&f.height<high-2),"Missing interpolated help height "+topic+" at "+width);
+        assert(result.frames.every(f=>f.height>=low-2&&f.height<=high+2),"Help height overshoots "+topic);
+      }
+      await inspectPanel(".login-dialog");
+      assert(await visible(".login-help-content .help-guide-item"),"Every tab uses the same content surface");
+    }
+    await click(".login-dialog .modal-close");
+    await waitFor(async()=>!await present(".login-dialog"),"Help X closes");
+    console.log("PASS consistent help panel width and interpolated tab heights at "+width+"x"+height);
+  }
+  // Click the whitespace and text with real pointer actions: neither may
+  // toggle the checkbox. The native input and Space key must still work.
+  await setViewport(1440,900);
+  const remember=".login-remember input[type=checkbox]";
+  const checked=await execute(s=>document.querySelector(s).checked,remember);
+  const clickPoint=async point=>{
+    await wd("/actions","POST",{actions:[{type:"pointer",id:"mouse",parameters:{pointerType:"mouse"},actions:[{type:"pointerMove",duration:0,origin:"viewport",x:Math.round(point.x),y:Math.round(point.y)},{type:"pointerDown",button:0},{type:"pointerUp",button:0}]}]});
+  };
+  const points=await execute(()=>{
+    const label=document.querySelector(".login-remember > span:last-child").getBoundingClientRect();
+    const forgot=document.querySelector(".login-forgot").getBoundingClientRect();
+    return [{x:(label.right+forgot.left)/2,y:(label.top+label.bottom)/2},{x:(label.left+label.right)/2,y:(label.top+label.bottom)/2}];
+  });
+  for(const point of points){
+    await clickPoint(point);
+    assert.equal(await execute(s=>document.querySelector(s).checked,remember),checked,"Only checkbox is clickable");
+  }
+  await click(remember);
+  assert.equal(await execute(s=>document.querySelector(s).checked,remember),!checked);
+  assert.equal(await execute(s=>getComputedStyle(document.querySelector(s)).borderTopLeftRadius,remember),"5px");
+  assert(await execute(s=>getComputedStyle(document.querySelector(s)).transitionDuration.split(",").some(v=>parseFloat(v)>0),remember),"Checkbox animates");
+  await wd("/actions","POST",{actions:[{type:"key",id:"keyboard",actions:[{type:"keyDown",value:" "},{type:"keyUp",value:" "}]}]});
+  assert.equal(await execute(s=>document.querySelector(s).checked,remember),checked,"Keyboard Space toggles checkbox");
+  console.log("PASS precise checkbox hit target, radius, motion and keyboard operation");
+  // Transient factor discovery failures never replace code entry with a
+  // standalone retry panel, and cannot authorize a session.
+  await wd("/url","POST",{url:app+"/?fixtureMfa=required&fixtureLookup=retry"});
+  await waitFor(()=>visible(".mfa-code-input"),"Code entry during factor lookup");
+  assert.equal(await present(".mfa-signout"),false);
+  await waitForAuthTarget(".mfa-code-input");
+  await typeValue(".mfa-code-input","012345");
+  await waitFor(()=>execute(()=>!document.querySelector(".staff-mfa .login-submit").disabled),"Real factor becomes available after retry");
+  assert.equal(await present(".workspace[data-screen]"),false);
+  await wd("/url","POST",{url:app+"/?fixtureMfa=required&fixtureLookup=fail"});
+  await waitFor(()=>visible(".mfa-reconnect"),"Persistent lookup failure is inline");
+  assert(await visible(".mfa-code-input"));
+  assert.equal(await execute(()=>document.querySelector(".staff-mfa .login-submit").disabled),true);
+  assert.equal(await present(".workspace[data-screen]"),false);
+  await click(".login-home-link");
+  await waitFor(()=>visible(".landing-nav"),"Home safely cancels MFA session");
+  console.log("PASS direct MFA entry, automatic factor retry and fail-closed recovery");
+  // First-time enrollment: the local fixture image checks the real QR layout,
+  // never fetches or persists a live authenticator secret.
+  for(const [width,height] of sizes){
+    await setViewport(width,height);
+    await wd("/url","POST",{url:app+"/?fixtureMfa=required&fixtureEnrollment=new"});
+    await waitFor(()=>execute(()=>document.querySelector(".staff-mfa .login-submit")?.textContent.includes("Set up authenticator")),"enrollment action");
+    await click(".staff-mfa .login-submit");
+    await waitFor(()=>execute(()=>{const q=document.querySelector(".authenticator-qr");return q?.complete&&q.naturalWidth>0;}),"QR image loaded");
+    await waitForAuthTarget(".mfa-manual-key summary");
+    const issues=await execute(()=>{
+      const q=document.querySelector(".authenticator-qr").getBoundingClientRect();
+      const section=document.querySelector(".staff-mfa").getBoundingClientRect();
+      const code=document.querySelector(".mfa-code-control").getBoundingClientRect();
+      const errors=[];
+      const cells=[...document.querySelectorAll(".mfa-code-cell")];
+      if(cells.length!==6||document.querySelectorAll(".mfa-code-input").length!==1)errors.push("Expected six visual cells backed by one input");
+      if(document.querySelectorAll('.mfa-steps [aria-current="step"]').length!==1)errors.push("Incorrect enrollment progress");
+      if(Math.abs((q.left+q.right)-(section.left+section.right))>2)errors.push("QR not centered");
+      if(q.width<160||Math.abs(q.width-q.height)>1||q.left<0||q.right>innerWidth+1)errors.push("QR size or bounds");
+      if(code.top<q.bottom||Math.abs((code.left+code.right)-(section.left+section.right))>2)errors.push("Code not below centered QR");
+      if(document.documentElement.scrollWidth>innerWidth+1)errors.push("Enrollment overflows");
+      return errors;
+    });
+    assert.deepEqual(issues,[],"Authenticator enrollment at "+width);
+    await click(".mfa-manual-key summary");
+    await waitForAuthTarget(".mfa-manual-key summary");
+    assert(await visible(".staff-mfa-key"),"Manual setup key available");
+    await click(".mfa-manual-key summary");
+    assert.equal(await visible(".staff-mfa-key"),false,"Manual key can be hidden");
+    console.log("PASS centered authenticator enrollment at "+width+"x"+height);
+  }
+  // A real auth notice is simulated without sending mail or changing a password.
+  await setViewport(1440,900);
+  await wd("/url","POST",{url:app+"/?fixtureNotice=password"});
+  await waitFor(()=>visible(".auth-notice-toast"),"Password notice");
+  await delay(550);
+  const before=await execute(()=>document.querySelector(".login-card").getBoundingClientRect().toJSON());
+  const toast=await execute(()=>{const r=document.querySelector(".auth-notice-toast").getBoundingClientRect();return {center:(r.left+r.right)/2,top:r.top,text:document.querySelector(".auth-notice-toast").textContent};});
+  assert(Math.abs(toast.center-720)<2&&toast.top>=0&&toast.top<30&&toast.text.includes("Password updated"),"Top-centered password notification");
+  await delay(3000);
+  assert(await visible(".auth-notice-toast"),"Notice remains long enough to read");
+  await waitFor(async()=>!await present(".auth-notice-toast"),"Notice auto-dismisses",12000);
+  const after=await execute(()=>document.querySelector(".login-card").getBoundingClientRect().toJSON());
+  for(const k of ["x","y","width","height"])assert(Math.abs(before[k]-after[k])<1,"Notice must not reflow login panel");
+  await setViewport(320,568);
+  await wd("/url","POST",{url:app+"/?fixtureNotice=password"});
+  await waitFor(()=>visible(".auth-notice-toast"),"Mobile password notice");
+  await delay(250);
+  await inspectPanel(".auth-notice-toast");
+  await click(".auth-notice-toast button");
+  await waitFor(async()=>!await present(".auth-notice-toast"),"Notice dismisses on demand");
+  // Theme state changes synchronously, while the rendered LOGIN button
+  // interpolates its background-color over 180ms. Wait for that actual
+  // transition to finish before comparing the exact final palette.
+  async function assertLoginButtonColor(expected,label){
+    const selector=".login-card-signin > .login-submit";
+    await waitFor(()=>execute(s=>{
+      const button=document.querySelector(s);
+      if(!button)return false;
+      // Flush the style change so a newly scheduled CSS transition is visible.
+      const color=getComputedStyle(button).backgroundColor;
+      return !!color&&!button.getAnimations().some(animation=>
+        animation.transitionProperty==="background-color" &&
+        (animation.playState==="running"||animation.pending)
+      );
+    },selector),label+" background-color transition settles",5000);
+    assert.equal(await execute(s=>getComputedStyle(document.querySelector(s)).backgroundColor,selector),expected,label);
+  }
+  // Even a dark OS starts with the light theme. Use the real manual
+  // toggle, not an injected theme class, and verify the OS cannot override it.
+  for(const [width,height] of [[1440,900],[390,844],[320,568]]){
+    await setViewport(width,height);
+    await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[{name:"prefers-color-scheme",value:"dark"}]}});
+    await openSignedOutLogin("");
+    const toggle=".login-nav-controls .icon-btn";
+    assert.equal(await execute(()=>matchMedia("(prefers-color-scheme: dark)").matches),true,"Dark OS emulated");
+    assert.equal(await present(".theme-dark"),false,"Light theme is the default even on a dark OS");
+    assert.equal(await execute(()=>getComputedStyle(document.querySelector(".login-card")).backgroundColor),"rgb(255, 255, 255)");
+    assert.equal(await execute(s=>document.querySelector(s).getAttribute("aria-label"),toggle),"Switch to dark mode");
+    await click(toggle);
+    await waitFor(()=>present(".theme-dark"),"Manual dark login");
+    assert.equal(await execute(s=>document.querySelector(s).getAttribute("aria-label"),toggle),"Switch to light mode");
+    const errors=await execute(()=>{
+      const errors=[];
+      if(document.documentElement.scrollWidth>innerWidth+1)errors.push("Dark login overflow");
+      for(const p of document.querySelectorAll(".login-card .sso-btn")){
+        const r=p.getBoundingClientRect();
+        if(r.left<0||r.right>innerWidth+1||r.height<43)errors.push("Dark provider outside viewport");
+      }
+      const controls=document.querySelector(".login-nav-controls").getBoundingClientRect();
+      const brand=document.querySelector(".login-top .brand").getBoundingClientRect();
+      if(controls.right+2>brand.left||brand.right>innerWidth+1)errors.push("Dark header overlaps");
+      return errors;
+    });
+    assert.deepEqual(errors,[],"Dark login at "+width);
+    assert(await execute(()=>getComputedStyle(document.querySelector(".auth-gradient")).backgroundImage.includes("9, 10, 12")),"Dark card has a dark charcoal gradient background");
+    await assertLoginButtonColor("rgb(16, 17, 20)","Dark login uses matte black");
+    assert.equal(await execute(()=>getComputedStyle(document.querySelector(".auth-gradient")).animationName),"authGradientDrift","Dark gradient remains animated");
+    await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[{name:"prefers-color-scheme",value:"light"}]}});
+    assert.equal(await present(".theme-dark"),true,"OS change does not override the explicit choice");
+    await click(toggle);
+    await waitFor(async()=>!await present(".theme-dark"),"Return to light mode");
+    await assertLoginButtonColor("rgb(105, 12, 39)","Light login retains burgundy");
+  }
+  await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[]}});
+  console.log("PASS timed password toast, manual dismissal and light-default manual theme toggle");
+  // Pending states use delayed, failing test operations. No network auth.
+  async function typeValue(selector,value){
+    const e=await wd("/element","POST",{using:"css selector",value:selector});
+    await wd("/element/"+e["element-6066-11e4-a52e-4f735466cecf"]+"/value","POST",{text:value,value:Array.from(value)});
+  }
+  async function scrollClick(selector){
+    await waitFor(async()=>!await present(".login-card[data-panel-resizing]"),"Login panel settled");
+    await execute(s=>document.querySelector(s).scrollIntoView({block:"center",inline:"nearest",behavior:"instant"}),selector);
+    await click(selector);
+  }
+  async function openSignedOutLogin(params){
+    await wd("/url","POST",{url:app+"/?fixtureLogin=1&"+params});
+    await waitFor(()=>visible(".landing-nav"),"Public landing page");
+    // The real app opens the public landing page for a signed-out auto route.
+    // Navigate using its visible login control rather than changing routing.
+    const desktop=await visible(".landing-nav .desktop-login");
+    if(!desktop){
+      await click(".landing-nav .mobile-menu");
+      await waitFor(()=>visible(".landing-nav .mobile-nav-login"),"Mobile navigation opens");
+      await delay(250);
+    }
+    await click(desktop?".landing-nav .desktop-login":".landing-nav .mobile-nav-login");
+    await waitFor(()=>visible(".login-card"),"Login opened from public home");
+    await delay(350);
+  }
+  for(const [width,height] of [[1440,900],[390,844],[320,568]]){
+    await setViewport(width,height);
+    await openSignedOutLogin("fixturePending=1");
+    await waitFor(()=>visible(".password-toggle"),"Password toggle");
+    await scrollClick('[data-auth-action="password"]');
+    await waitFor(()=>visible(".login-email-group .login-inline-error"),"Email error under field");
+    assert(await visible(".login-password-group .login-inline-error"),"Password error under field");
+    assert.equal(await execute(()=>document.querySelector('.login-email-group input').getAttribute("aria-invalid")),"true");
+    assert.equal(await execute(()=>document.querySelector(".password-field input").getAttribute("aria-invalid")),"true");
+    await typeValue('.login-card input[autocomplete="username"]',"student@example.test");
+    await typeValue(".password-field input","fictional-password");
+    assert.equal(await execute(()=>document.querySelector(".password-field input").type),"password");
+    await scrollClick(".password-toggle");
+    assert.equal(await execute(()=>document.querySelector(".password-field input").type),"text");
+    assert.equal(await execute(()=>document.querySelector(".password-toggle").getAttribute("aria-label")),"Hide password");
+    await scrollClick(".password-toggle");
+    assert.equal(await execute(()=>document.querySelector(".password-field input").type),"password");
+    for(const method of ["password","google","azure","passkey"]){
+      const selector='[data-auth-action="'+method+'"]';
+      // The other buttons retain their labels while only the selected action
+      // displays dots. The in-flight button and competing actions are disabled.
+      await scrollClick(selector);
+      await waitFor(()=>visible(selector+' > .auth-loading-dots'),method+" loading");
+      assert.equal(await execute(()=>document.querySelectorAll('.auth-action[data-loading="true"]').length),1);
+      assert.equal(await execute(()=>[...document.querySelectorAll('[data-auth-action]')].every(b=>b.disabled)),true);
+      assert.equal(await execute(s=>document.querySelector(s).getAttribute("aria-busy"),selector),"true");
+      await waitFor(()=>execute(s=>!document.querySelector(s).disabled&&!document.querySelector(s+" > .auth-loading-dots"),selector),method+" settles");
+      assert(await visible(method==="password"?".login-password-group .login-inline-error":".sso-stack + .login-inline-error"),"Failed operation reports error beside related control");
+      assert.equal(await present(".workspace[data-screen]"),false,"Failure does not grant dashboard access");
+    }
+    console.log("PASS eye toggle and isolated LOGIN/Google/Microsoft/passkey progress at "+width+"x"+height);
+  }
+  // OAuth navigation initiation must keep the selected button pending until
+  // navigation, Back restoration, or the bounded redirect watchdog.
+  await openSignedOutLogin("fixtureRedirect=1");
+  await waitFor(()=>visible('[data-auth-action="google"]'),"OAuth redirect test");
+  await scrollClick('[data-auth-action="google"]');
+  await waitFor(()=>visible('[data-auth-action="google"] .auth-loading-dots'),"OAuth redirect progress");
+  await delay(400);
+  assert.equal(await execute(()=>document.querySelector('[data-auth-action="google"]').disabled),true,"Redirect remains pending after initiation");
+  await execute(()=>window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true})));
+  await waitFor(()=>execute(()=>!document.querySelector('[data-auth-action="google"]').disabled),"Back restores sign-in buttons");
+  console.log("PASS OAuth navigation progress and Back recovery");
+  for(const [width,height] of [[1440,900],[390,844],[320,568]]){
+    await setViewport(width,height);
+    await wd("/url","POST",{url:app+"/?fixtureMfa=required&fixturePending=1"});
+    await waitFor(()=>visible(".mfa-code-input"),"Returning authenticator entry");
+    const input=".mfa-code-input";
+    const button=".staff-mfa .login-submit";
+    await waitForAuthTarget(input);
+    await click(input);
+    assert.equal(await execute(()=>[...document.querySelectorAll(".mfa-code-cell")].findIndex(e=>e.dataset.cursor==="true")),0,"Click cannot skip first empty cell");
+    assert.equal(await execute(()=>getComputedStyle(document.querySelector(".mfa-code-control")).outlineStyle),"none","No outer focus border");
+    assert.equal(await execute(()=>getComputedStyle(document.querySelector(".mfa-code-input")).opacity),"0","Native glyphs cannot overlay visual cells");
+    await typeValue(input,"a! ");
+    await waitFor(()=>visible('.auth-notice-toast[data-variant="error"]'),"Numbers-only toast");
+    assert.equal(await execute(()=>document.querySelector(".mfa-code-input").value),"","Non-digits never enter the code");
+    assert.equal(await execute(()=>[...document.querySelectorAll(".mfa-code-cell")].findIndex(e=>e.dataset.cursor==="true")),0);
+    await click('.auth-notice-toast[data-variant="error"] button');
+    await typeValue(input,"0");
+    assert.equal(await execute(()=>[...document.querySelectorAll(".mfa-code-cell")].findIndex(e=>e.dataset.cursor==="true")),1,"First digit advances to second box");
+    await typeValue(input,"12345");
+    assert.equal(await execute(()=>document.querySelector(".mfa-code-input").value),"012345");
+    // Native Ctrl+A selects the actual value; only the visual cells paint selection.
+    await wd("/actions","POST",{actions:[{type:"key",id:"keyboard",actions:[{type:"keyDown",value:"\uE009"},{type:"keyDown",value:"a"},{type:"keyUp",value:"a"},{type:"keyUp",value:"\uE009"}]}]});
+    await waitFor(()=>execute(()=>document.querySelectorAll('.mfa-code-cell[data-selected="true"]').length===6),"Ctrl+A selects all six visual digits");
+    const pasteCode=async value=>execute(v=>{
+      const target=document.querySelector(".mfa-code-input");
+      const data=new DataTransfer();
+      data.setData("text/plain",v);
+      target.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));
+    },value);
+    await pasteCode("12 345");
+    assert.equal(await execute(()=>document.querySelector(".mfa-code-input").value),"012345","Invalid paste rejected intact");
+    await waitFor(()=>visible('.auth-notice-toast[data-variant="error"]'),"Invalid paste toast");
+    await click('.auth-notice-toast[data-variant="error"] button');
+    await pasteCode("654321");
+    assert.equal(await execute(()=>document.querySelector(".mfa-code-input").value),"654321","Six-digit paste replaces selection");
+    await pasteCode("012345");
+    assert.equal(await execute(()=>[...document.querySelectorAll(".mfa-code-cell")].map(e=>e.textContent).join("")),"012345","Visual cells preserve leading zero");
+    await scrollClick(button);
+    await waitFor(()=>visible(button+" > .auth-loading-dots"),"MFA verification pending");
+    assert.equal(await execute(()=>document.querySelector(".mfa-code-input").disabled),true);
+    await waitFor(()=>execute(()=>!document.querySelector(".mfa-code-input").disabled),"MFA failure settles");
+    assert.equal(await execute(()=>document.querySelector(".mfa-code-input").value),"");
+    assert.equal(await present(".workspace[data-screen]"),false);
+    assert(await visible(".mfa-code-label .login-inline-error"));
+    console.log("PASS six-digit code entry and MFA progress at "+width+"x"+height);
+  }
+  await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[{name:"prefers-reduced-motion",value:"reduce"}]}});
+  await openSignedOutLogin("fixturePending=1");
+  await waitFor(()=>visible(".login-passkey"),"Reduced-motion login");
+  assert.equal(await execute(()=>getComputedStyle(document.querySelector(".login-card")).animationName),"none");
+  assert.equal(await execute(()=>getComputedStyle(document.querySelector(".auth-gradient")).animationName),"none");
+  await scrollClick(".login-passkey");
+  await waitFor(()=>visible(".login-passkey .auth-loading-dots"),"Reduced-motion loading");
+  assert.equal(await execute(()=>getComputedStyle(document.querySelector(".auth-loading-dots i")).animationName),"none");
+  await waitFor(()=>execute(()=>!document.querySelector(".login-passkey").disabled),"Reduced-motion request settles");
+  await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[]}});
+  console.log("PASS reduced-motion authentication feedback");
+  await waitFor(()=>execute(()=>document.querySelectorAll(".auth-campus-photo").length===3&&[...document.querySelectorAll(".auth-campus-photo")].every(i=>i.complete&&i.naturalWidth>0)),"All local campus photos loaded");
+  assert.equal(await execute(()=>getComputedStyle(document.querySelector(".auth-gradient")).animationName),"authGradientDrift");
+  await waitFor(()=>execute(()=>document.querySelector(".auth-backdrop").dataset.paused==="false"),"Decorative motion resumes");
+  const activePhoto=await execute(()=>[...document.querySelectorAll(".auth-campus-photo")].findIndex(i=>i.dataset.active==="true"));
+  await waitFor(()=>execute(initial=>[...document.querySelectorAll(".auth-campus-photo")].findIndex(i=>i.dataset.active==="true")!==initial,activePhoto),"Campus images rotate",12000);
+  assert.equal(await present(".auth-motion-toggle"),false);
+  assert(await visible(".login-nav-controls .icon-btn"),"Theme control remains available");
+  console.log("PASS animated campus crossfades and simplified login header");
   const logs=await wd("/log","POST",{type:"browser"});
   assert.deepEqual(logs.filter(log=>log.level==="SEVERE"&&log.source==="javascript"),[],"No uncaught JavaScript errors");
   console.log("Responsive UI audit passed with fictional user context.");

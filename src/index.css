@@ -14553,3 +14553,8 @@ html:has(.login-page) {
   .auth-pointer-glow { display: none; }
   .login-centered .login-top :is(.icon-btn,.login-home-link) { transition: none; }
 }
+
+/* Desktop navigation lives outside the card column; preserve symmetric vertical centering without reserving a mobile toolbar gutter. */
+@media (min-width: 768px) {
+  .login-page.login-centered .login-form-wrap { padding: 20px 16px; }
+}

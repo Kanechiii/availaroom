@@ -255,7 +255,7 @@ try{
       }
       const card=document.querySelector(".login-card").getBoundingClientRect();
       if(Math.abs((card.left+card.right)/2-innerWidth/2)>2)errors.push("Login card not horizontally centered");
-      if(innerWidth>=768&&innerHeight>=768&&Math.abs((card.top+card.bottom)/2-innerHeight/2)>2)errors.push("Login card not vertically centered");
+      if(innerWidth>=768&&innerHeight>=768&&Math.abs((card.top+card.bottom)/2-innerHeight/2)>2)errors.push("Login card not vertically centered: "+JSON.stringify({top:card.top,bottom:card.bottom,height:card.height,viewport:innerHeight,scroll:scrollY}));
       if(innerHeight>=768&&(card.top<0||card.bottom>innerHeight+1))errors.push("Login card does not fit a normal viewport");
       if(innerWidth>=768){
         const r=document.createRange();r.selectNodeContents(bar);

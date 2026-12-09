@@ -16,6 +16,9 @@ type AuthContextValue = AuthState &
     AuthController,
     | "signInWithPassword"
     | "signInWithOAuth"
+    | "signInWithPasskey"
+    | "registerPasskey"
+    | "changeAccountPassword"
     | "requestPasswordReset"
     | "updatePassword"
     | "signOut"
@@ -60,6 +63,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ...state,
         signInWithPassword: store.signInWithPassword,
         signInWithOAuth: store.signInWithOAuth,
+        signInWithPasskey: store.signInWithPasskey,
+        registerPasskey: store.registerPasskey,
+        changeAccountPassword: store.changeAccountPassword,
         requestPasswordReset: store.requestPasswordReset,
         updatePassword: store.updatePassword,
         signOut: store.signOut,

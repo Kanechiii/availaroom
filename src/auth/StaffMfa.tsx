@@ -38,10 +38,10 @@ export function StaffMfa({ busy, getOptions, enroll, verify, signOut }: Props) {
     await verify(factorId, value);
   };
   return (
-    <section className="help-guide-list staff-mfa" aria-label="Staff verification">
+    <section className="help-guide-list staff-mfa" aria-label="Authenticator verification">
       <div className="help-guide-item">
         <b>Protect your campus account</b>
-        <p>Campus security and administrative personnel must verify an authenticator app before entering their dashboard.</p>
+        <p>All approved accounts must verify a six-digit code from Google Authenticator, Microsoft Authenticator, or another time-based authenticator.</p>
       </div>
       {!options && (
         <button type="button" className="btn btn-primary login-submit" disabled={busy} onClick={() => void load()}>
@@ -61,8 +61,9 @@ export function StaffMfa({ busy, getOptions, enroll, verify, signOut }: Props) {
       )}
       {setup && (
         <div className="help-guide-item">
-          <b>Add this setup key to your authenticator app</b>
-          <p>Choose a time-based account named AvailaRoom. Keep this key private. Then enter the code displayed by the app.</p>
+          <b>Set up your authenticator app</b>
+          {setup.qrCode && <img className="authenticator-qr" src={setup.qrCode} alt="Scan this private setup QR code in your authenticator app" />}
+          <p>Scan the QR code if available, or add a time-based account named AvailaRoom using the setup key below. Keep this key private. Enter the current six-digit code.</p>
           <code className="staff-mfa-key">{setup.setupKey}</code>
         </div>
       )}

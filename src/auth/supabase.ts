@@ -11,6 +11,9 @@ export function createAuthGateway(config: AuthConfig): AuthGateway {
   const client = createClient<Database>(config.supabaseUrl, config.publishableKey, {
     auth: {
       flowType: "pkce",
+      // Explicit opt-in to the SDK experimental WebAuthn API. Server-side
+      // passkey enablement and exact relying-party origin are still required.
+      experimental: { passkey: true },
       detectSessionInUrl: false,
       persistSession: true,
       autoRefreshToken: true,
@@ -55,7 +58,13 @@ export function createAuthGateway(config: AuthConfig): AuthGateway {
       const { data, error } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
       if (error) throw error;
       // Treat any new or unknown SDK assurance value as unverified.
-      return data.currentLevel === "aal2" ? "aal2" : data.currentLevel === "aal1" ? "aal1" : null;
+      // A passkey or another MFA method must not substitute for the required
+      // TOTP challenge. Also deny a stale AAL2 token after factor removal.
+      const totp = data.currentAuthenticationMethods.some((method) =>
+        typeof method === "string" ? method === "totp" : method.method === "totp",
+      );
+      return data.currentLevel === "aal2" && data.nextLevel === "aal2" && totp
+        ? "aal2" : data.currentLevel === "aal1" || data.currentLevel === "aal2" ? "aal1" : null;
     },
     async getMfaOptions() {
       const { data, error } = await client.auth.mfa.listFactors();
@@ -79,14 +88,28 @@ export function createAuthGateway(config: AuthConfig): AuthGateway {
       }
       const { data, error } = await client.auth.mfa.enroll({ factorType: "totp", friendlyName: "AvailaRoom authenticator" });
       if (error) throw error;
-      return { factorId: data.id, setupKey: data.totp.secret };
+      const qr = data.totp.qr_code;
+      // Use an image-only data URI, never raw SVG markup or an external QR service.
+      const qrCode = typeof qr === "string" && qr.length <= 65536 && /^data:image\/svg\+xml(?:;utf-8|;charset=utf-8|;base64)?,/i.test(qr) ? qr : undefined;
+      return { factorId: data.id, setupKey: data.totp.secret, qrCode };
     },
     async verifyTotp(factorId, code) {
       const { error } = await client.auth.mfa.challengeAndVerify({ factorId, code });
       if (error) throw error;
     },
     async exchangeCode(code) {
-      const { error } = await client.auth.exchangeCodeForSession(code);
+      const { data, error } = await client.auth.exchangeCodeForSession(code);
+      if (error) throw error;
+      return data.redirectType === "recovery" ? "recovery" : "signin";
+    },
+    async signInWithPasskey() {
+      if (!window.isSecureContext || !window.PublicKeyCredential) throw { code: "passkey_unsupported" };
+      const { error } = await client.auth.signInWithPasskey();
+      if (error) throw error;
+    },
+    async registerPasskey() {
+      if (!window.isSecureContext || !window.PublicKeyCredential) throw { code: "passkey_unsupported" };
+      const { error } = await client.auth.registerPasskey();
       if (error) throw error;
     },
     async signIn(email, password) {

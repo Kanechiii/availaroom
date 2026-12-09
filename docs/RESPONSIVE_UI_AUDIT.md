@@ -19,3 +19,7 @@ CI uses a bounded 90-second deadline for creating the ChromeDriver session, 45 s
 ## Login and sidebar cleanup
 
 The browser audit also checks the signed-out login footer at all six viewport sizes: a single centered help control, no privacy or access-policy controls, no overflow or clipped text, a 44px minimum touch target, a working help dialog, Escape dismissal and focus restoration. The sidebar keeps Switch account and no longer contains the campus card or a demo label. The campus map identity is unchanged.
+
+## Unified sign-in UI
+
+The sign-in form includes opt-in remembered email, password recovery and help text links, native passkey entry, and inline Terms of Service and Privacy Policy links. The audit checks four role MFA gates and all login dialogs at six viewport sizes, including recovery acknowledgement through a fictional fixture. It does not send actual recovery emails or exercise device biometrics.

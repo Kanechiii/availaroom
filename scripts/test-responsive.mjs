@@ -202,7 +202,7 @@ try{
     await waitFor(async()=>!await present(".profile-menu-panel"),role+" profile menu closes");
     console.log("PASS approved "+role+" dashboard and profile");
   }
-  for (const role of ["security","admin"]) {
+  for (const role of ["student","instructor","security","admin"]) {
     await wd("/url","POST",{url:app+"/?fixtureRole="+role+"&fixtureMfa=required"});
     await waitFor(()=>visible(".staff-mfa"),role+" MFA gate");
     assert.equal(await present(".workspace[data-screen]"),false);
@@ -225,24 +225,27 @@ try{
     await setViewport(width,height);
     const footerErrors=await execute(()=>{
       const errors=[];
-      const bar=document.querySelector(".login-help-bar");
-      const help=bar?.querySelector(".login-help-trigger");
-      if(!bar||!help||bar.querySelectorAll("button").length!==1)return ["Expected one sign-in help control"];
-      const rect=e=>e.getBoundingClientRect();
-      const bounds=rect(bar),b=rect(help);
-      if(help.textContent.trim()!=="Need help signing in?")errors.push("Incorrect help button label");
-      if(b.height<43||b.width<43)errors.push("Undersized help touch target");
-      if(b.left<bounds.left-1||b.right>bounds.right+1||b.left< -1||b.right>innerWidth+1)errors.push("Help button outside container");
-      if(help.scrollWidth>help.clientWidth+1)errors.push("Help button text overflow");
-      if(Math.abs((b.left+b.right)-(bounds.left+bounds.right))>2)errors.push("Help button not centered");
-      if(document.querySelector(".login-policy-group,.login-policy-action")||/Account privacy|Access policy/i.test(bar.textContent))errors.push("Removed policy controls still present");
+      const bar=document.querySelector(".login-consent");
+      const row=document.querySelector(".login-form-options");
+      const help=row?.querySelector(".login-help-trigger");
+      const passkey=document.querySelector(".login-passkey");
+      if(!bar||!row||!help||!passkey||!row.querySelector(".login-remember input")||!row.querySelector(".login-forgot"))return ["Missing login options"];
+      if(bar.querySelectorAll(".login-consent-link").length!==2||!bar.textContent.includes("Terms of Service")||!bar.textContent.includes("Privacy Policy"))errors.push("Missing policy text");
+      for(const button of [help,row.querySelector(".login-forgot"),passkey,...bar.querySelectorAll("button")]){
+        const b=button.getBoundingClientRect();
+        if(b.left< -1||b.right>innerWidth+1)errors.push("Login control outside viewport");
+        if(button.scrollWidth>button.clientWidth+1)errors.push("Login control overflow");
+        if(!button.classList.contains("login-consent-link")&&b.height<43)errors.push("Undersized touch target");
+      }
+      const a=help.getBoundingClientRect(),b=row.querySelector(".login-forgot").getBoundingClientRect();
+      if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1)errors.push("Help and recovery overlap");
       if(document.documentElement.scrollWidth>innerWidth+1||document.body.scrollWidth>innerWidth+1)errors.push("Login page horizontal overflow");
       if(document.querySelector(".login-privacy,.login-campus-note"))errors.push("Removed login footer copy still present");
       if(document.querySelector(".login-card").textContent.includes("Your access level is assigned by an administrator after your identity is verified"))errors.push("Removed sign-in statement still present");
       return errors;
     });
     assert.deepEqual(footerErrors,[],"Login footer layout at "+width);
-    for(const [selector,label] of [[".login-help-trigger","Sign-in help and account recovery"]]){
+    for(const [selector,label] of [[".login-help-trigger","Sign-in help and account recovery"],[".login-forgot","Sign-in help and account recovery"],[".login-consent-link:first-of-type","Terms of Service"],[".login-consent-link:last-of-type","Privacy Policy"]]){
       // On short screens the footer may be below the fold. Scroll it into view
       // and verify real hit-testing before using WebDriver's native click.
       await execute(s=>document.querySelector(s).scrollIntoView({block:"center",inline:"nearest",behavior:"instant"}),selector);
@@ -256,11 +259,19 @@ try{
       await delay(250);
       assert.equal(await execute(()=>document.querySelector('.login-dialog[role="dialog"]').getAttribute("aria-label")),label);
       await inspectPanel(".login-dialog");
+      if(selector===".login-forgot"){
+        assert(await visible(".help-reset-form input[type=email]"),"Recovery email input visible");
+        // Native WebDriver input and submit; isolated fixture never sends mail.
+        const el=await wd("/element","POST",{using:"css selector",value:".help-reset-form input[type=email]"});
+        await wd("/element/"+el["element-6066-11e4-a52e-4f735466cecf"]+"/value","POST",{text:"student@example.test",value:Array.from("student@example.test")});
+        await click(".help-reset-form button[type=submit]");
+        await waitFor(()=>visible(".help-success-box"),"Recovery acknowledgement");
+      }
       await escape();
       await waitFor(async()=>!await present(".login-dialog"),label+" closes");
       assert.equal(await execute(s=>document.activeElement===document.querySelector(s),selector),true,"Focus restored to "+label);
     }
-    console.log("PASS simplified login help footer at "+width+"x"+height);
+    console.log("PASS login options, password recovery and policy dialogs at "+width+"x"+height);
   }
   const logs=await wd("/log","POST",{type:"browser"});
   assert.deepEqual(logs.filter(log=>log.level==="SEVERE"&&log.source==="javascript"),[],"No uncaught JavaScript errors");

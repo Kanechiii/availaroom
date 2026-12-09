@@ -336,7 +336,22 @@ try{
   await typeValue(".ops-inventory form:first-child label:nth-of-type(3) input","New fixture building");
   await click(".ops-inventory form:first-child button");
   await waitFor(()=>hasOpsText(".ops-inventory form:nth-child(2) select","New fixture building"),"Registered building available");
-  await click(".ops-inventory form:nth-child(2) select option:nth-child(2)");
+  // Native option elements have no layout box while the select is closed.
+  // Send keys to the visible select control, not to a hidden option, and
+  // verify the chosen value before submitting the room registration.
+  const buildingSelect=".ops-inventory form:nth-child(2) select";
+  const expectedBuilding=await execute(s=>{
+    const select=document.querySelector(s);
+    const option=[...select.options].find(o=>o.textContent.includes("New fixture building"));
+    return option?.value??"";
+  },buildingSelect);
+  assert(expectedBuilding,"Registered building must have a nonempty option value");
+  await waitFor(()=>visible(buildingSelect),"Building selector visible");
+  const selectElement=await wd("/element","POST",{using:"css selector",value:buildingSelect});
+  // WebDriver Element Send Keys focuses the native select and changes the
+  // selection through browser input events, including React's onChange.
+  await wd("/element/"+selectElement["element-6066-11e4-a52e-4f735466cecf"]+"/value","POST",{text:"\uE015",value:["\uE015"]});
+  await waitFor(()=>execute((s,v)=>document.querySelector(s).value===v,buildingSelect,expectedBuilding),"Registered building selected");
   await typeValue(".ops-inventory form:nth-child(2) input[maxlength='40']","101");
   await typeValue(".ops-inventory form:nth-child(2) input[maxlength='120']","New fixture room");
   await typeValue(".ops-inventory form:nth-child(2) input[step='1']","1");

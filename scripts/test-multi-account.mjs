@@ -74,7 +74,7 @@ async function run(){
     const session=ok(await client.auth.getSession(),"Read verified session "+name).session;
     check(session?.user.id===user.id,"Verified session identity mismatch "+name);
     await client.realtime.setAuth(session.access_token);
-    accounts[name]={client,id:user.id};
+    accounts[name]={client,id:user.id,name};
     if(name==="pending"||name==="suspended")deny(await client.rpc("operations_snapshot"),"Unapproved AAL2 snapshot "+name);
     else ok(await client.rpc("operations_snapshot"),"Verified snapshot "+name);
   }
@@ -93,20 +93,41 @@ async function run(){
   const room=ok(await D.client.from("rooms").insert({building_id:building.id,code:"E2E-101",name:"Fixture room",floor:1,capacity:30}).select("id").single(),"Admin creates room").id;
   check(observe(await snapshot(S),room)?.state==="unknown","New room condition");
   async function subscribe(account){
+    // Check the same RLS-protected row that Realtime must authorize.
+    const current=ok(await account.client.from("operations_revision").select("id,version").eq("id",1).single(),"Revision read "+account.name);
+    check(current.id===1&&Number.isSafeInteger(Number(current.version)),"Invalid revision row "+account.name);
     account.version=0;
+    let connected=false,replicationReady=false,channelStatus="JOINING";
     const channel=account.client.channel("e2e-revision-"+randomUUID())
+      .on("system",{},payload=>{
+        // SUBSCRIBED confirms the channel join, not the Postgres replication listener.
+        if(payload.extension==="postgres_changes")replicationReady=payload.status==="ok";
+      })
       .on("postgres_changes",{event:"UPDATE",schema:"public",table:"operations_revision",filter:"id=eq.1"},payload=>{
         if(Number(payload.new?.id)===1)account.version=Math.max(account.version,Number(payload.new.version)||0);
       });
     account.channel=channel;
-    let connected=false;
-    channel.subscribe(status=>{connected=status==="SUBSCRIBED";});
-    await eventually(()=>connected,"Actual Realtime subscription");
+    channel.subscribe(status=>{
+      channelStatus=status;
+      connected=status==="SUBSCRIBED";
+      if(!connected)replicationReady=false;
+    });
+    try{
+      await eventually(()=>connected&&replicationReady,"Postgres Changes readiness "+account.name,60000);
+    }catch(error){
+      throw new Error(error.message+" (channel="+channelStatus+", replication="+replicationReady+")");
+    }
   }
   await Promise.all(active.map(subscribe));
   const receive=async(label)=>{
-    const revision=(await snapshot(D)).revision;
-    await eventually(()=>active.every(a=>a.version>=revision),label+" actual WebSocket invalidation");
+    const revision=Number((await snapshot(D)).revision);
+    check(Number.isSafeInteger(revision)&&revision>0,"Invalid authoritative revision");
+    try{
+      await eventually(()=>active.every(a=>a.version>=revision),label+" actual WebSocket invalidation");
+    }catch(error){
+      const missing=active.filter(a=>a.version<revision).map(a=>a.name+":"+a.version).join(",");
+      throw new Error(error.message+" (expected="+revision+", missing="+missing+")");
+    }
   };
   stage="same-role privacy and competing bookings";
   const start=new Date(Date.now()+86400000).toISOString();

@@ -46,7 +46,7 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
   const scope=(stored:StoredSnapshot):Snapshot=>{
     const {owners,noticeRecords,receipts,...s}=stored;
     s.notifications=(noticeRecords??[]).filter(n=>!n.withdrawn_at&&Date.parse(n.expires_at)>Date.now()&&(n.audience==="all"||n.audience===role||n.audience==="staff"&&(role==="admin"||role==="security"))).map(({audience:_a,withdrawn_at:_w,...n})=>({...n,read_at:receipts?.[role]?.[n.id]??null})).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,100);
-    s.announcements=role==="admin"?(noticeRecords??[]).filter(n=>n.kind==="announcement").map(n=>({id:n.id,title:n.title,body:n.body,audience:n.audience as NoticeAudience,important:n.important,created_at:n.created_at,expires_at:n.expires_at,withdrawn_at:n.withdrawn_at})):[];
+    s.announcements=role==="admin"?(noticeRecords??[]).filter(n=>n.kind==="announcement").sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)||a.id.localeCompare(b.id)).slice(0,100).map(n=>({id:n.id,title:n.title,body:n.body,audience:n.audience as NoticeAudience,important:n.important,created_at:n.created_at,expires_at:n.expires_at,withdrawn_at:n.withdrawn_at})):[];
     s.server_time=baseTime();
     s.tasks=(role==="security"||role==="admin")?s.reservations.map(r=>({id:"task-"+r.id,room_id:r.room_id,starts_at:r.starts_at,ends_at:r.ends_at,status:r.status,updated_at:r.updated_at,release_requested_at:r.release_requested_at,released_at:r.released_at})):[];
     s.busy=s.reservations.filter(r=>r.status==="approved").map(r=>({room_id:r.room_id,starts_at:r.room_assigned_from??r.starts_at,ends_at:r.ends_at}));

@@ -63,7 +63,27 @@ docker exec -i "$container" env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp \
 echo "PASS separate empty database restored duration_seconds=$((SECONDS-start))"
 stage=compare
 fingerprint "$target_db" "$work/target.txt"
-cmp -s "$work/source.txt" "$work/target.txt"
+if ! cmp -s "$work/source.txt" "$work/target.txt"; then
+  # Synthetic fixture only: print object categories and differing field numbers,
+  # never a data digest, record value, function body, ACL or raw SQL output.
+  node --input-type=module - "$work/source.txt" "$work/target.txt" <<'JS'
+import {readFileSync} from "node:fs";
+const keyLengths={schema:2,relation:3,column:5,constraint:4,index:4,policy:4,function:4,trigger:4,publication:4,extension:2};
+const read=path=>new Map(readFileSync(path,"utf8").trim().split("\n").map(line=>{
+  const fields=JSON.parse(line);
+  const key=JSON.stringify(fields.slice(0,keyLengths[fields[0]]??1));
+  return [key,fields];
+}));
+const a=read(process.argv[2]),b=read(process.argv[3]);
+for(const key of new Set([...a.keys(),...b.keys()])){
+  const x=a.get(key),y=b.get(key);
+  if(!x||!y){console.log("MISMATCH fixture object "+key+" "+(!x?"unexpected":"missing"));continue;}
+  const indices=Array.from({length:Math.max(x.length,y.length)},(_,i)=>i).filter(i=>JSON.stringify(x[i])!==JSON.stringify(y[i]));
+  if(indices.length)console.log("MISMATCH fixture object "+key+" fields="+indices.join(","));
+}
+JS
+  exit 1
+fi
 echo 'PASS restored table contents, sequence state and security catalog fingerprints match'
 stage=restored-behavior
 db "$target_db" <"$repo_dir/supabase/tests/restore_assertions.sql" >"$work/assertions.log" 2>&1

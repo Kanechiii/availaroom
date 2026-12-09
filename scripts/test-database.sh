@@ -32,6 +32,8 @@ psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
 psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
   -f "$repo_dir/supabase/tests/inventory_lifecycle.sql"
 psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
+  -f "$repo_dir/supabase/tests/inventory_read_scope.sql"
+psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
   -f "$repo_dir/supabase/tests/campus_map.sql"
 psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
   -f "$repo_dir/supabase/tests/academic_schedules.sql"

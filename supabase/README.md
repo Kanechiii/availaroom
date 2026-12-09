@@ -291,3 +291,35 @@ gateway, explicit audience confirmation and a same-payload idempotency key
 within the open form. Older schemas show an unavailable state rather than
 fabricated persisted alerts. Browser role fixtures approximate account
 isolation; actual per-user isolation is tested in PostgreSQL.
+
+## Administrative reports (proposed, not deployed)
+The separate read-only admin_operations_report RPC requires current active
+administrator membership and TOTP. Inclusive Asia/Manila dates cover at most
+90 days within the last 365 days, ending no later than today; today stops at
+the query time. Optional building filter uses current registered building
+labels (including inactive inventory). Requests/class occurrence counts are
+creation cohorts attributed to the original room; status counts are their
+current statuses, not historical decision counts. Restrictions, clearances,
+confirmed releases and completed relocations are recorded action counts;
+relocations belong to their source building. Allocated seconds reconstruct
+retained approved or released booking segments with completed relocation
+timestamps, clipping to the range, elapsed time and actual early release.
+Future moves have zero source duration. Cancelled records without confirmed
+release are excluded from allocation. Deleted records/cascading account
+deletion and incomplete pre-migration history limit coverage. Allocation is
+not physical occupancy, attendance, opening-hour utilization or capacity
+efficiency. Current condition counts use the 15-minute observation window
+and are independent of the selected historical dates. Top 20 rooms ranked
+by allocated seconds; overall totals include all rooms. No student names,
+emails, course, purpose or actor identities in the aggregate response.
+Report is explicitly generated on demand, not on every revision poll.
+No hosted changes.
+
+The admin-only Reports and analytics page generates on demand with date and
+building filters, summary figures, a labeled daily activity bar list,
+current-status creation cohort, current observation counts and ranked rooms.
+Aggregate CSV includes date range, generation time, revision and scope;
+formula-like inventory text is escaped. Changed filters, stale data or a
+newer revision disable export until regeneration. No chart dependency,
+browser local cache or personal-data export is added. Report access and
+numeric reconciliation are tested independently of the browser fixture.

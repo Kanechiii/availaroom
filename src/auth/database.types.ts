@@ -2,6 +2,8 @@
 import type { Membership } from "./types";
 import type { Building, Room, BuildingInput, RoomInput, RequestInput, Snapshot, BuildingEditArgs, RoomEditArgs, MapPositionArgs, AcademicSeriesInput, RelocationProposalInput, RelocationConfirmationInput, AnnouncementInput } from "../operations/model";
 
+import type { AdminReport, ReportInput } from "../operations/reports";
+
 type Profile = { id: string; display_name: string; created_at: string };
 export type Database = {
   public: {
@@ -23,6 +25,7 @@ export type Database = {
     };
     Views: { [_ in never]: never };
     Functions: {
+      admin_operations_report: { Args: ReportInput; Returns: AdminReport };
       read_notifications: { Args: {p_ids:string[]}; Returns: number };
       publish_announcement: { Args: AnnouncementInput; Returns: string };
       withdraw_announcement: { Args: {p_id:string}; Returns: string };

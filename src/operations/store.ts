@@ -2,6 +2,8 @@ import type { AppRole } from "../auth/types";
 import { describeOperationsError, type OperationsFailure } from "./errors";
 import { assertSnapshotScope, type Command, type OperationsGateway, type Snapshot } from "./model";
 
+import {parseAdminReport,type ReportInput,type AdminReport} from "./reports";
+
 export type SyncStatus="connecting"|"live"|"polling"|"offline"|"error";
 export type OperationNotice={id:number;variant:"success"|"error";message:string};
 export type OperationsState={snapshot:Snapshot|null;status:SyncStatus;receivedAt:number;busy:boolean;failure:OperationsFailure|null;notice:OperationNotice|null};
@@ -74,6 +76,19 @@ export class OperationsStore {
     return run.flight;
   };
   canWrite=()=>!!this.run?.online&&!!this.state.snapshot&&!this.state.busy&&(this.state.status==="live"||this.state.status==="polling")&&this.now()-this.state.receivedAt<=MAX_SNAPSHOT_AGE;
+  async loadReport(input:ReportInput):Promise<AdminReport>{
+    const run=this.run;
+    if(this.role!=="admin"||!run||!run.online||!this.canWrite())throw {code:"42501",message:"OPERATIONS_FORBIDDEN"};
+    if(!this.gateway?.report)throw {code:"PGRST202",message:"Reporting unavailable"};
+    try{
+      const result=await this.gateway.report(input);
+      if(this.run!==run||!run.online||!this.state.snapshot||this.state.failure?.recovery==="reauthenticate")throw {code:"42501",message:"OPERATIONS_FORBIDDEN"};
+      return parseAdminReport(result,input);
+    }catch(error){
+      if(this.run===run&&describeOperationsError(error).recovery==="reauthenticate")this.patch({snapshot:null,receivedAt:0,status:"error",failure:describeOperationsError(error)});
+      throw error;
+    }
+  }
   clearNotice=()=>this.patch({notice:null});
   async mutate(command:Command):Promise<boolean>{
     const run=this.run;

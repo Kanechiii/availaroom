@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../auth/database.types";
 import { parseSnapshot, type OperationsGateway } from "./model";
+import { parseAdminReport } from "./reports";
 
 // Use the SAME authenticated client as the AuthController. No second session,
 // service key, local demo data or raw reservation status writes.
@@ -10,6 +11,11 @@ export function createOperationsGateway(client:SupabaseClient<Database>):Operati
       const {data,error}=await client.rpc("operations_snapshot");
       if(error) throw error;
       return parseSnapshot(data);
+    },
+    async report(input) {
+      const {data,error}=await client.rpc("admin_operations_report",input);
+      if(error)throw error;
+      return parseAdminReport(data,input);
     },
     async execute(command) {
       const result=await (()=>{

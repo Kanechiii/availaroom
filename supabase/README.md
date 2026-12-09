@@ -113,3 +113,19 @@ from the production AuthProvider. The hardening migration must be applied to a
 separate staging environment and verified before using this frontend; no hosted
 changes were made here. Database types are a narrow hand-maintained contract,
 not generated from a deployed schema; regenerate and compare after staging.
+
+## Time-specific directory and inventory review
+The campus directory derives interval conflicts from the same role-filtered
+approved-slot projection. Users select an explicit future interval in PHT,
+filter by campus building, floor and known minimum capacity, and optionally
+show only rooms with no approved conflict. That label is not an assertion of
+physical vacancy or a reservation guarantee; pending requests do not hold a
+slot, and the server revalidates every submission/approval. Offline or stale
+snapshots and invalid intervals cannot establish availability. The requested
+interval is copied directly into the reservation form. The inventory page lists
+registered rooms per building and checks duplicate exact scoped codes before
+submitting; the existing server uniqueness constraints remain authoritative
+including concurrent registrations. This phase has no schema changes. Editing,
+deactivation and georeferenced campus map locations still require approved
+backend workflows and verified source data. Fixtures are local and do not
+establish real hosted WebSocket delivery.

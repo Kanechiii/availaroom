@@ -283,7 +283,14 @@ try{
     assert(await visible(".ops-room"));
   }
   await setViewport(1440,900);
+  assert(await hasOpsText(".ops-slot-summary","No approved conflict"),"Future interval has no approved conflict");
+  const chosenInterval=await execute(()=>[document.querySelector('[aria-label="Availability start"]').value,document.querySelector('[aria-label="Availability end"]').value]);
+  await typeValue('.ops-filters input[type="number"]',"31");
+  await waitFor(()=>hasOpsText(".ops-panel","No rooms match your filters"),"Minimum capacity excludes undersized room");
+  await click(".ops-filter-footer button");
+  await waitFor(()=>visible(".ops-room"),"Reset availability filters");
   await click(".ops-room .btn-primary");
+  assert.deepEqual(await execute(()=>[...document.querySelectorAll('.ops-form input[type="datetime-local"]')].map(input=>input.value)),chosenInterval,"Request receives exact selected interval");
   await waitFor(()=>visible(".ops-form"),"Room request form");
   await typeValue(".ops-form input[maxlength='120']","Cross-role booking");
   await typeValue(".ops-form textarea","Fixture reservation request");
@@ -298,6 +305,13 @@ try{
   await waitFor(()=>hasOpsText(".ops-record","Approved"),"Approved reservation in review");
   await wd("/window","POST",{handle:studentTab});
   await waitFor(()=>hasOpsText(".ops-record","Approved"),"Student sees decision in the open tab");
+  await navOps(1);
+  await waitFor(()=>hasOpsText(".ops-slot-summary","Approved booking overlaps"),"Approved decision immediately changes availability");
+  assert.equal(await execute(()=>document.querySelector(".ops-room .btn-primary").disabled),true,"Cannot request conflicting interval");
+  await click(".ops-filter-check input");
+  await waitFor(()=>hasOpsText(".ops-panel","No rooms match your filters"),"Conflict-free filter removes booked room");
+  await click(".ops-filter-footer button");
+  await waitFor(()=>visible(".ops-room"),"Reset conflict filter");
   await wd("/window","POST",{handle:adminTab});await wd("/window","DELETE");await wd("/window","POST",{handle:studentTab});
   await openOperations("security","flow");
   await waitFor(()=>hasOpsText(".ops-record","Approved"),"Security sees approved task");
@@ -357,6 +371,18 @@ try{
   await typeValue(".ops-inventory form:nth-child(2) input[step='1']","1");
   await click(".ops-inventory form:nth-child(2) button");
   await waitFor(()=>hasOpsText(".ops-panel","1 registered rooms"),"Room registered");
+  await waitFor(()=>hasOpsText(".ops-inventory-list","New fixture building"),"Registered inventory visible");
+  await click(".ops-inventory-list summary");
+  await waitFor(()=>visible(".ops-inventory-list li"),"Inventory building expands");
+  assert(await hasOpsText(".ops-inventory-list li","New fixture room"));
+  // The selected building is retained after room registration. An identical
+  // code is detected before a duplicate write is attempted.
+  await typeValue(".ops-inventory form:nth-child(2) input[maxlength='40']","101");
+  await typeValue(".ops-inventory form:nth-child(2) input[maxlength='120']","Duplicate fixture");
+  await typeValue(".ops-inventory form:nth-child(2) input[step='1']","1");
+  await click(".ops-inventory form:nth-child(2) button");
+  await waitFor(()=>hasOpsText(".ops-reason","already registered"),"Duplicate room feedback");
+  assert(await hasOpsText(".ops-panel","1 registered rooms"));
   await openOperations("student","empty");
   await waitFor(()=>hasOpsText(".ops-room","New fixture room"),"New verified inventory visible to student");
   await openOperations("student","denied");

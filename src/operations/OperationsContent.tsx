@@ -7,6 +7,7 @@ import { approvedIntervals, duplicateBuilding, duplicateRoom, intervalAvailabili
 import { InventoryRegistry } from "./InventoryRegistry";
 import { CampusMap } from "./CampusMap";
 import { AcademicSchedule } from "./AcademicSchedule";
+import { RelocationPage } from "./RelocationPage";
 import { academicLabel,canConfirmClass } from "./academic";
 import { roomIsActive } from "./inventory";
 
@@ -121,6 +122,9 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
       <div className="ops-row-head"><div><h3>{roomName(s,r.room_id)}</h3><p>{timeRange(r)} PHT</p></div><Pill kind={statusKind(label)}>{label}</Pill></div>
       {booking&&<><p className="ops-course">{booking.course||"Room reservation"}</p><p>{booking.purpose}</p></>}
       {booking?.academic_series_id&&<div className="ops-academic-meta"><strong>{booking.academic_section} · Occurrence {booking.academic_occurrence_no}</strong>{role==="admin"&&<p>{assigned?assigned.display_name+(assigned.email?" · "+assigned.email:""):"Assigned instructor account no longer in active roster"}</p>}{booking.academic_confirmed_at&&<p>Session confirmed {formatCampusTime(booking.academic_confirmed_at)} PHT</p>}</div>}
+      {condition?.state==="restricted"&&r.status==="approved"&&Date.parse(r.ends_at)>now&&<p className="ops-reason">Assigned room is safety restricted. Follow campus safety instructions and check relocation status.</p>}
+      {booking?.original_room_id&&booking.room_assigned_from&&<p className="ops-muted">Reassigned from {roomName(s,booking.original_room_id)}. Current assignment effective {formatCampusTime(booking.room_assigned_from)} PHT.</p>}
+      {booking&&s.relocations?.some(x=>x.reservation_id===booking.id&&x.status==="pending")&&<div className="ops-actions"><Action onClick={()=>onNav("relocations")}>View relocation proposal</Action></div>}
       {r.release_requested_at&&!r.released_at&&<p className="ops-muted">Release requested {formatCampusTime(r.release_requested_at)} PHT</p>}
       {kind==="reservation"&&<div className="ops-actions">
         {role==="instructor"&&booking&&canConfirmClass(booking,now)&&<Action primary disabled={disable||!condition||condition.state==="restricted"} onClick={()=>showConfirm({kind:"confirm-academic",id:r.id,version:r.updated_at},"Confirm class session?","Confirm your current scheduled class. This does not certify room occupancy or release the booking.")}>Confirm session</Action>}
@@ -155,6 +159,7 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
     {s&&<p className="ops-updated">Last database snapshot: {formatCampusTime(s.server_time)} PHT · Revision {s.revision}</p>}
     {!s?<Panel title={state.status==="connecting"?"Loading campus records":"Room information unavailable"}><Empty>{state.status==="connecting"?"Retrieving your authorized records.":"No verified data is available. Refresh or contact campus support; no demo records will be displayed."}</Empty></Panel>:
     <>
+    {nav==="relocations"&&<RelocationPage snapshot={s} role={role} now={now} disabled={disable} store={store} confirm={showConfirm}/>}
     {nav==="map"&&<CampusMap snapshot={s} role={role} fresh={fresh} disabled={disable} interval={interval} renderRoom={renderRoom} timeControls={timeControls} confirm={showConfirm}/>}
     {nav==="directory"&&<Panel title="Campus directory" description="Find rooms by location, capacity and approved booking intervals. Physical observations older than 15 minutes are marked outdated.">
       {timeControls}

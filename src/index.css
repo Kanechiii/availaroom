@@ -14883,3 +14883,17 @@ html:has(.login-page) {
 .ops-academic-list,.ops-academic-records { display:grid; gap:12px; min-width:0; }
 .ops-academic-meta { display:grid; gap:5px; border-left:3px solid var(--line); padding:4px 10px; font-size:13px; color:var(--ink); overflow-wrap:anywhere; }
 @media(max-width:600px){.ops-academic-form {padding:12px;}}
+
+/* Emergency relocation: use the existing operations controls and colors. */
+.ops-relocation-form { max-width:none; background:var(--bg); padding:16px; border:1px solid var(--line); border-radius:var(--radius-md); }
+.ops-relocation-summary { display:grid; gap:6px; padding:12px; border:1px solid var(--line); border-radius:var(--radius-sm); font-size:13px; overflow-wrap:anywhere; }
+.ops-relocation-history,.ops-relocation-verification { display:grid; gap:12px; min-width:0; }
+.ops-relocation-history .ops-row-head>label { display:grid; gap:6px; font-size:13px; font-weight:700; min-width:0; }
+.ops-relocation-route { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:12px; padding:12px; border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--bg); }
+.ops-relocation-route div { display:grid; gap:5px; overflow-wrap:anywhere; }
+.ops-relocation-route small { color:var(--muted); font-size:12px; }
+.ops-relocation-route strong { font-size:14px; }
+.ops-relocation-check { display:flex !important; align-items:center; gap:10px; min-height:44px; font-size:13px; font-weight:600; line-height:1.5; }
+.ops-workspace .ops-relocation-check input[type=checkbox] { width:18px; min-width:18px; height:18px; min-height:18px; padding:0; accent-color:var(--burgundy); }
+.ops-relocation-verification { border-top:1px solid var(--line); padding-top:12px; }
+@media(max-width:600px){ .ops-relocation-form {padding:12px;} .ops-relocation-route {grid-template-columns:minmax(0,1fr);} .ops-relocation-route>span {transform:rotate(90deg);justify-self:start;} }

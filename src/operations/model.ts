@@ -10,11 +10,12 @@ export type RoomCondition = {room_id:string; state:ConditionState; observed_at:s
 export type ReservationStatus = "pending"|"approved"|"rejected"|"cancelled";
 export type Slot = {room_id:string; starts_at:string; ends_at:string};
 export type Task = Slot & {id:string; status:ReservationStatus; updated_at:string; release_requested_at:string|null; released_at:string|null};
-export type Reservation = Task & {course:string; purpose:string;academic_series_id?:string|null;academic_occurrence_no?:number|null;academic_section?:string|null;academic_confirmed_at?:string|null;academic_instructor_id?:string|null};
+export type Reservation = Task & {course:string; purpose:string;original_room_id?:string|null;room_assigned_from?:string|null;academic_series_id?:string|null;academic_occurrence_no?:number|null;academic_section?:string|null;academic_confirmed_at?:string|null;academic_instructor_id?:string|null};
 export type AcademicInstructor={id:string;display_name:string;email:string};
 export type InventoryAction = "building_edit"|"room_edit"|"room_deactivate"|"room_reactivate"|"building_map_pin"|"building_map_clear"|"flag"|"clear";
 export type InventoryEvent = {id:string;building_id:string|null;room_id:string|null;action:InventoryAction;reason:string|null;occurred_at:string};
-export type Snapshot = {server_time:string; revision:number; buildings:Building[]; rooms:Room[]; conditions:RoomCondition[]; reservations:Reservation[]; busy:Slot[]; tasks:Task[]; inventory_history?:InventoryEvent[];academic_instructors?:AcademicInstructor[]};
+export type Relocation = {id:string;reservation_id:string|null;source_room_id:string;destination_room_id:string;restriction_reason:string;starts_at:string;ends_at:string;created_at:string;status:"pending"|"completed"|"withdrawn";decided_at:string|null;current_booking:boolean};
+export type Snapshot = {server_time:string; revision:number; buildings:Building[]; rooms:Room[]; conditions:RoomCondition[]; reservations:Reservation[]; busy:Slot[]; tasks:Task[]; inventory_history?:InventoryEvent[];academic_instructors?:AcademicInstructor[];relocations?:Relocation[]};
 export type RequestInput = {p_room_id:string; p_request_key:string; p_starts_at:string; p_ends_at:string; p_course:string; p_purpose:string};
 export type BuildingInput = Pick<Building,"campus_name"|"code"|"name">;
 export type RoomInput = Pick<Room,"building_id"|"code"|"name"|"floor"|"capacity">;
@@ -23,6 +24,8 @@ export type BuildingEditArgs = {p_building_id:string;p_version:number;p_campus_n
 export type RoomEditArgs = {p_room_id:string;p_version:number;p_code:string;p_name:string;p_floor:number;p_capacity:number|null;p_active:boolean};
 export type MapPositionArgs = {p_building_id:string;p_version:number;p_x:number|null;p_y:number|null;p_verified:boolean};
 export type AcademicSeriesInput={p_series_id:string;p_instructor_id:string;p_room_id:string;p_starts_at:string;p_ends_at:string;p_course:string;p_section:string;p_weeks:number};
+export type RelocationProposalInput={p_proposal_id:string;p_reservation_id:string;p_expected_updated_at:string;p_destination_room_id:string;p_verified:boolean};
+export type RelocationConfirmationInput={p_proposal_id:string;p_source_version:number;p_destination_version:number;p_attested:boolean;p_active_source_cleared:boolean};
 export type Command =
   | {kind:"submit"; input:RequestInput}
   | {kind:"decide"; id:string; status:Exclude<ReservationStatus,"pending">; version:string}
@@ -35,7 +38,10 @@ export type Command =
   | {kind:"edit-room"; id:string; version:number; input:RoomEdit}
   | {kind:"map-position"; id:string; version:number; x:number|null; y:number|null; verified:boolean}
   | {kind:"publish-academic"; input:AcademicSeriesInput}
-  | {kind:"confirm-academic"; id:string; version:string};
+  | {kind:"confirm-academic"; id:string; version:string}
+  | {kind:"propose-relocation"; input:RelocationProposalInput}
+  | {kind:"confirm-relocation"; input:RelocationConfirmationInput}
+  | {kind:"withdraw-relocation"; id:string};
 export type OperationsGateway = {
   snapshot():Promise<Snapshot>;
   execute(command:Command):Promise<void>;
@@ -69,18 +75,29 @@ const validAcademicFields=(r:Record<string,unknown>)=>{
     &&str(r.academic_section)&&r.academic_section.trim().length>0&&str(r.academic_instructor_id)
     &&(r.academic_confirmed_at===null||(date(r.academic_confirmed_at)&&date(r.starts_at)&&date(r.ends_at)&&Date.parse(r.academic_confirmed_at)>=Date.parse(r.starts_at)&&Date.parse(r.academic_confirmed_at)<Date.parse(r.ends_at)));
 };
+const validAssignment=(r:Record<string,unknown>)=>{
+  const a=r.original_room_id,b=r.room_assigned_from;
+  if((a===undefined&&b===undefined)||(a===null&&b===null))return true;
+  return str(a)&&date(b)&&date(r.starts_at)&&date(r.ends_at)&&Date.parse(b)>=Date.parse(r.starts_at)&&Date.parse(b)<Date.parse(r.ends_at);
+};
+const relocation=(v:unknown)=>record(v)&&str(v.id)&&nullable(v.reservation_id,str)&&str(v.source_room_id)&&str(v.destination_room_id)&&v.source_room_id!==v.destination_room_id
+  &&str(v.restriction_reason)&&date(v.starts_at)&&date(v.ends_at)&&Date.parse(v.starts_at)<Date.parse(v.ends_at)&&date(v.created_at)
+  &&["pending","completed","withdrawn"].includes(String(v.status))&&typeof v.current_booking==="boolean"
+  &&(v.status==="pending"?v.decided_at===null:date(v.decided_at))&&!("proposed_by" in v)&&!("decided_by" in v)&&!("requester_id" in v);
 export function parseSnapshot(v:unknown):Snapshot {
   if (!record(v)||!date(v.server_time)||!integer(v.revision)||v.revision<0
     ||!rows(v.buildings,b=>record(b)&&texts(b,["id","campus_name","code","name"])&&typeof b.active==="boolean"&&date(b.created_at)&&validVersion(b.inventory_version)&&validMapFields(b))
     ||!rows(v.rooms,r=>record(r)&&texts(r,["id","building_id","code","name"])&&integer(r.floor)&&nullable(r.capacity,integer)&&typeof r.active==="boolean"&&date(r.created_at)&&validVersion(r.inventory_version))
     ||!rows(v.conditions,c=>record(c)&&str(c.room_id)&&["unknown","vacant","occupied","restricted"].includes(String(c.state))&&integer(c.version)&&c.version>=0&&nullable(c.observed_at,date)&&nullable(c.restriction_reason,str)&&date(c.updated_at))
-    ||!rows(v.reservations,r=>record(r)&&str(r.course)&&str(r.purpose)&&validAcademicFields(r)&&task(r))
+    ||!rows(v.reservations,r=>record(r)&&str(r.course)&&str(r.purpose)&&validAcademicFields(r)&&validAssignment(r)&&task(r))
     ||!rows(v.busy,slot)||!rows(v.tasks,task)||(v.inventory_history!==undefined&&!rows(v.inventory_history,inventoryEvent))
-    ||(v.academic_instructors!==undefined&&!rows(v.academic_instructors,i=>record(i)&&texts(i,["id","display_name","email"])))) throw new Error("Invalid operations snapshot");
+    ||(v.academic_instructors!==undefined&&!rows(v.academic_instructors,i=>record(i)&&texts(i,["id","display_name","email"])))
+    ||(v.relocations!==undefined&&!rows(v.relocations,relocation))) throw new Error("Invalid operations snapshot");
   return v as unknown as Snapshot;
 }
 export function assertSnapshotScope(snapshot:Snapshot,role:AppRole):Snapshot {
-  if ((role==="security"&&snapshot.reservations.length)||(role!=="admin"&&role!=="security"&&snapshot.tasks.length)||(role!=="admin"&&snapshot.inventory_history?.length)||(role!=="admin"&&snapshot.academic_instructors?.length)) throw {code:"42501",message:"OPERATIONS_FORBIDDEN"};
+  if ((role==="security"&&snapshot.reservations.length)||(role!=="admin"&&role!=="security"&&snapshot.tasks.length)||(role!=="admin"&&snapshot.inventory_history?.length)||(role!=="admin"&&snapshot.academic_instructors?.length)
+    ||snapshot.relocations?.some(r=>role==="security"?r.reservation_id!==null:r.reservation_id===null)) throw {code:"42501",message:"OPERATIONS_FORBIDDEN"};
   return snapshot;
 }
 export function manilaInstant(value:string):string|null {

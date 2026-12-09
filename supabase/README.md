@@ -250,3 +250,13 @@ notifications. This is an administrative scheduling workflow, not a
 life-safety response system; follow official campus emergency procedures.
 Proposed policies (same campus, capacity, 15-minute vacancy freshness)
 require institutional approval. No hosted changes were made.
+
+Dashboard: all four roles have a dedicated relocation view. Admin proposal
+forms list only approved, unexpired affected bookings and compatible active
+rooms, and require an explicit suitability acknowledgement. Security can
+record physical vacancy through the existing condition action, then attest
+communication and active-session source clearance before confirming. Owners
+see pending and completed relocation records and current reservation room.
+Initial snapshots show history; snapshot differences produce transient
+relocation alerts. The history is durable, but delivery/read acknowledgement
+is not implemented. Browser tests use isolated fictional records.

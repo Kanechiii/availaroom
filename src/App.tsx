@@ -8070,6 +8070,10 @@ function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)
       const old=before.conditions.find(x=>x.room_id===c.room_id);
       if(old&&old.version!==c.version)add(c.room_id+":"+c.version,"Room condition updated",c.room_id,conditionLabel(c,Date.parse(snapshot.server_time)),"Security");
     }
+    for(const x of snapshot.relocations??[]){
+      const old=before.relocations?.find(r=>r.id===x.id);
+      if(!old||old.status!==x.status)add("relocation:"+x.id+":"+x.status,x.status==="pending"?"Room relocation proposed":x.status==="completed"?"Room relocation confirmed":"Room relocation withdrawn",x.destination_room_id,x.status==="pending"?"Await Security verification. The current assignment is unchanged.":x.status==="completed"?"Check the updated room assignment.":"The proposed change was withdrawn.","Room Request");
+    }
     if(alerts.length)setNotifications(old=>[...alerts,...old.filter(n=>!alerts.some(a=>a.id===n.id))].slice(0,50));
   },[snapshot,role]);
   const navItems:NavItem[]=role==="student"||role==="instructor"?[
@@ -8078,10 +8082,12 @@ function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)
     {id:"reservations",icon:"calendar",label:role==="instructor"?"My bookings":"My reservations"},
     {id:"map",icon:"map",label:"Campus map"},
     ...(role==="instructor"?[{id:"academic",icon:"calendar" as const,label:"My class schedule"}]:[]),
+    {id:"relocations",icon:"warning",label:"My room relocations",badge:snapshot?.relocations?.filter(r=>r.status==="pending").length},
   ]:role==="security"?[
     {id:"queue",icon:"shield",label:"Verification queue",badge:snapshot?.tasks.filter(t=>t.release_requested_at&&!t.released_at&&t.status==="approved").length},
     {id:"directory",icon:"building",label:"Room inspections"},
     {id:"map",icon:"map",label:"Campus map"},
+    {id:"relocations",icon:"warning",label:"Relocation verification",badge:snapshot?.relocations?.filter(r=>r.status==="pending").length},
   ]:[
     {id:"reviews",icon:"list",label:"Reservation review",badge:snapshot?.reservations.filter(r=>r.status==="pending").length},
     {id:"directory",icon:"building",label:"Campus Directory"},
@@ -8089,10 +8095,11 @@ function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)
     {id:"inventory",icon:"plus",label:"Room inventory"},
     {id:"map",icon:"map",label:"Campus map"},
     {id:"academic",icon:"calendar",label:"Academic schedules"},
+    {id:"relocations",icon:"warning",label:"Room relocation",badge:snapshot?.relocations?.filter(r=>r.status==="pending").length},
   ];
   return <AppShell role={role} go={go} dark={dark} toggleTheme={toggleTheme} activeNav={nav} onNav={setNav} navItems={navItems}
     notifications={notifications} notificationTitle="Live room updates"
-    notificationActionLabel="View records" onOpenNotificationQueue={item=>setNav(item.category==="Security"?"directory":role==="security"?"queue":role==="admin"?"reviews":"reservations")}
+    notificationActionLabel="View records" onOpenNotificationQueue={item=>setNav(item.id.startsWith("relocation:")?"relocations":item.category==="Security"?"directory":role==="security"?"queue":role==="admin"?"reviews":"reservations")}
     onMarkNotificationRead={id=>setNotifications(old=>old.map(n=>n.id===id?{...n,read:true}:n))}
     onMarkAllNotificationsRead={()=>setNotifications(old=>old.map(n=>({...n,read:true})))}>
     <OperationsContent role={role} nav={nav} onNav={setNav} {...live} displayName={profileDisplayName(auth.user,undefined,"Campus account")}/>

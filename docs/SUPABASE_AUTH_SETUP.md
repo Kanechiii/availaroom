@@ -4,7 +4,7 @@ This guide sets up the authentication and authorization foundation in this branc
 
 **The repository changes do not create or connect a hosted Supabase project by themselves.** The school email domains, Microsoft tenant, provider credentials, and deployment URL must be confirmed by the project owner. Complete the staging checks below before treating sign-in as ready for real users.
 
-The existing room reservations, schedules, notifications, and profile preferences still include browser-side prototype data. This change does not turn those features into a persistent campus booking service.
+Room operations now have versioned database migrations and disposable integration coverage. Hosted acceptance is still required; follow [release readiness](RELEASE_READINESS.md) and the [staging rollout runbook](STAGING_DEPLOYMENT.md).
 
 ## What each part does
 
@@ -34,13 +34,13 @@ Keep staging and production configuration separate. A Google/Microsoft applicati
 
 ## 2. Apply the authentication migration
 
-For a new staging project, open **SQL Editor** and run the complete contents of:
+For a new staging project, follow the [reviewed migration replay procedure](STAGING_DEPLOYMENT.md#2-replay-and-verify-migrations), including the authentication foundation:
 
 ```text
 supabase/migrations/202612080001_auth_foundation.sql
 ```
 
-Review an existing project's schema before applying it: the migration creates named tables, policies, functions, and an Auth trigger. It is not designed to overwrite an unrelated existing `profiles` or `memberships` table. Run it as the trusted migration operator. If you later adopt the Supabase CLI, reconcile its migration history with migrations already applied through SQL Editor.
+Do not manually apply the foundation first when replaying the complete migration history. Review an existing project's schema before applying it: the migration creates named tables, policies, functions, and an Auth trigger. It is not designed to overwrite an unrelated existing `profiles` or `memberships` table. Run it as the trusted migration operator. If you later adopt the Supabase CLI, reconcile its migration history with migrations already applied through SQL Editor.
 
 **Do not run anything from `supabase/tests/` in a hosted Supabase project.** Those files create a disposable Auth fixture and test users. They are not application migrations.
 

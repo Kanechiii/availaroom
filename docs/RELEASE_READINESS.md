@@ -17,6 +17,10 @@ gap, not proof that the schema is absent. Seven later source migrations
 reports) were not recorded at this observation. The ledger alone cannot
 prove which SQL or policies are present. Recheck it at rollout time.
 
+The subsequent non-retryable stale-conflicts migration is also not recorded.
+A read-only catalog observation confirmed that the auth tables, auth trigger,
+and Realtime revision publication exist. This is not a complete schema diff.
+
 A dedicated active staging project was not present in the observed project
 list. Hosted security advisors reported two intentionally private RLS
 tables without client policies (informational) and disabled leaked-password
@@ -64,7 +68,7 @@ manual schema drift, confirm the project identity, or approve a deployment.
 
 1. Keep the current hosted project unchanged. Verify the candidate commit
    and its actual CI jobs. Review all source SQL, grants, RLS and functions.
-2. Provision a new dedicated staging project with approved access and
+2. Follow the [staging rollout runbook](STAGING_DEPLOYMENT.md). Provision a new dedicated staging project with approved access and
    fictional records only. Configure the pinned toolchain, public browser
    values, provider redirects, TOTP, and SMTP following
    [Auth setup](SUPABASE_AUTH_SETUP.md). Do not reuse production credentials.

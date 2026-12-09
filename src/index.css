@@ -1703,14 +1703,11 @@ html:has(.login-page) {
   padding-top: 16px;
   border-top: 1px solid var(--line);
   display: flex;
-  align-items: stretch;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
   min-width: 0;
 }
-.login-help-trigger,
-.login-policy-group {
+.login-help-trigger {
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
   background: var(--bg);
@@ -1722,7 +1719,7 @@ html:has(.login-page) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 1 1 150px;
+  flex: 0 1 auto;
   gap: 7px;
   padding: 8px 12px;
   min-height: 44px;
@@ -1744,61 +1741,22 @@ html:has(.login-page) {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.login-policy-group {
-  flex: 1 1 176px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: stretch;
-  padding: 0;
-}
-.login-policy-action {
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-pill);
-  padding: 8px 9px;
-  min-width: 0;
-  min-height: 44px;
-  font: inherit;
-  font-size: 12px;
-  line-height: 1.35;
-  font-weight: 700;
-  text-align: center;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  color: var(--ink);
-  cursor: pointer;
-  transition: background-color 180ms ease-out, color 180ms ease-out;
-}
-.login-policy-action + .login-policy-action {
-  border-left: 1px solid var(--line);
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-}
-.login-policy-action:first-child {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-}
-.login-help-trigger:hover,
-.login-policy-action:hover {
-  background: var(--soft);
-}
 .login-help-trigger:hover {
+  background: var(--soft);
   border-color: var(--burgundy);
 }
 .login-help-trigger:active {
   scale: 0.98;
 }
-.login-help-trigger:focus-visible,
-.login-policy-action:focus-visible {
+.login-help-trigger:focus-visible {
   outline: 2px solid var(--burgundy);
   outline-offset: -3px;
 }
-.theme-dark .login-help-trigger:focus-visible,
-.theme-dark .login-policy-action:focus-visible {
+.theme-dark .login-help-trigger:focus-visible {
   outline-color: #e0b85c;
 }
 @media (prefers-reduced-motion: reduce) {
-  .login-help-trigger, .login-policy-action { transition: none; }
+  .login-help-trigger { transition: none; }
   .login-help-trigger:active { scale: 1; }
 }
 .login-dialog {
@@ -4989,18 +4947,8 @@ html:has(.login-page) {
     min-height: 54px;
     font-size: 16px;
   }
-  .login-help-bar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
-  }
-  .login-help-trigger,
-  .login-policy-group {
-    flex: 0 0 auto;
+  .login-help-trigger {
     width: 100%;
-  }
-  .login-help-trigger,
-  .login-policy-action {
     min-height: 46px;
     font-size: 13px;
   }

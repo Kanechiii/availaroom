@@ -226,27 +226,23 @@ try{
     const footerErrors=await execute(()=>{
       const errors=[];
       const bar=document.querySelector(".login-help-bar");
-      const group=bar?.querySelector(".login-policy-group");
       const help=bar?.querySelector(".login-help-trigger");
-      const actions=[...group?.querySelectorAll("button")??[]];
-      if(!bar||!group||!help||actions.length!==2)return ["Missing grouped login controls"];
+      if(!bar||!help||bar.querySelectorAll("button").length!==1)return ["Expected one sign-in help control"];
       const rect=e=>e.getBoundingClientRect();
-      const bounds=rect(bar);
-      for(const button of [help,...actions]){
-        const b=rect(button);
-        if(b.height<43||b.width<43)errors.push("Undersized touch target: "+button.textContent.trim());
-        if(b.left<bounds.left-1||b.right>bounds.right+1||b.left< -1||b.right>innerWidth+1)errors.push("Footer button outside container");
-        if(button.scrollWidth>button.clientWidth+1)errors.push("Footer button text overflow");
-      }
-      const a=rect(help),b=rect(group);
-      if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1)errors.push("Help and policy controls overlap");
+      const bounds=rect(bar),b=rect(help);
+      if(help.textContent.trim()!=="Need help signing in?")errors.push("Incorrect help button label");
+      if(b.height<43||b.width<43)errors.push("Undersized help touch target");
+      if(b.left<bounds.left-1||b.right>bounds.right+1||b.left< -1||b.right>innerWidth+1)errors.push("Help button outside container");
+      if(help.scrollWidth>help.clientWidth+1)errors.push("Help button text overflow");
+      if(Math.abs((b.left+b.right)-(bounds.left+bounds.right))>2)errors.push("Help button not centered");
+      if(document.querySelector(".login-policy-group,.login-policy-action")||/Account privacy|Access policy/i.test(bar.textContent))errors.push("Removed policy controls still present");
       if(document.documentElement.scrollWidth>innerWidth+1||document.body.scrollWidth>innerWidth+1)errors.push("Login page horizontal overflow");
       if(document.querySelector(".login-privacy,.login-campus-note"))errors.push("Removed login footer copy still present");
       if(document.querySelector(".login-card").textContent.includes("Your access level is assigned by an administrator after your identity is verified"))errors.push("Removed sign-in statement still present");
       return errors;
     });
     assert.deepEqual(footerErrors,[],"Login footer layout at "+width);
-    for(const [selector,label] of [[".login-help-trigger","Sign-in help and account recovery"],[".login-policy-action:first-child","Account privacy"],[".login-policy-action:last-child","Access policy"]]){
+    for(const [selector,label] of [[".login-help-trigger","Sign-in help and account recovery"]]){
       // On short screens the footer may be below the fold. Scroll it into view
       // and verify real hit-testing before using WebDriver's native click.
       await execute(s=>document.querySelector(s).scrollIntoView({block:"center",inline:"nearest",behavior:"instant"}),selector);
@@ -264,7 +260,7 @@ try{
       await waitFor(async()=>!await present(".login-dialog"),label+" closes");
       assert.equal(await execute(s=>document.activeElement===document.querySelector(s),selector),true,"Focus restored to "+label);
     }
-    console.log("PASS login help and policy group at "+width+"x"+height);
+    console.log("PASS simplified login help footer at "+width+"x"+height);
   }
   const logs=await wd("/log","POST",{type:"browser"});
   assert.deepEqual(logs.filter(log=>log.level==="SEVERE"&&log.source==="javascript"),[],"No uncaught JavaScript errors");

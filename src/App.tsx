@@ -1315,7 +1315,7 @@ function Login({
   const [capsLock, setCapsLock] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [helpDialog, setHelpDialog] = useState<"help" | "privacy" | "terms" | null>(null);
+  const [helpDialog, setHelpDialog] = useState<"help" | null>(null);
   const [helpTab, setHelpTab] = useState<"reset" | "access" | "support">("reset");
   const [resetEmail, setResetEmail] = useState("");
   const [resetSent, setResetSent] = useState(false);
@@ -1764,14 +1764,6 @@ function Login({
               <Icon name="help" size={16} />
               <span>Need help signing in?</span>
             </button>
-            <div className="login-policy-group" role="group" aria-label="Account information">
-              <button type="button" className="login-policy-action" onClick={() => setHelpDialog("privacy")}>
-                Account privacy
-              </button>
-              <button type="button" className="login-policy-action" onClick={() => setHelpDialog("terms")}>
-                Access policy
-              </button>
-            </div>
           </div>
         </form>
       </div>
@@ -1924,76 +1916,6 @@ function Login({
         </div>
       )}
 
-      {(helpDialog === "privacy" || helpDialog === "terms") && (
-        <div className="modal-backdrop" onMouseDown={() => setHelpDialog(null)}>
-          <div
-            ref={dialogRef}
-            tabIndex={-1}
-            className="booking-modal login-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-label={helpDialog === "privacy" ? "Account privacy" : "Access policy"}
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <button
-              className="modal-close"
-              type="button"
-              onClick={() => setHelpDialog(null)}
-              aria-label="Close dialog"
-            >
-              <Icon name="close" />
-            </button>
-            <span className="modal-priority-chip">AvailaRoom Account Information</span>
-            <h2>{helpDialog === "privacy" ? "Account privacy" : "Access policy"}</h2>
-            <div className="help-guide-list">
-              {helpDialog === "privacy" ? (
-                <>
-                  <div className="help-guide-item">
-                    <b>Sign-in information</b>
-                    <p>
-                      Your sign-in method establishes your account identity. AvailaRoom uses your
-                      account identifier and assigned access to decide which dashboard you can open.
-                    </p>
-                  </div>
-                  <div className="help-guide-item">
-                    <b>Questions about your data</b>
-                    <p>
-                      Ask your institution for its official privacy notice, retention policy, and
-                      verified privacy support contact before using the service with personal campus
-                      data.
-                    </p>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="help-guide-item">
-                    <b>Approved campus access</b>
-                    <p>
-                      Access is limited to accounts approved by an AvailaRoom administrator. Your
-                      role is assigned to your account and cannot be selected at sign-in.
-                    </p>
-                  </div>
-                  <div className="help-guide-item">
-                    <b>Protect your session</b>
-                    <p>
-                      Use your own account, keep verification codes private, and sign out when you
-                      finish on a shared device. Contact your administrator if your account may have
-                      been compromised.
-                    </p>
-                  </div>
-                </>
-              )}
-            </div>
-            <button
-              type="button"
-              className="btn btn-primary modal-submit"
-              onClick={() => setHelpDialog(null)}
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

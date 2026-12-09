@@ -13976,6 +13976,8 @@ html:has(.login-page) {
 }
 .mfa-enrollment { min-width: 0; }
 .mfa-manual-key { margin-top: 8px; }
+/* Explicitly remove closed disclosure content from the layout and hit testing. */
+.mfa-manual-key:not([open]) > :not(summary) { display: none; }
 .mfa-manual-key summary {
   display: list-item;
   width: fit-content;

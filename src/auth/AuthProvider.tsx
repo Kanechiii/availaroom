@@ -20,6 +20,9 @@ type AuthContextValue = AuthState &
     | "updatePassword"
     | "signOut"
     | "refreshAccess"
+    | "getMfaOptions"
+    | "enrollMfa"
+    | "verifyMfa"
   >;
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -35,6 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         !current.user ||
         current.busy ||
         current.status === "recovery" ||
+        current.status === "mfa-required" ||
         current.status === "loading" ||
         current.status === "checking-access"
       )
@@ -60,6 +64,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         updatePassword: store.updatePassword,
         signOut: store.signOut,
         refreshAccess: store.refreshAccess,
+        getMfaOptions: store.getMfaOptions,
+        enrollMfa: store.enrollMfa,
+        verifyMfa: store.verifyMfa,
       }}
     >
       {children}

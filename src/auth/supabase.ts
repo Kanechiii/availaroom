@@ -51,6 +51,39 @@ export function createAuthGateway(config: AuthConfig): AuthGateway {
       if (error) throw error;
       return data;
     },
+    async getAssuranceLevel() {
+      const { data, error } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (error) throw error;
+      return data.currentLevel;
+    },
+    async getMfaOptions() {
+      const { data, error } = await client.auth.mfa.listFactors();
+      if (error) throw error;
+      return {
+        totp: data.totp.filter((factor) => factor.status === "verified").map((factor) => ({
+          id: factor.id, name: factor.friendly_name || "Authenticator app",
+        })),
+        otherVerified: data.all.some((factor) => factor.status === "verified" && factor.factor_type !== "totp"),
+      };
+    },
+    async enrollTotp() {
+      // Never replace an existing verified factor from a first-factor session.
+      const { data: factors, error: listError } = await client.auth.mfa.listFactors();
+      if (listError) throw listError;
+      if (factors.all.some((factor) => factor.status === "verified")) throw { code: "mfa_existing_factor" };
+      // Explicit setup restarts abandoned, unverified TOTP enrollment only.
+      for (const factor of factors.all.filter((factor) => factor.status === "unverified" && factor.factor_type === "totp")) {
+        const { error } = await client.auth.mfa.unenroll({ factorId: factor.id });
+        if (error) throw error;
+      }
+      const { data, error } = await client.auth.mfa.enroll({ factorType: "totp", friendlyName: "AvailaRoom authenticator" });
+      if (error) throw error;
+      return { factorId: data.id, setupKey: data.totp.secret };
+    },
+    async verifyTotp(factorId, code) {
+      const { error } = await client.auth.mfa.challengeAndVerify({ factorId, code });
+      if (error) throw error;
+    },
     async exchangeCode(code) {
       const { error } = await client.auth.exchangeCodeForSession(code);
       if (error) throw error;

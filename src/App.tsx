@@ -14,6 +14,7 @@ import { useAuth } from "./auth/AuthProvider";
 import type { AuthUser } from "./auth/types";
 import { cleanDisplayName, profileDisplayName } from "./auth/displayName";
 import { resolveAuthScreen, type RequestedScreen } from "./auth/screen";
+import { StaffMfa } from "./auth/StaffMfa";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import qcuMainBuilding from "./assets/qcu-main-building.jpg";
 import qcuAdminBuilding from "./assets/qcu-admin-building.jpg";
@@ -1327,7 +1328,8 @@ function Login({
     auth.status === "pending" ||
     auth.status === "suspended" ||
     (auth.status === "error" && auth.user !== null);
-  const showSignIn = !isRecovery && !checking && !needsAccess && auth.status !== "active";
+  const needsMfa = auth.status === "mfa-required";
+  const showSignIn = !isRecovery && !checking && !needsAccess && !needsMfa && auth.status !== "active";
   const disabled = auth.busy || checking || auth.status === "unconfigured";
   const displayedError = formError ?? auth.error;
 
@@ -1443,7 +1445,9 @@ function Login({
     setResetSent(await auth.requestPasswordReset(resetEmail.trim()));
   };
 
-  const heading = isRecovery
+  const heading = needsMfa
+    ? "Verify your staff account"
+    : isRecovery
     ? "Choose a new password"
     : checking
       ? "Checking your access"
@@ -1539,9 +1543,11 @@ function Login({
           <div className="login-heading">
             <h1>{heading}</h1>
             <p>
-              {isRecovery
-                ? "Set a new password for your AvailaRoom email account."
-                : "Use the account approved by your campus administrator."}
+              {needsMfa
+                ? "Complete two-step verification to access your assigned dashboard."
+                : isRecovery
+                  ? "Set a new password for your AvailaRoom email account."
+                  : "Students, instructors, security and administrative personnel sign in with their approved campus account."}
             </p>
           </div>
 
@@ -1598,6 +1604,11 @@ function Login({
                 Sign out
               </button>
             </div>
+          )}
+
+          {needsMfa && (
+            <StaffMfa busy={auth.busy} getOptions={auth.getMfaOptions}
+              enroll={auth.enrollMfa} verify={auth.verifyMfa} signOut={auth.signOut} />
           )}
 
           {auth.status === "active" && (

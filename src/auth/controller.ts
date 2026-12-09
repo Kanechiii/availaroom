@@ -1,7 +1,7 @@
 import type { AuthConfig } from "./config";
 import { readCallback } from "./config";
 import { errorCode, publicAuthError } from "./errors";
-import type { AuthGateway, AuthState, Membership } from "./types";
+import { requiresStaffMfa, type AuthGateway, type AuthState, type Membership, type MfaOptions, type MfaEnrollment } from "./types";
 
 const roles = new Set(["student", "instructor", "security", "admin"]);
 function validMembership(value: Membership, userId: string) {
@@ -124,7 +124,18 @@ export class AuthController {
       if (!membership) this.set({ status: "pending", role: null });
       else if (!validMembership(membership, user.id)) throw { code: "invalid_membership" };
       else if (membership.status === "suspended") this.set({ status: "suspended", role: null });
-      else this.set({ status: "active", role: membership.role });
+      else {
+        if (requiresStaffMfa(membership.role)) {
+          if (this.state.role !== membership.role) this.set({ status: "checking-access", role: null });
+          const assurance = await this.gateway.getAssuranceLevel();
+          if (version !== this.epoch) return;
+          if (assurance !== "aal2") {
+            this.set({ status: "mfa-required", role: null });
+            return;
+          }
+        }
+        this.set({ status: "active", role: membership.role });
+      }
     } catch (error) {
       if (version !== this.epoch) return;
       if (
@@ -187,6 +198,44 @@ export class AuthController {
         throw { code: "bad_oauth_callback" };
       // No caller-controlled return/next URL is accepted.
       this.browser.navigate(url.href);
+    });
+  };
+
+  private mfaUserId = () => this.state.status === "mfa-required" ? this.state.user?.id : undefined;
+
+  getMfaOptions = async (): Promise<MfaOptions | null> => {
+    const userId = this.mfaUserId();
+    if (!userId) return null;
+    let options: MfaOptions | null = null;
+    await this.action(async () => {
+      const result = await this.gateway!.getMfaOptions();
+      if (this.mfaUserId() === userId) options = result;
+    });
+    return options;
+  };
+
+  enrollMfa = async (): Promise<MfaEnrollment | null> => {
+    const userId = this.mfaUserId();
+    if (!userId) return null;
+    let enrollment: MfaEnrollment | null = null;
+    await this.action(async () => {
+      const result = await this.gateway!.enrollTotp();
+      if (this.mfaUserId() === userId) enrollment = result;
+    });
+    return enrollment;
+  };
+
+  verifyMfa = async (factorId: string, code: string): Promise<boolean> => {
+    const userId = this.mfaUserId();
+    if (!userId) return false;
+    return this.action(async () => {
+      if (!factorId || !/^\d{6}$/.test(code)) throw { code: "mfa_invalid_code" };
+      await this.gateway!.verifyTotp(factorId, code);
+      if (this.mfaUserId() !== userId) return;
+      // Never unlock from a successful challenge alone. Revalidate identity,
+      // database membership and the actual session assurance level.
+      await this.refreshAccess();
+      if (this.state.status === "mfa-required") throw { code: "mfa_not_verified" };
     });
   };
 

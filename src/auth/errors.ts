@@ -65,6 +65,10 @@ export function publicAuthError(
   ) {
     return "This sign-in method is unavailable. Try another method or contact your administrator.";
   }
+  if (["mfa_invalid_code", "mfa_verification_failed", "mfa_challenge_expired", "mfa_not_verified"].includes(code)) {
+    return "Verification failed. Enter the current six-digit authenticator code and try again.";
+  }
+  if (code === "mfa_existing_factor") return "An authenticator is already configured. Check your existing devices or contact your administrator.";
   if (["weak_password", "same_password"].includes(code))
     return "Choose a different password with at least 12 characters that meets the account security policy.";
   if (["TypeError", "AbortError", "TimeoutError", "AuthRetryableFetchError"].includes(code)) {

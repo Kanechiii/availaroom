@@ -25,6 +25,10 @@ function fixture(href = config.appUrl) {
   const gateway = {
     getUser: vi.fn<AuthGateway["getUser"]>().mockResolvedValue(null),
     getMembership: vi.fn<AuthGateway["getMembership"]>().mockResolvedValue(null),
+    getAssuranceLevel: vi.fn<AuthGateway["getAssuranceLevel"]>().mockResolvedValue("aal2"),
+    getMfaOptions: vi.fn<AuthGateway["getMfaOptions"]>().mockResolvedValue({ totp: [], otherVerified: false }),
+    enrollTotp: vi.fn<AuthGateway["enrollTotp"]>().mockResolvedValue({ factorId: "fixture-factor", setupKey: "fictional-enrollment-key" }),
+    verifyTotp: vi.fn<AuthGateway["verifyTotp"]>().mockResolvedValue(undefined),
     exchangeCode: vi.fn<AuthGateway["exchangeCode"]>().mockResolvedValue(undefined),
     signIn: vi.fn<AuthGateway["signIn"]>().mockResolvedValue(undefined),
     oauthUrl: vi
@@ -402,5 +406,91 @@ describe("dashboard transitions and profile names", () => {
     expect(profileDisplayName(namedUser, "My Chosen Name", "Demo Name")).toBe("My Chosen Name");
     expect(profileDisplayName(user, undefined, "Demo Name")).toBe("AvailaRoom user");
     expect(profileDisplayName(null, "Unrelated User", "Demo Name")).toBe("Demo Name");
+  });
+});
+
+describe("staff sign-in and mandatory step-up", () => {
+  it.each(["google", "azure"] as const)("routes an approved instructor from %s straight to the instructor dashboard", async (provider) => {
+    const {store,gateway}=fixture(config.callbackUrl+"?code="+provider);
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getMembership.mockResolvedValue({...membership,role:"instructor"});
+    await store.start();
+    expect(resolveAuthScreen(store.getSnapshot(),"login")).toBe("instructor");
+    expect(gateway.getAssuranceLevel).not.toHaveBeenCalled();
+  });
+  it.each(["security","admin"] as const)("blocks %s at first factor and unlocks only after verified assurance", async (role) => {
+    const {store,gateway}=fixture(config.callbackUrl+"?code=staff");
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getMembership.mockResolvedValue({...membership,role});
+    gateway.getAssuranceLevel.mockResolvedValue("aal1");
+    await store.start();
+    expect(store.getSnapshot()).toMatchObject({status:"mfa-required",role:null});
+    expect(resolveAuthScreen(store.getSnapshot(),role)).toBe("login");
+    expect(await store.getMfaOptions()).toEqual({totp:[],otherVerified:false});
+    expect(await store.enrollMfa()).toEqual({factorId:"fixture-factor",setupKey:"fictional-enrollment-key"});
+    expect(await store.verifyMfa("fixture-factor","bad")).toBe(false);
+    expect(gateway.verifyTotp).not.toHaveBeenCalled();
+    expect(await store.verifyMfa("fixture-factor","123456")).toBe(false);
+    expect(store.getSnapshot().role).toBeNull();
+    gateway.verifyTotp.mockRejectedValueOnce({code:"mfa_verification_failed",message:"private detail"});
+    expect(await store.verifyMfa("fixture-factor","123456")).toBe(false);
+    expect(store.getSnapshot().error).not.toContain("private detail");
+    gateway.getAssuranceLevel.mockResolvedValue("aal2");
+    expect(await store.verifyMfa("fixture-factor","123456")).toBe(true);
+    expect(resolveAuthScreen(store.getSnapshot(),"login")).toBe(role);
+  });
+  it("fails closed when assurance cannot be checked, even with an approved admin membership", async () => {
+    const {store,gateway}=fixture();
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getMembership.mockResolvedValue({...membership,role:"admin"});
+    gateway.getAssuranceLevel.mockRejectedValue(new Error("private network detail"));
+    await store.start();
+    expect(store.getSnapshot()).toMatchObject({status:"error",role:null});
+  });
+  it("rechecks membership after a second factor and refuses a newly suspended account", async () => {
+    const {store,gateway}=fixture();
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getMembership.mockResolvedValue({...membership,role:"security"});
+    gateway.getAssuranceLevel.mockResolvedValue("aal1");
+    await store.start();
+    gateway.getMembership.mockResolvedValue({...membership,role:"security",status:"suspended"});
+    gateway.getAssuranceLevel.mockResolvedValue("aal2");
+    await store.verifyMfa("fixture-factor","123456");
+    expect(store.getSnapshot()).toMatchObject({status:"suspended",role:null});
+  });
+  it("does not allow a non-staff session to initiate the staff challenge", async () => {
+    const {store,gateway}=fixture();
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getMembership.mockResolvedValue(membership);
+    await store.start();
+    expect(await store.getMfaOptions()).toBeNull();
+    expect(await store.enrollMfa()).toBeNull();
+    expect(await store.verifyMfa("fixture-factor","123456")).toBe(false);
+    expect(gateway.enrollTotp).not.toHaveBeenCalled();
+    expect(gateway.verifyTotp).not.toHaveBeenCalled();
+  });
+  it("blocks staff access when a session falls back to aal1", async () => {
+    const {store,gateway}=fixture();
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getMembership.mockResolvedValue({...membership,role:"admin"});
+    await store.start();
+    expect(store.getSnapshot().role).toBe("admin");
+    gateway.getAssuranceLevel.mockResolvedValue("aal1");
+    await store.refreshAccess();
+    expect(store.getSnapshot()).toMatchObject({status:"mfa-required",role:null});
+  });
+  it("ignores late enrollment after a sign-out event", async () => {
+    const {store,gateway,event}=fixture();
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getMembership.mockResolvedValue({...membership,role:"security"});
+    gateway.getAssuranceLevel.mockResolvedValue("aal1");
+    await store.start();
+    let finish!: (value: {factorId:string;setupKey:string}) => void;
+    gateway.enrollTotp.mockReturnValue(new Promise(resolve=>{finish=resolve;}));
+    const pending=store.enrollMfa();
+    event("SIGNED_OUT");
+    finish({factorId:"old-factor",setupKey:"fictional-old-key"});
+    expect(await pending).toBeNull();
+    expect(store.getSnapshot()).toMatchObject({status:"signed-out",role:null,user:null});
   });
 });

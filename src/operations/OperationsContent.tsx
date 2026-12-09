@@ -158,6 +158,7 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
     {state.notice&&<AuthNoticeToast key={state.notice.id} variant={state.notice.variant} message={state.notice.message}/>}
     {state.busy&&<p className="ops-status" role="status">Saving and refreshing records…</p>}
     {(state.failure||stale||state.status==="offline")&&<div className="ops-status ops-warning" role="alert">{state.status==="offline"?"You are offline. Changes are disabled.":stale?"The last information is outdated. Refresh before making changes.":errorText(state)}{s?" Last successful snapshot: "+formatCampusTime(s.server_time)+" PHT.":""}</div>}
+    {(state.failure||stale||state.status==="offline"||state.status==="polling")&&<details className="ops-status"><summary>Connection diagnostics</summary><p className="ops-muted">Share these session-only counters with campus support if needed. They contain no account or reservation details.</p><pre className="ops-muted" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(store.diagnostics(),null,2)}</pre></details>}
     {s&&<p className="ops-updated">Last database snapshot: {formatCampusTime(s.server_time)} PHT · Revision {s.revision}</p>}
     {!s?<Panel title={state.status==="connecting"?"Loading campus records":"Room information unavailable"}><Empty>{state.status==="connecting"?"Retrieving your authorized records.":"No verified data is available. Refresh or contact campus support; no demo records will be displayed."}</Empty></Panel>:
     <>

@@ -2578,6 +2578,16 @@ function AppShell({
   const [expandedNotifId, setExpandedNotifId] = useState<string | null>(null);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [profileModal, setProfileModal] = useState<"edit" | "settings" | null>(null);
+  const profileTrigger = useRef<HTMLButtonElement>(null);
+  const profileDialog = useRef<HTMLDialogElement>(null);
+  const navigationTrigger = useRef<HTMLButtonElement>(null);
+  const mainContent = useRef<HTMLElement>(null);
+  const focusMain = () => mainContent.current?.focus({ preventScroll: true });
+  const closeProfileBackdrop = (event: React.MouseEvent<HTMLDialogElement>) => {
+    if (event.target !== event.currentTarget) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) setProfileModal(null);
+  };
   const [userProfile, setUserProfile] = useState<UserProfileOverride>(() =>
     loadStoredProfile(role, auth.user, auth.prototypePreview),
   );
@@ -2650,14 +2660,31 @@ function AppShell({
     reader.readAsDataURL(file);
   };
 
+  // A native modal makes the background inert, including keyboard and assistive
+  // technology interaction. Return focus to the persistent disclosure trigger,
+  // not the menu button that is removed when the dialog opens.
+  useEffect(() => {
+    if (!profileModal) return;
+    const dialog = profileDialog.current;
+    if (!dialog) return;
+    if (!dialog.open) dialog.showModal();
+    dialog.querySelector<HTMLButtonElement>(".modal-close")?.focus();
+    return () => {
+      if (dialog.open) dialog.close();
+      profileTrigger.current?.focus({ preventScroll: true });
+    };
+  }, [profileModal]);
+
   useEffect(() => {
     if (!sideOpen && !notifOpen && !profileMenuOpen && !profileModal) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !profileModal && !event.defaultPrevented) {
+        if (profileMenuOpen) profileTrigger.current?.focus({ preventScroll: true });
+        else if (sideOpen) navigationTrigger.current?.focus({ preventScroll: true });
+        else if (notifOpen) document.querySelector<HTMLButtonElement>(".notif-trigger")?.focus({ preventScroll: true });
         setSideOpen(false);
         setNotifOpen(false);
         setProfileMenuOpen(false);
-        setProfileModal(null);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -2666,9 +2693,11 @@ function AppShell({
 
   return (
     <div className="app-shell">
+      <a className="dashboard-skip-link" href="#dashboard-main" onClick={event => { event.preventDefault(); focusMain(); }}>Skip to dashboard content</a>
       <header className="app-header">
         <button
           className="icon-btn side-toggle"
+          ref={navigationTrigger}
           type="button"
           onClick={() => {
             setSideOpen(!sideOpen);
@@ -2718,6 +2747,7 @@ function AppShell({
           <div className="profile-menu-wrap">
             <button
               type="button"
+              ref={profileTrigger}
               className={`profile-chip profile-chip-btn ${profileMenuOpen ? "open" : ""}`}
               onClick={() => {
                 setProfileMenuOpen(!profileMenuOpen);
@@ -2725,7 +2755,8 @@ function AppShell({
                 setSideOpen(false);
               }}
               aria-expanded={profileMenuOpen}
-              aria-label="Open profile menu"
+              aria-label="Account options"
+              aria-controls={profileMenuOpen ? "dashboard-account-options" : undefined}
               title={userProfile.name}
             >
               <span className="profile-avatar">
@@ -2742,7 +2773,7 @@ function AppShell({
               <Icon name="chevron" size={14} className="profile-chip-caret" />
             </button>
             {profileMenuOpen && (
-              <div className="profile-menu-panel" role="menu" aria-label="Account menu">
+              <div id="dashboard-account-options" className="profile-menu-panel" role="group" aria-label="Account options">
                 <div className="profile-menu-head">
                   <span className="profile-avatar large">
                     {userProfile.photo ? (
@@ -2758,13 +2789,13 @@ function AppShell({
                   </div>
                 </div>
                 <div className="profile-menu-list">
-                  <button type="button" role="menuitem" onClick={openEditProfile}>
+                  <button type="button" onClick={openEditProfile}>
                     <Icon name="user" size={16} />
                     <span>Profile</span>
                   </button>
                   <button
                     type="button"
-                    role="menuitem"
+                   
                     onClick={() => {
                       setProfileMenuOpen(false);
                       setProfileModal("settings");
@@ -2777,7 +2808,7 @@ function AppShell({
                 <div className="profile-menu-foot">
                   <button
                     type="button"
-                    role="menuitem"
+                   
                     className="logout-item"
                     onClick={() => {
                       setProfileMenuOpen(false);
@@ -2817,6 +2848,7 @@ function AppShell({
               onClick={() => {
                 setSideOpen(false);
                 onNav(link.id);
+                focusMain();
               }}
               aria-current={activeNav === link.id ? "page" : undefined}
             >
@@ -2834,14 +2866,14 @@ function AppShell({
           </button>
         </div>
       </aside>
-      <main className="workspace" data-screen={role}>
+      <main id="dashboard-main" ref={mainContent} tabIndex={-1} className="workspace" data-screen={role}>
         <ManilaClock />
         {children}
       </main>
       {sideOpen && (
         <button
           className="sidebar-scrim"
-          onClick={() => setSideOpen(false)}
+          onClick={() => { setSideOpen(false); navigationTrigger.current?.focus({ preventScroll: true }); }}
           aria-label="Close navigation"
         />
       )}
@@ -2962,9 +2994,12 @@ function AppShell({
       )}
 
       {profileModal === "edit" && (
-        <div className="modal-backdrop" onMouseDown={() => setProfileModal(null)}>
+        <dialog ref={profileDialog} className="booking-modal profile-modal accessible-profile-dialog"
+          aria-label="Edit profile"
+          onCancel={event => { event.preventDefault(); setProfileModal(null); }}
+          onClick={closeProfileBackdrop}
+        >
           <form
-            className="booking-modal profile-modal"
             onSubmit={(e) => {
               e.preventDefault();
               const cleaned = cleanDisplayName(draftName);
@@ -3007,7 +3042,7 @@ function AppShell({
                 <label className="btn btn-soft profile-upload-btn">
                   <Icon name="plus" size={15} />
                   <span>{draftPhoto ? "Change photo" : "Add photo"}</span>
-                  <input type="file" accept="image/*" onChange={handlePhotoUpload} hidden />
+                  <input className="profile-photo-input" type="file" accept="image/*" onChange={handlePhotoUpload} />
                 </label>
                 {draftPhoto && (
                   <button
@@ -3056,18 +3091,15 @@ function AppShell({
               Save changes
             </button>
           </form>
-        </div>
+        </dialog>
       )}
 
       {profileModal === "settings" && (
-        <div className="modal-backdrop" onMouseDown={() => setProfileModal(null)}>
-          <div
-            className="booking-modal profile-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Account settings"
-            onMouseDown={(e) => e.stopPropagation()}
-          >
+        <dialog ref={profileDialog} className="booking-modal profile-modal accessible-profile-dialog"
+          aria-label="Account settings"
+          onCancel={event => { event.preventDefault(); setProfileModal(null); }}
+          onClick={closeProfileBackdrop}
+        >
             <button
               type="button"
               className="modal-close"
@@ -3107,8 +3139,7 @@ function AppShell({
             >
               Done
             </button>
-          </div>
-        </div>
+        </dialog>
       )}
 
       {profileSavedMsg && (

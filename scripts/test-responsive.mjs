@@ -107,8 +107,41 @@ async function click(selector){
   const element=await wd("/element","POST",{using:"css selector",value:selector});
   await wd("/element/"+element["element-6066-11e4-a52e-4f735466cecf"]+"/click","POST",{});
 }
-async function escape(){
-  await wd("/actions","POST",{actions:[{type:"key",id:"keyboard",actions:[{type:"keyDown",value:"\uE00C"},{type:"keyUp",value:"\uE00C"}]}]});
+async function key(value){
+  await wd("/actions","POST",{actions:[{type:"key",id:"keyboard",actions:[{type:"keyDown",value},{type:"keyUp",value}]}]});
+}
+async function escape(){await key("\uE00C");}
+async function inspectKeyboardAccountDialogs(){
+  // Native keyboard navigation, not JavaScript clicks or simulated DOM key events.
+  await click(".profile-chip-btn");
+  await waitFor(()=>visible(".profile-menu-panel"),"account disclosure");
+  assert.equal(await execute(()=>document.querySelector(".profile-menu-panel").getAttribute("role")),"group");
+  await key("\uE004");
+  assert(await execute(()=>document.activeElement===document.querySelector(".profile-menu-list button")),"Tab reaches profile action");
+  await key("\uE007");
+  await waitFor(()=>present("dialog.accessible-profile-dialog[open]"),"keyboard edit profile dialog");
+  await inspectPanel("dialog.accessible-profile-dialog");
+  assert(await execute(()=>document.activeElement===document.querySelector("dialog.accessible-profile-dialog .modal-close")),"Dialog starts on close control");
+  await key("\uE004");
+  assert(await execute(()=>document.activeElement===document.querySelector(".profile-photo-input")),"Photo upload reachable by Tab");
+  assert(await execute(()=>getComputedStyle(document.querySelector(".profile-upload-btn")).outlineStyle!=="none"),"Upload focus indicator");
+  assert(await execute(()=>{
+    document.querySelector(".profile-chip-btn").focus();
+    return document.querySelector("dialog.accessible-profile-dialog").contains(document.activeElement);
+  }),"Native modal prevents background focus");
+  await escape();
+  await waitFor(async()=>!await present("dialog.accessible-profile-dialog[open]"),"Escape closes profile");
+  assert(await execute(()=>document.activeElement===document.querySelector(".profile-chip-btn")),"Profile close restores focus");
+  await key("\uE007");
+  await waitFor(()=>visible(".profile-menu-panel"),"keyboard account disclosure");
+  await key("\uE004");await key("\uE004");
+  assert(await execute(()=>document.activeElement===document.querySelectorAll(".profile-menu-list button")[1]),"Settings reachable by Tab");
+  await key("\uE007");
+  await waitFor(()=>present('dialog.accessible-profile-dialog[open][aria-label="Account settings"]'),"keyboard settings");
+  await inspectPanel("dialog.accessible-profile-dialog");
+  await escape();
+  await waitFor(async()=>!await present("dialog.accessible-profile-dialog[open]"),"Escape closes settings");
+  assert(await execute(()=>document.activeElement===document.querySelector(".profile-chip-btn")),"Settings close restores focus");
 }
 // Keep WebDriver responses in memory; never persist browser-supplied bytes to disk.
 async function setViewport(width,height){
@@ -195,10 +228,18 @@ try{
   await setViewport(1440,900);
   await wd("/url","POST",{url:app+"/"});
   await waitFor(()=>visible('.workspace[data-screen="student"]'),"student dashboard");
+  await key("\uE004");
+  assert(await execute(()=>document.activeElement===document.querySelector(".dashboard-skip-link")),"Skip link is the first dashboard Tab target");
+  await key("\uE007");
+  assert(await execute(()=>document.activeElement===document.querySelector("#dashboard-main")),"Skip link focuses dashboard main");
   for(const [width,height] of sizes){
     await setViewport(width,height);
     await waitFor(()=>execute(w=>w>768?!!document.querySelector(".map-campus-title"):!document.querySelector(".map-campus-title"),width),"map/list responsive mode");
     await inspectLayout(width);
+    if(width===1440||width===320){
+      await inspectKeyboardAccountDialogs();
+      console.log("PASS keyboard account disclosure, native dialogs and focus restoration at "+width+"x"+height);
+    }
     await click(".profile-chip-btn");
     await waitFor(()=>visible(".profile-menu-panel"),"profile menu");
     await delay(350);

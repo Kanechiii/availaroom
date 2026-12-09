@@ -260,3 +260,26 @@ see pending and completed relocation records and current reservation room.
 Initial snapshots show history; snapshot differences produce transient
 relocation alerts. The history is durable, but delivery/read acknowledgement
 is not implemented. Browser tests use isolated fictional records.
+
+## Persistent in-app notifications (proposed, not deployed)
+Database triggers create notices only for meaningful reservation, release,
+academic, relocation and safety transitions in the source transaction.
+Owner notices are limited to the owning student/instructor, staff notices
+to current authorized staff. Staff text excludes names, courses and purposes.
+Safety notices reach staff and owners of approved unexpired bookings in the
+affected room. Administrators can publish plain-text announcements to all
+active verified accounts or a single role, optionally important, for 1–30 days.
+Role targeting is evaluated at read time (not a frozen recipient list).
+Publishing is idempotent by UUID and exact payload; withdrawal hides the
+notice immediately on refresh and retries cannot restore it. Publisher and
+withdrawal actor IDs are private. No direct access to event or receipt tables;
+RPCs require current membership and TOTP. Read receipts are per user, and
+explicit selected IDs (up to 100) prevent marking concurrently arriving items.
+All writes use the existing revision invalidation; notification contents
+never enter the Realtime publication. Inbox is the latest 100 unexpired,
+unwithdrawn visible records; read counts describe that window. Operational
+notices expire after 30 days. Admin management is latest 100 announcements
+created within 30 days. No historical backfill, external push/email/SMS,
+guaranteed delivery, or proof of comprehension. No automatic deletion job:
+review retention and growth before deployment (expired records stay private).
+Do not use this inbox as an emergency dispatch system.

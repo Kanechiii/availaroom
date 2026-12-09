@@ -158,3 +158,19 @@ and approval controls exclude inactive inventory even for admins. Changes
 are confirmed by RPC response and a refreshed snapshot. The browser fixture
 simulates admin edits, deactivation, reactivation and redacted history; it
 is not evidence of hosted WebSocket delivery.
+
+## Verified campus aerial map (not deployed)
+The existing repository aerial reference is identified as qcu-san-bartolome-aerial-v1.
+Only an active building registered under the canonical campus label "San Bartolome
+Campus" (case-insensitive, trimmed) may be pinned to this image. The image anchor
+is a percent position, not geographic or indoor routing data. No default pins,
+building matches, room shapes or fake floor plans are seeded. Administrators
+must compare the image to authorized campus records before saving or re-verifying
+a position. Building inventory version checks serialize edits, and a change to
+an incompatible campus or inactive status clears the position. The existing
+snapshot/revision mechanism distributes the verified position; private audit
+events record the administrator and before/after values. The admin projection
+includes pin/clear events without identities. Changing the reference asset
+requires re-verifying positions and using a new reference version. The image's
+currency and usage permission must be confirmed before production publication.
+Other campuses and unpinned buildings remain accessible by list.

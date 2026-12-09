@@ -3,8 +3,12 @@
 set -euo pipefail
 : "$AVAILAROOM_TEST_DATABASE_URL"
 db="$AVAILAROOM_TEST_DATABASE_URL"
+repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+node "$repo_dir/scripts/assert-disposable-db.mjs"
 sql() { psql -X -v ON_ERROR_STOP=1 -v VERBOSITY=verbose -qAt "$db" "$@"; }
-safe=$(sql -c "select current_database()='availaroom_auth_test' and (inet_server_addr() is null or inet_server_addr() <<= '127.0.0.0/8'::inet or inet_server_addr()='::1'::inet) and to_regclass('public.operations_revision') is not null")
+# GitHub's Docker port forward is local from the client's perspective but
+# inet_server_addr() is the container bridge address, not loopback.
+safe=$(sql -c "select current_database()='availaroom_auth_test' and to_regclass('public.operations_revision') is not null")
 [[ "$safe" == t ]] || { echo 'Refusing concurrency fixture outside local disposable DB' >&2; exit 1; }
 work=$(mktemp -d)
 pid1=""

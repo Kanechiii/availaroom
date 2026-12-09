@@ -38,6 +38,9 @@ and sustained production-load testing remain outstanding.
 
 Run bash scripts/test-database.sh with AVAILAROOM_TEST_DATABASE_URL pointing
 to an empty disposable PostgreSQL database named availaroom_auth_test.
+Use an explicit postgresql:// URI with 127.0.0.1 or [::1] and no query
+parameters or libpq host/service overrides. The guard runs before connecting;
+Docker's forwarded port is supported. Node.js is required.
 GitHub Actions provides an isolated PostgreSQL 17 service. The script
 replays migrations and runs security.sql, reservations.sql and
 live_room_operations.sql, operations_snapshot_scale.sql and a separate

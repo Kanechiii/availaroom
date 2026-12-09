@@ -4,6 +4,7 @@ set -euo pipefail
 # Connect only to an empty disposable test DB. Never use a Supabase project URL.
 : "${AVAILAROOM_TEST_DATABASE_URL:?Set a disposable PostgreSQL URL for database availaroom_auth_test}"
 repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+node "$repo_dir/scripts/assert-disposable-db.mjs"
 
 safe_target=$(psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc \
   "select current_database() = 'availaroom_auth_test' and not exists (select 1 from pg_namespace where nspname = 'auth');")

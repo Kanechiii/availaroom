@@ -84,7 +84,7 @@ export class OperationsStore {
       await this.gateway.execute(command);
       if(this.run!==run)return false;
       confirmed=true;
-      this.patch({notice:{id:++this.noticeId,variant:"success",message:command.kind==="submit"?"Reservation request submitted. Await administrator review.":command.kind==="publish-academic"?"Class occurrences published.":command.kind==="confirm-academic"?"Class session confirmed.":command.kind==="propose-relocation"?"Relocation proposed. Await Security confirmation.":command.kind==="confirm-relocation"?"Relocation confirmed. The booking has been reassigned.":command.kind==="withdraw-relocation"?"Relocation proposal withdrawn.":"Saved to the database."}});
+      if(command.kind!=="read-notifications")this.patch({notice:{id:++this.noticeId,variant:"success",message:command.kind==="submit"?"Reservation request submitted. Await administrator review.":command.kind==="publish-academic"?"Class occurrences published.":command.kind==="confirm-academic"?"Class session confirmed.":command.kind==="propose-relocation"?"Relocation proposed. Await Security confirmation.":command.kind==="confirm-relocation"?"Relocation confirmed. The booking has been reassigned.":command.kind==="withdraw-relocation"?"Relocation proposal withdrawn.":command.kind==="publish-announcement"?"Announcement published.":command.kind==="withdraw-announcement"?"Announcement withdrawn.":"Saved to the database."}});
     }catch(error){
       if(this.run!==run)return false;
       const failure=describeOperationsError(error);

@@ -15,7 +15,12 @@ export type AcademicInstructor={id:string;display_name:string;email:string};
 export type InventoryAction = "building_edit"|"room_edit"|"room_deactivate"|"room_reactivate"|"building_map_pin"|"building_map_clear"|"flag"|"clear";
 export type InventoryEvent = {id:string;building_id:string|null;room_id:string|null;action:InventoryAction;reason:string|null;occurred_at:string};
 export type Relocation = {id:string;reservation_id:string|null;source_room_id:string;destination_room_id:string;restriction_reason:string;starts_at:string;ends_at:string;created_at:string;status:"pending"|"completed"|"withdrawn";decided_at:string|null;current_booking:boolean};
-export type Snapshot = {server_time:string; revision:number; buildings:Building[]; rooms:Room[]; conditions:RoomCondition[]; reservations:Reservation[]; busy:Slot[]; tasks:Task[]; inventory_history?:InventoryEvent[];academic_instructors?:AcademicInstructor[];relocations?:Relocation[]};
+export type NoticeKind="reservation"|"release"|"academic"|"relocation"|"safety"|"announcement";
+export type NoticeAudience="all"|AppRole;
+export type NotificationRecord={id:string;kind:NoticeKind;title:string;body:string;room_id:string|null;important:boolean;created_at:string;expires_at:string;read_at:string|null};
+export type AnnouncementRecord=Pick<NotificationRecord,"id"|"title"|"body"|"important"|"created_at"|"expires_at">&{audience:NoticeAudience;withdrawn_at:string|null};
+export type AnnouncementInput={p_id:string;p_audience:NoticeAudience;p_title:string;p_body:string;p_important:boolean;p_days:number};
+export type Snapshot = {server_time:string; revision:number; buildings:Building[]; rooms:Room[]; conditions:RoomCondition[]; reservations:Reservation[]; busy:Slot[]; tasks:Task[]; inventory_history?:InventoryEvent[];academic_instructors?:AcademicInstructor[];relocations?:Relocation[];notifications?:NotificationRecord[];announcements?:AnnouncementRecord[]};
 export type RequestInput = {p_room_id:string; p_request_key:string; p_starts_at:string; p_ends_at:string; p_course:string; p_purpose:string};
 export type BuildingInput = Pick<Building,"campus_name"|"code"|"name">;
 export type RoomInput = Pick<Room,"building_id"|"code"|"name"|"floor"|"capacity">;
@@ -41,7 +46,10 @@ export type Command =
   | {kind:"confirm-academic"; id:string; version:string}
   | {kind:"propose-relocation"; input:RelocationProposalInput}
   | {kind:"confirm-relocation"; input:RelocationConfirmationInput}
-  | {kind:"withdraw-relocation"; id:string};
+  | {kind:"withdraw-relocation"; id:string}
+  | {kind:"read-notifications"; ids:string[]}
+  | {kind:"publish-announcement"; input:AnnouncementInput}
+  | {kind:"withdraw-announcement"; id:string};
 export type OperationsGateway = {
   snapshot():Promise<Snapshot>;
   execute(command:Command):Promise<void>;
@@ -84,6 +92,14 @@ const relocation=(v:unknown)=>record(v)&&str(v.id)&&nullable(v.reservation_id,st
   &&str(v.restriction_reason)&&date(v.starts_at)&&date(v.ends_at)&&Date.parse(v.starts_at)<Date.parse(v.ends_at)&&date(v.created_at)
   &&["pending","completed","withdrawn"].includes(String(v.status))&&typeof v.current_booking==="boolean"
   &&(v.status==="pending"?v.decided_at===null:date(v.decided_at))&&!("proposed_by" in v)&&!("decided_by" in v)&&!("requester_id" in v);
+const noticeContent=(v:Record<string,unknown>)=>str(v.id)&&str(v.title)&&v.title.trim().length>0&&v.title.length<=120
+  &&str(v.body)&&v.body.trim().length>0&&v.body.length<=2000&&typeof v.important==="boolean"
+  &&date(v.created_at)&&date(v.expires_at)&&Date.parse(v.expires_at)>Date.parse(v.created_at)
+  &&!["owner_id","user_id","requester_id","reservation_id","published_by","withdrawn_by","actor_id"].some(k=>k in v);
+const notice=(v:unknown)=>record(v)&&noticeContent(v)&&["reservation","release","academic","relocation","safety","announcement"].includes(String(v.kind))
+  &&nullable(v.room_id,str)&&nullable(v.read_at,date)&&!("audience" in v);
+const announcement=(v:unknown)=>record(v)&&noticeContent(v)&&["all","student","instructor","security","admin"].includes(String(v.audience))&&nullable(v.withdrawn_at,date);
+const uniqueNotices=(v:unknown,test:(x:unknown)=>boolean)=>Array.isArray(v)&&v.length<=100&&v.every(test)&&new Set(v.map(x=>x.id)).size===v.length;
 export function parseSnapshot(v:unknown):Snapshot {
   if (!record(v)||!date(v.server_time)||!integer(v.revision)||v.revision<0
     ||!rows(v.buildings,b=>record(b)&&texts(b,["id","campus_name","code","name"])&&typeof b.active==="boolean"&&date(b.created_at)&&validVersion(b.inventory_version)&&validMapFields(b))
@@ -92,11 +108,13 @@ export function parseSnapshot(v:unknown):Snapshot {
     ||!rows(v.reservations,r=>record(r)&&str(r.course)&&str(r.purpose)&&validAcademicFields(r)&&validAssignment(r)&&task(r))
     ||!rows(v.busy,slot)||!rows(v.tasks,task)||(v.inventory_history!==undefined&&!rows(v.inventory_history,inventoryEvent))
     ||(v.academic_instructors!==undefined&&!rows(v.academic_instructors,i=>record(i)&&texts(i,["id","display_name","email"])))
-    ||(v.relocations!==undefined&&!rows(v.relocations,relocation))) throw new Error("Invalid operations snapshot");
+    ||(v.relocations!==undefined&&!rows(v.relocations,relocation))
+    ||(v.notifications!==undefined&&!uniqueNotices(v.notifications,notice))
+    ||(v.announcements!==undefined&&!uniqueNotices(v.announcements,announcement))) throw new Error("Invalid operations snapshot");
   return v as unknown as Snapshot;
 }
 export function assertSnapshotScope(snapshot:Snapshot,role:AppRole):Snapshot {
-  if ((role==="security"&&snapshot.reservations.length)||(role!=="admin"&&role!=="security"&&snapshot.tasks.length)||(role!=="admin"&&snapshot.inventory_history?.length)||(role!=="admin"&&snapshot.academic_instructors?.length)
+  if ((role==="security"&&snapshot.reservations.length)||(role!=="admin"&&role!=="security"&&snapshot.tasks.length)||(role!=="admin"&&snapshot.inventory_history?.length)||(role!=="admin"&&snapshot.academic_instructors?.length)||(role!=="admin"&&snapshot.announcements?.length)
     ||snapshot.relocations?.some(r=>role==="security"?r.reservation_id!==null:r.reservation_id===null)) throw {code:"42501",message:"OPERATIONS_FORBIDDEN"};
   return snapshot;
 }

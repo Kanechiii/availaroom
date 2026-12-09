@@ -23,7 +23,8 @@ import { usePanelResize } from "./auth/usePanelResize";
 import { HelpPanelMotion } from "./auth/HelpPanelMotion";
 import { OperationsContent } from "./operations/OperationsContent";
 import { useOperations } from "./operations/useOperations";
-import { reservationLabel, conditionLabel, type Snapshot } from "./operations/model";
+import { formatCampusTime } from "./operations/model";
+import { NOTICE_CATEGORIES, noticeDestination, unreadIds, visibleNotices } from "./operations/notifications";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import qcuMainBuilding from "./assets/qcu-main-building.jpg";
 import qcuAdminBuilding from "./assets/qcu-admin-building.jpg";
@@ -2921,12 +2922,10 @@ function AppShell({
                       {expanded && (
                         <div className="notif-item-details">
                           <dl>
-                            <div>
+                            {(item.room||item.building)&&<div>
                               <dt>Location</dt>
-                              <dd>
-                                {item.room} · {item.building}
-                              </dd>
-                            </div>
+                              <dd>{[item.room,item.building].filter(Boolean).join(" · ")}</dd>
+                            </div>}
                             <div>
                               <dt>From</dt>
                               <dd>{item.requester}</dd>
@@ -8044,38 +8043,12 @@ function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)
   const auth=useAuth();
   const live=useOperations(auth.operations,role);
   const [nav,setNav]=useState(role==="security"?"queue":role==="admin"?"reviews":"directory");
-  const [notifications,setNotifications]=useState<SecurityNotification[]>([]);
-  const previous=useRef<Snapshot|null>(null);
   const snapshot=live.state.snapshot;
-  // Transient, session-scoped alerts reflect actual snapshot changes only.
-  // No fabricated campus notices or cross-role identities.
-  useEffect(()=>{
-    const before=previous.current;
-    previous.current=snapshot;
-    if(!snapshot){setNotifications([]);return;}
-    if(!before)return;
-    const alerts:SecurityNotification[]=[];
-    const add=(id:string,title:string,roomId:string,summary:string,category:SecurityNotification["category"])=>{
-      const room=snapshot.rooms.find(r=>r.id===roomId);
-      const building=snapshot.buildings.find(b=>b.id===room?.building_id);
-      alerts.push({id,title,category,room:room?.code??"Room",building:building?.name??"Campus",requester:"Database update",summary,details:summary,timestamp:"Just now",read:false});
-    };
-    const records=role==="security"?snapshot.tasks:snapshot.reservations;
-    const oldRecords=role==="security"?before.tasks:before.reservations;
-    for(const r of records){
-      const old=oldRecords.find(x=>x.id===r.id);
-      if(!old||old.updated_at!==r.updated_at)add(r.id+":"+r.updated_at,"Reservation update",r.room_id,reservationLabel(r,Date.parse(snapshot.server_time)),"Room Request");
-    }
-    for(const c of snapshot.conditions){
-      const old=before.conditions.find(x=>x.room_id===c.room_id);
-      if(old&&old.version!==c.version)add(c.room_id+":"+c.version,"Room condition updated",c.room_id,conditionLabel(c,Date.parse(snapshot.server_time)),"Security");
-    }
-    for(const x of snapshot.relocations??[]){
-      const old=before.relocations?.find(r=>r.id===x.id);
-      if(!old||old.status!==x.status)add("relocation:"+x.id+":"+x.status,x.status==="pending"?"Room relocation proposed":x.status==="completed"?"Room relocation confirmed":"Room relocation withdrawn",x.destination_room_id,x.status==="pending"?"Await Security verification. The current assignment is unchanged.":x.status==="completed"?"Check the updated room assignment.":"The proposed change was withdrawn.","Room Request");
-    }
-    if(alerts.length)setNotifications(old=>[...alerts,...old.filter(n=>!alerts.some(a=>a.id===n.id))].slice(0,50));
-  },[snapshot,role]);
+  const notices=visibleNotices(snapshot,live.now);
+  const notifications:SecurityNotification[]=notices.map(n=>{
+    const room=snapshot?.rooms.find(r=>r.id===n.room_id),building=snapshot?.buildings.find(b=>b.id===room?.building_id);
+    return {id:n.id,title:n.title,category:NOTICE_CATEGORIES[n.kind],room:room?.code??"",building:building?.name??"",requester:n.kind==="announcement"?"Campus administration":"Room operations",summary:n.body.length>180?n.body.slice(0,177)+"…":n.body,details:n.body,timestamp:formatCampusTime(n.created_at)+" PHT",read:n.read_at!==null};
+  });
   const navItems:NavItem[]=role==="student"||role==="instructor"?[
     {id:"directory",icon:"building",label:"Campus Directory"},
     {id:"request",icon:"plus",label:role==="instructor"?"Academic booking":"Request a room"},
@@ -8083,11 +8056,13 @@ function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)
     {id:"map",icon:"map",label:"Campus map"},
     ...(role==="instructor"?[{id:"academic",icon:"calendar" as const,label:"My class schedule"}]:[]),
     {id:"relocations",icon:"warning",label:"My room relocations",badge:snapshot?.relocations?.filter(r=>r.status==="pending").length},
+    {id:"notifications",icon:"bell",label:"Notifications",badge:unreadIds(notices).length},
   ]:role==="security"?[
     {id:"queue",icon:"shield",label:"Verification queue",badge:snapshot?.tasks.filter(t=>t.release_requested_at&&!t.released_at&&t.status==="approved").length},
     {id:"directory",icon:"building",label:"Room inspections"},
     {id:"map",icon:"map",label:"Campus map"},
     {id:"relocations",icon:"warning",label:"Relocation verification",badge:snapshot?.relocations?.filter(r=>r.status==="pending").length},
+    {id:"notifications",icon:"bell",label:"Notifications",badge:unreadIds(notices).length},
   ]:[
     {id:"reviews",icon:"list",label:"Reservation review",badge:snapshot?.reservations.filter(r=>r.status==="pending").length},
     {id:"directory",icon:"building",label:"Campus Directory"},
@@ -8096,12 +8071,13 @@ function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)
     {id:"map",icon:"map",label:"Campus map"},
     {id:"academic",icon:"calendar",label:"Academic schedules"},
     {id:"relocations",icon:"warning",label:"Room relocation",badge:snapshot?.relocations?.filter(r=>r.status==="pending").length},
+    {id:"notifications",icon:"bell",label:"Notifications",badge:unreadIds(notices).length},
   ];
   return <AppShell role={role} go={go} dark={dark} toggleTheme={toggleTheme} activeNav={nav} onNav={setNav} navItems={navItems}
-    notifications={notifications} notificationTitle="Live room updates"
-    notificationActionLabel="View records" onOpenNotificationQueue={item=>setNav(item.id.startsWith("relocation:")?"relocations":item.category==="Security"?"directory":role==="security"?"queue":role==="admin"?"reviews":"reservations")}
-    onMarkNotificationRead={id=>setNotifications(old=>old.map(n=>n.id===id?{...n,read:true}:n))}
-    onMarkAllNotificationsRead={()=>setNotifications(old=>old.map(n=>({...n,read:true})))}>
+    notifications={notifications} notificationTitle="Notifications"
+    notificationActionLabel="View records" onOpenNotificationQueue={item=>{const n=notices.find(x=>x.id===item.id);setNav(n?noticeDestination(n,role):"notifications");}}
+    onMarkNotificationRead={live.writable?id=>{if(notices.some(n=>n.id===id&&n.read_at===null))void live.store.mutate({kind:"read-notifications",ids:[id]});}:undefined}
+    onMarkAllNotificationsRead={live.writable?()=>{const ids=unreadIds(notices);if(ids.length)void live.store.mutate({kind:"read-notifications",ids});}:undefined}>
     <OperationsContent role={role} nav={nav} onNav={setNav} {...live} displayName={profileDisplayName(auth.user,undefined,"Campus account")}/>
   </AppShell>;
 }

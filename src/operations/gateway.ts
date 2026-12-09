@@ -21,6 +21,9 @@ export function createOperationsGateway(client:SupabaseClient<Database>):Operati
           case "confirm": return client.rpc("confirm_room_release",{p_task_id:command.id,p_expected_updated_at:command.version,p_room_version:command.roomVersion});
           case "building": return client.from("buildings").insert(command.input).select("id").single();
           case "room": return client.from("rooms").insert(command.input).select("id").single();
+          case "read-notifications": return client.rpc("read_notifications",{p_ids:command.ids});
+          case "publish-announcement": return client.rpc("publish_announcement",command.input);
+          case "withdraw-announcement": return client.rpc("withdraw_announcement",{p_id:command.id});
           case "propose-relocation": return client.rpc("propose_room_relocation",command.input);
           case "confirm-relocation": return client.rpc("confirm_room_relocation",command.input);
           case "withdraw-relocation": return client.rpc("withdraw_room_relocation",{p_proposal_id:command.id});
@@ -34,6 +37,9 @@ export function createOperationsGateway(client:SupabaseClient<Database>):Operati
       if(result.error) throw result.error;
       // PostgREST void RPCs return null. Non-void submissions/inventory must
       // return an ID; an unexpected result is not proof of success.
+      if(command.kind==="read-notifications"&&(typeof result.data!=="number"||!Number.isSafeInteger(result.data)||result.data<0||result.data>command.ids.length)) throw new Error("Missing notification receipt count");
+      if(command.kind==="publish-announcement"&&result.data!==command.input.p_id) throw new Error("Missing announcement ID");
+      if(command.kind==="withdraw-announcement"&&result.data!==command.id) throw new Error("Missing withdrawal ID");
       if(command.kind==="submit"&&typeof result.data!=="string") throw new Error("Missing submitted request ID");
       if((command.kind==="propose-relocation"||command.kind==="confirm-relocation")&&result.data!==command.input.p_proposal_id) throw new Error("Missing relocation decision ID");
       if(command.kind==="withdraw-relocation"&&result.data!==command.id) throw new Error("Missing withdrawal ID");

@@ -14897,3 +14897,14 @@ html:has(.login-page) {
 .ops-workspace .ops-relocation-check input[type=checkbox] { width:18px; min-width:18px; height:18px; min-height:18px; padding:0; accent-color:var(--burgundy); }
 .ops-relocation-verification { border-top:1px solid var(--line); padding-top:12px; }
 @media(max-width:600px){ .ops-relocation-form {padding:12px;} .ops-relocation-route {grid-template-columns:minmax(0,1fr);} .ops-relocation-route>span {transform:rotate(90deg);justify-self:start;} }
+
+/* Persistent inbox, shared with the notification drawer. */
+.ops-notice-list { display:grid; gap:12px; min-width:0; }
+.ops-notice[data-unread=true] { border-inline-start:3px solid var(--burgundy); }
+.theme-dark .ops-notice[data-unread=true] { border-inline-start-color:var(--qcu-gold-soft); }
+.ops-notice-message { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.55; }
+.ops-announcement-form { max-width:none; background:var(--bg); border:1px solid var(--line); border-radius:var(--radius-md); padding:16px; }
+.ops-announcement-form .ops-announcement-check { display:flex; align-items:center; gap:10px; min-height:44px; line-height:1.5; }
+.ops-workspace .ops-announcement-check input[type=checkbox] { width:18px; min-width:18px; height:18px; min-height:18px; padding:0; accent-color:var(--burgundy); }
+.notif-item-toggle p,.notif-item-details p { overflow-wrap:anywhere; white-space:pre-wrap; }
+@media(max-width:600px){ .ops-announcement-form {padding:12px;} }

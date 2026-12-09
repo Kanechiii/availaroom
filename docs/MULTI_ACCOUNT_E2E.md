@@ -8,7 +8,7 @@ real student data, OAuth providers, or production changes are needed.
 
 ## Run
 
-Install Node.js 22, locked pnpm dependencies, Docker and Supabase CLI 2.108.0.
+Install Node.js 22, locked pnpm dependencies, Docker, PostgreSQL client (psql) and Supabase CLI 2.108.0.
 Ensure default local Supabase ports are free. Run only on a machine where a
 new disposable stack is authorized:
 
@@ -18,7 +18,7 @@ AVAILAROOM_DISPOSABLE_E2E=1 bash scripts/run-multi-account-e2e.sh
 ```
 
 The runner creates a unique temporary project, copies source migrations,
-enables TOTP, starts local services, reads CLI status privately and removes
+enables TOTP, starts local services, checks the CLI dry-run plan, pushes the source migrations and verifies exact ledger versions, reads CLI status privately and removes
 only its own stack and volumes on exit. It refuses non-loopback targets,
 nonempty fixture projects and missing opt-in. Do not forward a hosted
 project into the local port. A service key is used only for empty-state

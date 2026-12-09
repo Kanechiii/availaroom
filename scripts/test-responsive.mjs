@@ -297,9 +297,14 @@ try{
       const wrap=document.querySelector(".login-form-wrap").getBoundingClientRect();
       if(!brand||document.querySelector(".login-card .brand"))errors.push("Brand must be outside the card");
       if(!home||home.textContent.trim()!=="Home"||home.querySelector("svg"))errors.push("Home arrow or label incorrect");
-      if(header?.querySelector(".icon-btn,.auth-motion-toggle"))errors.push("Removed login toolbar controls still present");
+      const theme=header?.querySelector(".login-nav-controls .icon-btn");
+      if(!theme||header.querySelectorAll(".icon-btn").length!==1||header.querySelector(".auth-motion-toggle"))errors.push("Expected only the theme toggle beside Home");
       if(card.width>421||header.getBoundingClientRect().bottom>card.top+1)errors.push("Compact card overlaps header");
-      if(brand&&home&&brand.getBoundingClientRect().left<home.getBoundingClientRect().right)errors.push("Header brand overlaps Home");
+      if(theme&&home){
+        const h=home.getBoundingClientRect(),b=theme.getBoundingClientRect();
+        if(b.width<43||b.height<43||Math.abs(b.top-h.top)>2||Math.abs(b.left-h.right-8)>2)errors.push("Theme toggle is not aligned beside Home");
+        if(b.left<0||b.right>innerWidth+1||brand&&brand.getBoundingClientRect().left<b.right+2)errors.push("Header controls overlap or overflow");
+      }
       if(innerHeight>=768&&Math.abs((card.top+card.bottom)-(wrap.top+wrap.bottom-8))>3)errors.push("Login card not centered in available area");
       if(innerHeight>=768&&(card.top<0||card.bottom>innerHeight+1))errors.push("Login card does not fit a normal viewport");
       if(bar.scrollWidth>bar.clientWidth+1)errors.push("Consent text overflows");
@@ -420,11 +425,20 @@ try{
   await inspectPanel(".auth-notice-toast");
   await click(".auth-notice-toast button");
   await waitFor(async()=>!await present(".auth-notice-toast"),"Notice dismisses on demand");
-  // Dark-mode check at desktop and narrow mobile; no changes to stored auth.
-  for(const [width,height] of [[1440,900],[390,844]]){
+  // Even a dark OS starts with the light theme. Use the real manual
+  // toggle, not an injected theme class, and verify the OS cannot override it.
+  for(const [width,height] of [[1440,900],[390,844],[320,568]]){
     await setViewport(width,height);
     await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[{name:"prefers-color-scheme",value:"dark"}]}});
-    await waitFor(()=>present(".theme-dark"),"Login dark mode");
+    await openSignedOutLogin("");
+    const toggle=".login-nav-controls .icon-btn";
+    assert.equal(await execute(()=>matchMedia("(prefers-color-scheme: dark)").matches),true,"Dark OS emulated");
+    assert.equal(await present(".theme-dark"),false,"Light theme is the default even on a dark OS");
+    assert.equal(await execute(()=>getComputedStyle(document.querySelector(".login-card")).backgroundColor),"rgb(255, 255, 255)");
+    assert.equal(await execute(s=>document.querySelector(s).getAttribute("aria-label"),toggle),"Switch to dark mode");
+    await click(toggle);
+    await waitFor(()=>present(".theme-dark"),"Manual dark login");
+    assert.equal(await execute(s=>document.querySelector(s).getAttribute("aria-label"),toggle),"Switch to light mode");
     const errors=await execute(()=>{
       const errors=[];
       if(document.documentElement.scrollWidth>innerWidth+1)errors.push("Dark login overflow");
@@ -432,14 +446,19 @@ try{
         const r=p.getBoundingClientRect();
         if(r.left<0||r.right>innerWidth+1||r.height<43)errors.push("Dark provider outside viewport");
       }
+      const controls=document.querySelector(".login-nav-controls").getBoundingClientRect();
+      const brand=document.querySelector(".login-top .brand").getBoundingClientRect();
+      if(controls.right+2>brand.left||brand.right>innerWidth+1)errors.push("Dark header overlaps");
       return errors;
     });
     assert.deepEqual(errors,[],"Dark login at "+width);
     await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[{name:"prefers-color-scheme",value:"light"}]}});
+    assert.equal(await present(".theme-dark"),true,"OS change does not override the explicit choice");
+    await click(toggle);
     await waitFor(async()=>!await present(".theme-dark"),"Return to light mode");
   }
   await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[]}});
-  console.log("PASS timed password toast, manual dismissal and system-themed login");
+  console.log("PASS timed password toast, manual dismissal and light-default manual theme toggle");
   // Pending states use delayed, failing test operations. No network auth.
   async function typeValue(selector,value){
     const e=await wd("/element","POST",{using:"css selector",value:selector});
@@ -547,7 +566,8 @@ try{
   console.log("PASS reduced-motion authentication feedback");
   await waitFor(()=>execute(()=>{const i=document.querySelector(".auth-campus-photo");return i?.complete&&i.naturalWidth>0;}),"Local campus photo loaded");
   assert.equal(await execute(()=>getComputedStyle(document.querySelector(".auth-gradient")).animationName),"none");
-  assert.equal(await present(".auth-motion-toggle,.login-top .icon-btn"),false);
+  assert.equal(await present(".auth-motion-toggle"),false);
+  assert(await visible(".login-nav-controls .icon-btn"),"Theme control remains available");
   console.log("PASS still campus background and simplified login header");
   const logs=await wd("/log","POST",{type:"browser"});
   assert.deepEqual(logs.filter(log=>log.level==="SEVERE"&&log.source==="javascript"),[],"No uncaught JavaScript errors");

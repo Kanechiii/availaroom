@@ -14366,6 +14366,12 @@ html:has(.login-page) {
   gap: 8px;
   padding: 10px clamp(12px,2vw,28px) 4px;
 }
+.login-centered .login-nav-controls {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+}
 .login-centered .login-home-link {
   justify-self: start;
   display: inline-flex;
@@ -14382,7 +14388,22 @@ html:has(.login-page) {
   transition: background-color 160ms ease;
 }
 .login-centered .login-home-link:hover:not(:disabled) { background: rgba(11,11,44,.8); }
-.login-centered .login-top :is(.brand,.login-home-link):focus-visible { outline: 2px solid #e0b85c; outline-offset: 3px; }
+.login-centered .login-nav-controls .icon-btn {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  color: #fff;
+  border: 1px solid rgba(255,255,255,.30);
+  background: rgba(11,11,44,.48);
+}
+.login-centered .login-nav-controls .icon-btn:hover {
+  color: #e0b85c;
+  border-color: rgba(255,255,255,.55);
+  background: rgba(11,11,44,.8);
+}
+.login-centered .login-top :is(.brand,.login-home-link,.icon-btn):focus-visible { outline: 2px solid #e0b85c; outline-offset: 3px; }
+.login-page.login-centered { color-scheme: light; }
+.theme-dark .login-page.login-centered { color-scheme: dark; }
 .login-centered .login-top .brand { color: #fff; min-height: 44px; justify-self: center; gap: 8px; }
 .login-centered .login-top .brand b { color: #fff; font-size: 17px; }
 .login-centered .login-top .brand b span { color: #e0b85c; }
@@ -14520,6 +14541,8 @@ html:has(.login-page) {
 @media (max-width: 360px) {
   .login-centered .login-top .brand b { font-size: 15px; }
   .login-centered .login-top .brand small { font-size: 7px; }
+  .login-centered .login-top .brand-mark,
+  .login-centered .login-top .brand-mark svg { width: 32px; height: 32px; }
   .login-centered .login-home-link { padding-inline: 12px; }
 }
 @media (max-height: 730px) {
@@ -14546,7 +14569,9 @@ html:has(.login-page) {
 @keyframes authBackdropIn { from { opacity: .5; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .login-centered .login-top .login-home-link,
+  .login-centered .login-nav-controls .icon-btn,
   .login-centered .login-dialog-tabs button,
   .login-centered .login-top .brand-mark { transition: none; }
   .login-centered .login-top .brand:hover .brand-mark { transform: none; }
+  .login-centered .login-nav-controls .icon-btn:active { scale: 1; }
 }

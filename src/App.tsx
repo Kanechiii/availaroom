@@ -1310,7 +1310,11 @@ function Landing({
   );
 }
 
-function Login({ go }: { go: (s: Screen) => void }) {
+function Login({ go, dark, toggleTheme }: {
+  go: (s: Screen) => void;
+  dark: boolean;
+  toggleTheme: () => void;
+}) {
   const auth = useAuth();
   const [email, setEmail] = useState(() => {
     try { return window.localStorage.getItem("availaroom-remembered-email-v1") || ""; } catch { return ""; }
@@ -1563,7 +1567,10 @@ function Login({ go }: { go: (s: Screen) => void }) {
     <div className="login-page login-centered">
       <AuthBackdrop />
       <header className="login-top">
-        <button type="button" className="login-home-link" disabled={disabled} onClick={() => go("landing")}>Home</button>
+        <div className="login-nav-controls">
+          <button type="button" className="login-home-link" disabled={disabled} onClick={() => go("landing")}>Home</button>
+          <ThemeButton dark={dark} toggle={toggleTheme} />
+        </div>
         <Brand inverse onClick={() => { if (!disabled) go("landing"); }} />
       </header>
       <div className="login-form-wrap">
@@ -8008,17 +8015,9 @@ export default function App() {
 }
 
 function AppContent({ screen, go, notice }: { screen: Screen; go: (next: Screen) => void; notice: string | null }) {
+  // Light is the initial theme, independent of the OS. All screens share
+  // the user's explicit choice for the lifetime of this mounted app.
   const [dark, setDark] = useState(false);
-  const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
-  useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const update = () => setSystemDark(media.matches);
-    update();
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-  // Login uses the device theme; dashboard and public-home controls remain independent.
-  const displayDark = screen === "login" ? systemDark : dark;
   const idSeqRef = useRef(500);
   const nextSeq = () => {
     idSeqRef.current += 1;
@@ -8900,10 +8899,10 @@ function AppContent({ screen, go, notice }: { screen: Screen; go: (next: Screen)
 
   return (
     <AppErrorBoundary>
-      <div className={displayDark ? "theme-dark" : ""}>
+      <div className={dark ? "theme-dark" : ""}>
         {notice && <AuthNoticeToast key={notice} message={notice} />}
         {screen === "landing" && <Landing go={go} dark={dark} toggleTheme={() => setDark(!dark)} />}
-        {screen === "login" && <Login go={go} />}
+        {screen === "login" && <Login go={go} dark={dark} toggleTheme={() => setDark(value => !value)} />}
         {screen === "student" && (
           <StudentDashboard
             go={go}

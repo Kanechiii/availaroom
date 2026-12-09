@@ -149,3 +149,12 @@ may reflect current inventory metadata; the private audit retains old labels.
 The new migration is staged in Git only and must be replayed on disposable/staging
 DBs before any production application. The prior hardening migration is also
 pending on hosted Supabase. No official room inventory is fabricated.
+
+Dashboard integration: inventory edit/activation controls use exact inventory
+versions, separate from observation versions, and are disabled when the new
+migration's version/history fields are absent. Existing snapshots remain
+readable during the staged schema transition. Active directory, room-picker
+and approval controls exclude inactive inventory even for admins. Changes
+are confirmed by RPC response and a refreshed snapshot. The browser fixture
+simulates admin edits, deactivation, reactivation and redacted history; it
+is not evidence of hosted WebSocket delivery.

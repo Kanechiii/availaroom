@@ -13,12 +13,17 @@ export function describeOperationsError(error: unknown): OperationsFailure {
   if (code === "PGRST202" || code === "PGRST204" || code === "42883") return {message:"The room operations service is not up to date. Contact campus support; no success has been confirmed.",recovery:"check-status"};
   if (code === "23P01") return refresh("This time conflicts with an approved reservation. Refresh and choose another time.");
   if (code === "40001" || code === "40P01" || code === "55P03") return refresh("Room or reservation information changed. Refresh before trying again.");
+  if (code === "23505" && message === "INVENTORY_CODE_CONFLICT") return correct("That inventory code already exists in the same building or campus.");
   if (code === "23505") return message === "REQUEST_KEY_CONFLICT"
     ? correct("This request was already submitted with different details. Refresh and start a new request if needed.")
     : refresh("A matching record already exists. Refresh before continuing.");
   if (code === "23503") return refresh("The selected room or reservation is no longer available.");
   if (code === "23514") {
     switch(message) {
+      case "ROOM_HAS_RESERVATIONS": return refresh("This room has pending or approved reservations. Resolve them through the reservation workflow before changing the inventory.");
+      case "ROOM_PHYSICALLY_OCCUPIED": return refresh("Security must recheck the room before its inventory can be changed.");
+      case "INVENTORY_UNAVAILABLE": return refresh("The inventory record is no longer available.");
+      case "INVALID_INVENTORY": return correct("Review the inventory code, name, floor and capacity.");
       case "ROOM_RESTRICTED": return refresh("This room has a safety restriction. Choose another room or wait for clearance.");
       case "ROOM_UNAVAILABLE": case "TASK_UNAVAILABLE": return refresh("The selected room or task is no longer available.");
       case "ACTIVE_RELEASE_REQUIRED": return refresh("An active reservation cannot be cancelled. Request early release and wait for Security to confirm vacancy.");

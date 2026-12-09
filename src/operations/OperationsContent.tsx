@@ -4,6 +4,8 @@ import { AuthNoticeToast } from "../auth/AuthNoticeToast";
 import { conditionLabel, FLAG_REASONS, formatCampusTime, isActive, manilaInstant, reservationLabel, roomConflict, type Command, type Snapshot, type Task, type Room, type RequestInput } from "./model";
 import { MAX_SNAPSHOT_AGE, type OperationsStore, type OperationsState } from "./store";
 import { approvedIntervals, duplicateBuilding, duplicateRoom, intervalAvailability, matchesCapacity, nextRequestWindow, parseFutureWindow } from "./availability";
+import { InventoryRegistry } from "./InventoryRegistry";
+import { roomIsActive } from "./inventory";
 
 export const operationTitle:Record<AppRole,string>={student:"Student reservations",instructor:"Academic reservations",security:"Campus verification",admin:"Reservation operations"};
 type Props={role:AppRole;nav:string;onNav:(id:string)=>void;store:OperationsStore;state:OperationsState;now:number;writable:boolean;displayName:string};
@@ -57,7 +59,7 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
     if(disable||!s)return;
     const start=manilaInstant(draft.start),end=manilaInstant(draft.end);
     const room=s.rooms.find(r=>r.id===draft.room);
-    if(!room||!start||!end||Date.parse(start)<=now||Date.parse(end)<=Date.parse(start)||!draft.purpose.trim()){
+    if(!room||!roomIsActive(s,room)||!start||!end||Date.parse(start)<=now||Date.parse(end)<=Date.parse(start)||!draft.purpose.trim()){
       setFormError("Select a room, future start time, later end time and purpose.");return;
     }
     const payload={p_room_id:room.id,p_starts_at:start,p_ends_at:end,p_course:draft.course.trim(),p_purpose:draft.purpose.trim()};
@@ -74,12 +76,13 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
       requestRef.current=null;setDraft({room:"",start:"",end:"",course:"",purpose:""});onNav("reservations");
     }
   };
-  const filtered=useMemo(()=>s?.rooms.filter(r=>(!building||r.building_id===building)&&(!floor||String(r.floor)===floor)&&matchesCapacity(r,capacity)&&[r.code,r.name,location(s,r)].join(" ").toLowerCase().includes(query.trim().toLowerCase())&&(!onlyClear||intervalAvailability(s,r,interval,fresh)==="clear"))??[],[s,building,floor,capacity,query,onlyClear,interval?.start,interval?.end,fresh]);
-  const floors=useMemo(()=>[...new Set(s?.rooms.filter(r=>!building||r.building_id===building).map(r=>r.floor)??[])].sort((a,b)=>a-b),[s,building]);
+  const filtered=useMemo(()=>s?.rooms.filter(r=>roomIsActive(s,r)&&(!building||r.building_id===building)&&(!floor||String(r.floor)===floor)&&matchesCapacity(r,capacity)&&[r.code,r.name,location(s,r)].join(" ").toLowerCase().includes(query.trim().toLowerCase())&&(!onlyClear||intervalAvailability(s,r,interval,fresh)==="clear"))??[],[s,building,floor,capacity,query,onlyClear,interval?.start,interval?.end,fresh]);
+  const floors=useMemo(()=>[...new Set(s?.rooms.filter(r=>roomIsActive(s,r)&&(!building||r.building_id===building)).map(r=>r.floor)??[])].sort((a,b)=>a-b),[s,building]);
   const renderRoom=(r:Room)=>{
     if(!s)return null;
     const c=s.conditions.find(x=>x.room_id===r.id);
     const physical=conditionLabel(c,now);
+    const activeInventory=roomIsActive(s,r);
     const historical=stale||state.status==="offline"||state.status==="error";
     const current=s.busy.some(b=>b.room_id===r.id&&Date.parse(b.starts_at)<=now&&now<Date.parse(b.ends_at));
     const next=s.busy.filter(b=>b.room_id===r.id&&Date.parse(b.starts_at)>now).sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at))[0];
@@ -98,7 +101,8 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
       </div>}
       {owner&&<div className="ops-actions"><Action primary disabled={disable||availability!=="clear"} onClick={()=>chooseRoom(r.id)}>Request room</Action></div>}
       {role==="security"&&c&&<ConditionActions room={r} version={c.version} restricted={c.state==="restricted"} disabled={disable} confirm={showConfirm}/>}
-      {role==="admin"&&c?.state==="restricted"&&<div className="ops-actions"><Action disabled={disable} onClick={()=>showConfirm({kind:"condition",roomId:r.id,action:"clear",version:c.version},"Clear safety restriction?","This returns the room to not verified. It does not confirm physical vacancy.")}>Clear restriction</Action></div>}
+      {role==="admin"&&c?.state==="restricted"&&!activeInventory&&<p className="ops-muted">Inactive inventory. Reactivate the room before clearing its restriction.</p>}
+      {role==="admin"&&c?.state==="restricted"&&activeInventory&&<div className="ops-actions"><Action disabled={disable} onClick={()=>showConfirm({kind:"condition",roomId:r.id,action:"clear",version:c.version},"Clear safety restriction?","This returns the room to not verified. It does not confirm physical vacancy.")}>Clear restriction</Action></div>}
     </article>;
   };
   const renderTask=(r:Task,kind:"reservation"|"queue"|"review")=>{
@@ -117,7 +121,7 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
         {active&&!r.release_requested_at&&<Action disabled={disable} onClick={()=>showConfirm({kind:"propose",id:r.id,version:r.updated_at},"Propose early release?","Security must physically confirm vacancy before the reserved interval is released.")}>Propose release</Action>}
       </div>}
       {kind==="review"&&<div className="ops-actions">
-        {r.status==="pending"&&<><Action primary disabled={disable||!future||!condition||condition.state==="restricted"||!s.rooms.some(x=>x.id===r.room_id)||roomConflict(s,r.room_id,r.starts_at,r.ends_at)} onClick={()=>decide("approved")}>Approve</Action><Action disabled={disable} onClick={()=>decide("rejected")}>Reject</Action></>}
+        {r.status==="pending"&&<><Action primary disabled={disable||!future||!condition||condition.state==="restricted"||!s.rooms.some(x=>x.id===r.room_id&&roomIsActive(s,x))||roomConflict(s,r.room_id,r.starts_at,r.ends_at)} onClick={()=>decide("approved")}>Approve</Action><Action disabled={disable} onClick={()=>decide("rejected")}>Reject</Action></>}
         {r.status==="approved"&&future&&<Action disabled={disable} onClick={()=>decide("cancelled")}>Cancel future booking</Action>}
         {active&&<p className="ops-muted">Active bookings require the owner and Security release workflow.</p>}
       </div>}
@@ -145,22 +149,22 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
         {!interval&&<p className="ops-reason" role="alert">Choose a future start time and a later end time to check availability.</p>}
         {!fresh&&<p className="ops-muted">Availability cannot be confirmed until the database information is refreshed.</p>}
       </div>
-      <div className="ops-filters"><label>Search rooms<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Room or building"/></label><label>Building<select value={building} onChange={e=>{setBuilding(e.target.value);setFloor("");}}><option value="">All buildings</option>{s.buildings.map(b=><option key={b.id} value={b.id}>{b.name} · {b.campus_name}</option>)}</select></label>
+      <div className="ops-filters"><label>Search rooms<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Room or building"/></label><label>Building<select value={building} onChange={e=>{setBuilding(e.target.value);setFloor("");}}><option value="">All buildings</option>{s.buildings.filter(b=>b.active).map(b=><option key={b.id} value={b.id}>{b.name} · {b.campus_name}</option>)}</select></label>
         <label>Floor<select value={floor} onChange={e=>setFloor(e.target.value)}><option value="">All floors</option>{floors.map(f=><option key={f} value={String(f)}>{f}</option>)}</select></label>
         <label>Minimum capacity<input type="number" min={1} step={1} value={capacity} onChange={e=>setCapacity(e.target.value)} placeholder="Any capacity"/></label>
       </div>
-      <div className="ops-filter-footer"><label className="ops-filter-check"><input type="checkbox" checked={onlyClear} onChange={e=>setOnlyClear(e.target.checked)}/> No approved conflict in selected interval</label><span role="status" className="ops-muted">{filtered.length} of {s.rooms.length} rooms</span><Action onClick={()=>{setQuery("");setBuilding("");setFloor("");setCapacity("");setOnlyClear(false);}}>Clear filters</Action></div>
-      {filtered.length?<div className="ops-room-grid">{filtered.map(renderRoom)}</div>:<Empty>{s.rooms.length?"No rooms match your filters.":"No verified rooms have been registered yet."}</Empty>}
+      <div className="ops-filter-footer"><label className="ops-filter-check"><input type="checkbox" checked={onlyClear} onChange={e=>setOnlyClear(e.target.checked)}/> No approved conflict in selected interval</label><span role="status" className="ops-muted">{filtered.length} of {s.rooms.filter(r=>roomIsActive(s,r)).length} rooms</span><Action onClick={()=>{setQuery("");setBuilding("");setFloor("");setCapacity("");setOnlyClear(false);}}>Clear filters</Action></div>
+      {filtered.length?<div className="ops-room-grid">{filtered.map(renderRoom)}</div>:<Empty>{s.rooms.some(r=>roomIsActive(s,r))?"No rooms match your filters.":"No active verified rooms are registered."}</Empty>}
     </Panel>}
     {nav==="request"&&owner&&<Panel title={role==="instructor"?"Request academic booking":"Request a room"} description="All times are Philippine time (Asia/Manila). A pending request does not reserve a room; an administrator must approve it.">
       <form className="ops-form" onSubmit={e=>void submit(e)}>
-        <label>Room<select required value={draft.room} onChange={e=>setDraft({...draft,room:e.target.value})}><option value="">Select room</option>{s.rooms.map(r=><option key={r.id} value={r.id} disabled={s.conditions.some(c=>c.room_id===r.id&&c.state==="restricted")}>{r.code} · {r.name} · {s.buildings.find(b=>b.id===r.building_id)?.name}</option>)}</select></label>
+        <label>Room<select required value={draft.room} onChange={e=>setDraft({...draft,room:e.target.value})}><option value="">Select room</option>{s.rooms.filter(r=>roomIsActive(s,r)).map(r=><option key={r.id} value={r.id} disabled={s.conditions.some(c=>c.room_id===r.id&&c.state==="restricted")}>{r.code} · {r.name} · {s.buildings.find(b=>b.id===r.building_id)?.name}</option>)}</select></label>
         <div className="ops-two"><label>Start date and time<input type="datetime-local" required value={draft.start} onChange={e=>setDraft({...draft,start:e.target.value})}/></label><label>End date and time<input type="datetime-local" required value={draft.end} onChange={e=>setDraft({...draft,end:e.target.value})}/></label></div>
         <label>Course (optional)<input maxLength={120} value={draft.course} onChange={e=>setDraft({...draft,course:e.target.value})}/></label>
         <label>Purpose<textarea required maxLength={500} rows={3} value={draft.purpose} onChange={e=>setDraft({...draft,purpose:e.target.value})}/></label>
         {formError&&<p className="ops-reason" role="alert">{formError}</p>}
         {draft.room&&manilaInstant(draft.start)&&manilaInstant(draft.end)&&roomConflict(s,draft.room,manilaInstant(draft.start)!,manilaInstant(draft.end)!)&&<p className="ops-reason">An approved booking overlaps this interval.</p>}
-        <button className="btn btn-primary ops-action" type="submit" disabled={disable||!s.rooms.length}>Submit reservation request</button>
+        <button className="btn btn-primary ops-action" type="submit" disabled={disable||!s.rooms.some(r=>roomIsActive(s,r))}>Submit reservation request</button>
       </form>
     </Panel>}
     {nav==="reservations"&&owner&&<Panel title={role==="instructor"?"My academic bookings":"My reservations"} description="See your own requests, approvals and release status.">
@@ -176,7 +180,7 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
     {nav==="restrictions"&&role==="admin"&&<Panel title="Safety restrictions" description="Clear restrictions only after the responsible campus team resolves the issue.">
       {s.rooms.filter(r=>s.conditions.some(c=>c.room_id===r.id&&c.state==="restricted")).length?s.rooms.filter(r=>s.conditions.some(c=>c.room_id===r.id&&c.state==="restricted")).map(renderRoom):<Empty>No active safety restrictions.</Empty>}
     </Panel>}
-    {nav==="inventory"&&role==="admin"&&<Inventory snapshot={s} disabled={disable} store={store}/>}
+    {nav==="inventory"&&role==="admin"&&<Inventory snapshot={s} disabled={disable} store={store} now={now} confirm={showConfirm}/>}
     </>
     }
     <dialog ref={dialogRef} className="ops-confirm" aria-label={confirm?.title??"Confirm action"} onCancel={()=>setConfirm(null)} onClick={e=>{if(e.target===dialogRef.current)setConfirm(null);}}>
@@ -197,7 +201,7 @@ function ConditionActions({room,version,restricted,disabled,confirm}:{room:Room;
   </>;
 }
 
-function Inventory({snapshot,disabled,store}:{snapshot:Snapshot;disabled:boolean;store:OperationsStore}){
+function Inventory({snapshot,disabled,store,now,confirm}:{snapshot:Snapshot;disabled:boolean;store:OperationsStore;now:number;confirm:(command:Command,title:string,description:string)=>void}){
   const [b,setB]=useState({campus_name:"",code:"",name:""});
   const [r,setR]=useState({building_id:"",code:"",name:"",floor:"",capacity:""});
   const [error,setError]=useState("");
@@ -211,7 +215,7 @@ function Inventory({snapshot,disabled,store}:{snapshot:Snapshot;disabled:boolean
   const addRoom=async(e:FormEvent)=>{
     e.preventDefault();setError("");
     const floor=Number(r.floor),capacity=r.capacity===""?null:Number(r.capacity);
-    if(!snapshot.buildings.some(b=>b.id===r.building_id)||!r.code.trim()||!r.name.trim()||!r.floor||!Number.isInteger(floor)||floor<-32768||floor>32767||(capacity!==null&&(!Number.isInteger(capacity)||capacity<1||capacity>2147483647))){setError("Enter a registered building, room code, name, valid floor and optional positive capacity.");return;}
+    if(!snapshot.buildings.some(b=>b.id===r.building_id&&b.active)||!r.code.trim()||!r.name.trim()||!r.floor||!Number.isInteger(floor)||floor<-32768||floor>32767||(capacity!==null&&(!Number.isInteger(capacity)||capacity<1||capacity>2147483647))){setError("Enter a registered building, room code, name, valid floor and optional positive capacity.");return;}
     if(duplicateRoom(snapshot,r.building_id,r.code)){setError("This room code is already registered in the selected building. Review the inventory below.");return;}
     if(await store.mutate({kind:"room",input:{building_id:r.building_id,code:r.code.trim(),name:r.name.trim(),floor,capacity}}))setR(old=>({...old,code:"",name:"",floor:"",capacity:""}));
   };
@@ -219,14 +223,9 @@ function Inventory({snapshot,disabled,store}:{snapshot:Snapshot;disabled:boolean
     {error&&<p className="ops-reason" role="alert">{error}</p>}
     <div className="ops-inventory">
       <form className="ops-form" onSubmit={e=>void addBuilding(e)}><h3>Register building</h3><label>Campus name<input required maxLength={120} value={b.campus_name} onChange={e=>setB({...b,campus_name:e.target.value})}/></label><label>Building code<input required maxLength={32} value={b.code} onChange={e=>setB({...b,code:e.target.value})}/></label><label>Building name<input required maxLength={120} value={b.name} onChange={e=>setB({...b,name:e.target.value})}/></label><button type="submit" className="btn btn-primary ops-action" disabled={disabled}>Register building</button></form>
-      <form className="ops-form" onSubmit={e=>void addRoom(e)}><h3>Register room</h3><label>Building<select required value={r.building_id} onChange={e=>setR({...r,building_id:e.target.value})}><option value="">Select building</option>{snapshot.buildings.map(b=><option key={b.id} value={b.id}>{b.name} · {b.campus_name}</option>)}</select></label><label>Room code<input required maxLength={40} value={r.code} onChange={e=>setR({...r,code:e.target.value})}/></label><label>Room name<input required maxLength={120} value={r.name} onChange={e=>setR({...r,name:e.target.value})}/></label><div className="ops-two"><label>Floor<input type="number" required step={1} min={-32768} max={32767} value={r.floor} onChange={e=>setR({...r,floor:e.target.value})}/></label><label>Capacity (optional)<input type="number" step={1} min={1} max={2147483647} value={r.capacity} onChange={e=>setR({...r,capacity:e.target.value})}/></label></div><button type="submit" className="btn btn-primary ops-action" disabled={disabled||!snapshot.buildings.length}>Register room</button></form>
+      <form className="ops-form" onSubmit={e=>void addRoom(e)}><h3>Register room</h3><label>Building<select required value={r.building_id} onChange={e=>setR({...r,building_id:e.target.value})}><option value="">Select building</option>{snapshot.buildings.filter(b=>b.active).map(b=><option key={b.id} value={b.id}>{b.name} · {b.campus_name}</option>)}</select></label><label>Room code<input required maxLength={40} value={r.code} onChange={e=>setR({...r,code:e.target.value})}/></label><label>Room name<input required maxLength={120} value={r.name} onChange={e=>setR({...r,name:e.target.value})}/></label><div className="ops-two"><label>Floor<input type="number" required step={1} min={-32768} max={32767} value={r.floor} onChange={e=>setR({...r,floor:e.target.value})}/></label><label>Capacity (optional)<input type="number" step={1} min={1} max={2147483647} value={r.capacity} onChange={e=>setR({...r,capacity:e.target.value})}/></label></div><button type="submit" className="btn btn-primary ops-action" disabled={disabled||!snapshot.buildings.some(b=>b.active)}>Register room</button></form>
     </div>
     <p className="ops-muted">{snapshot.buildings.length} registered buildings · {snapshot.rooms.length} registered rooms</p>
-    <div className="ops-inventory-list" aria-label="Registered inventory">
-      {snapshot.buildings.map(building=><details key={building.id}><summary><strong>{building.code} · {building.name}</strong><span>{building.campus_name} · {snapshot.rooms.filter(room=>room.building_id===building.id).length} rooms</span></summary>
-        {snapshot.rooms.some(room=>room.building_id===building.id)?<ul>{snapshot.rooms.filter(room=>room.building_id===building.id).sort((a,b)=>a.floor-b.floor||a.code.localeCompare(b.code)).map(room=><li key={room.id}><strong>{room.code} · {room.name}</strong><span>Floor {room.floor} · {room.capacity===null?"Capacity unlisted":room.capacity+" seats"}</span></li>)}</ul>:<p className="ops-muted">No rooms registered in this building.</p>}
-      </details>)}
-      {!snapshot.buildings.length&&<Empty>No verified buildings have been registered.</Empty>}
-    </div>
+    <InventoryRegistry snapshot={snapshot} disabled={disabled} store={store} now={now} confirm={confirm}/>
   </Panel>;
 }

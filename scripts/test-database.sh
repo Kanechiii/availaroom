@@ -19,3 +19,9 @@ for migration in "$repo_dir"/supabase/migrations/*.sql; do
 done
 psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
   -f "$repo_dir/supabase/tests/security.sql"
+
+# Staged MFA policy is verified in CI, not deployed to hosted projects.
+psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
+  -f "$repo_dir/supabase/rollout/require_totp.sql"
+psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
+  -f "$repo_dir/supabase/tests/reservations.sql"

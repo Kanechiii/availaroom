@@ -20,6 +20,11 @@ as $$
   select (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')::uuid
 $$;
 
+-- Synthetic claims for this disposable fixture only. The hosted gateway
+-- verifies JWT signatures before setting request.jwt.claims.
+create function auth.jwt() returns jsonb language sql stable
+as $claims$ select coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb,'{}'::jsonb) $claims$;
+grant execute on function auth.jwt() to anon, authenticated, service_role;
 grant usage on schema auth to anon, authenticated, service_role;
 grant execute on function auth.uid() to anon, authenticated, service_role;
 

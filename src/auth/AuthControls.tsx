@@ -20,8 +20,8 @@ export function PasswordEye({ visible }: { visible: boolean }) {
 
 // One semantic input, not six independent fields. The six cells are visual
 // only. Native keyboard entry, selection, leading zeroes and autofill work.
-export function VerificationCodeInput({ code, onChange, disabled, onConfirm }: {
-  code: string; onChange(value: string): void; disabled: boolean; onConfirm(): void;
+export function VerificationCodeInput({ code, onChange, disabled, onConfirm, error }: {
+  code: string; onChange(value: string): void; disabled: boolean; onConfirm(): void; error?: string | null;
 }) {
   const id = useId();
   const ref = useRef<HTMLInputElement>(null);
@@ -58,12 +58,13 @@ export function VerificationCodeInput({ code, onChange, disabled, onConfirm }: {
         </div>
         <input ref={ref} id={id} className="mfa-code-input" type="text" inputMode="numeric"
           autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6}
-          aria-describedby={id+"-hint"} value={code} disabled={disabled}
+          aria-invalid={!!error} aria-describedby={id+"-hint"+(error ? " "+id+"-error" : "")} value={code} disabled={disabled}
           onChange={event => { const value=event.target.value.replace(/\D/g, "").slice(0,6); onChange(value); readSelection(event.currentTarget); }}
           onSelect={event => readSelection(event.currentTarget)} onFocus={event => readSelection(event.currentTarget)}
           onPaste={paste}
           onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); onConfirm(); } }} />
       </div>
+      {error && <InlineAuthError id={id+"-error"} message={error} />}
     </div>
   );
 }

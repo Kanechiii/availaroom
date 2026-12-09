@@ -17,7 +17,8 @@ import { resolveAuthScreen, type RequestedScreen } from "./auth/screen";
 import { StaffMfa } from "./auth/StaffMfa";
 import { AccountSecurity } from "./auth/AccountSecurity";
 import { AuthNoticeToast } from "./auth/AuthNoticeToast";
-import { AuthLoadingDots, PasswordEye } from "./auth/AuthControls";
+import { AuthLoadingDots, PasswordEye, InlineAuthError } from "./auth/AuthControls";
+import { AuthBackdrop } from "./auth/AuthBackdrop";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import qcuMainBuilding from "./assets/qcu-main-building.jpg";
 import qcuAdminBuilding from "./assets/qcu-admin-building.jpg";
@@ -1326,6 +1327,13 @@ function Login({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
   const passwordId = useId();
+  const emailId = useId();
+  const confirmId = useId();
+  const resetId = useId();
+  const [pausedBackground, setPausedBackground] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{email?: string; password?: string; confirm?: string}>({});
+  const [lastAction, setLastAction] = useState<"password" | "google" | "azure" | "passkey" | "recovery" | null>(null);
+  const [dismissedError, setDismissedError] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<"password" | "google" | "azure" | "passkey" | "recovery" | null>(null);
   const pendingRef = useRef(false);
   const redirectTimer = useRef<number | null>(null);
@@ -1348,7 +1356,17 @@ function Login({
   const needsMfa = auth.status === "mfa-required";
   const showSignIn = !isRecovery && !checking && !needsAccess && !needsMfa && auth.status !== "active";
   const disabled = auth.busy || pendingAction !== null || checking || auth.status === "unconfigured";
-  const displayedError = formError ?? auth.error;
+  const displayedError = formError ?? (auth.error === dismissedError ? null : auth.error);
+  const credentialError = (showSignIn && lastAction === "password") || (isRecovery && lastAction === "recovery") ? displayedError : null;
+  const providerError = showSignIn && !credentialError ? displayedError : null;
+  const emailError = fieldErrors.email;
+  const passwordError = fieldErrors.password || credentialError;
+  const confirmError = fieldErrors.confirm;
+  const clearInputError = (field: "email" | "password" | "confirm") => {
+    setFieldErrors(old => ({...old, [field]: undefined}));
+    setFormError(null);
+    setDismissedError(auth.error);
+  };
 
   useEffect(() => {
     setPassword("");
@@ -1356,6 +1374,8 @@ function Login({
     setShowPass(false);
     setCapsLock(false);
     setFormError(null);
+    setFieldErrors({});
+    setDismissedError(null);
   }, [auth.status]);
 
   useEffect(() => {
@@ -1429,6 +1449,8 @@ function Login({
     if (disabled || pendingRef.current) return;
     pendingRef.current = true;
     setPendingAction(action);
+    setLastAction(action);
+    setDismissedError(null);
     setShowPass(false);
     let redirecting = false;
     try {
@@ -1451,13 +1473,15 @@ function Login({
     event.preventDefault();
     if (disabled) return;
     setFormError(null);
+    setDismissedError(auth.error);
+    const focusField = (id: string) => document.getElementById(id)?.focus();
     if (isRecovery) {
-      if (password.length < 12) {
-        setFormError("Use a password with at least 12 characters.");
-        return;
-      }
-      if (password !== confirmPassword) {
-        setFormError("The passwords do not match. Please enter them again.");
+      const errors: typeof fieldErrors = {};
+      if (password.length < 12) errors.password = "Use at least 12 characters.";
+      if (password !== confirmPassword || !confirmPassword) errors.confirm = "Enter the same password again.";
+      setFieldErrors(errors);
+      if (errors.password || errors.confirm) {
+        focusField(errors.password ? passwordId : confirmId);
         return;
       }
       await runLoginAction("recovery", async () => {
@@ -1469,12 +1493,13 @@ function Login({
       return;
     }
     if (!showSignIn) return;
-    if (!email.trim() || !event.currentTarget.checkValidity()) {
-      setFormError("Enter a valid email address and your password to continue.");
-      return;
-    }
-    if (!password) {
-      setFormError("Enter your password to continue.");
+    const emailInput = event.currentTarget.querySelector<HTMLInputElement>('input[type="email"]');
+    const errors: typeof fieldErrors = {};
+    if (!email.trim() || !emailInput?.validity.valid) errors.email = "Enter a valid email address.";
+    if (!password) errors.password = "Enter your password.";
+    setFieldErrors(errors);
+    if (errors.email || errors.password) {
+      focusField(errors.email ? emailId : passwordId);
       return;
     }
     try {
@@ -1487,12 +1512,14 @@ function Login({
   const handleSsoConnect = (provider: "google" | "azure") => {
     if (disabled) return;
     setFormError(null);
+    setFieldErrors({});
     void runLoginAction(provider, () => auth.signInWithOAuth(provider));
   };
 
   const handlePasskey = () => {
     if (disabled) return;
     setFormError(null);
+    setFieldErrors({});
     void runLoginAction("passkey", () => auth.signInWithPasskey());
   };
   const primaryLoading = pendingAction === (isRecovery ? "recovery" : "password");
@@ -1538,85 +1565,34 @@ function Login({
               : "Sign in to AvailaRoom";
 
   return (
-    <div className="login-page">
-      <div className="login-visual">
-        <img src={qcuCampusGate} alt="Quezon City University San Bartolome Campus main gate" />
-        <div className="login-visual-overlay" />
-        <button
-          type="button"
-          className="back-link"
-          disabled={auth.busy}
-          onClick={() => go("landing")}
-        >
-          ← Back to home
-        </button>
-        <div className="login-quote">
-          <div className="login-logo-lockup">
-            <AvailaRoomMark variant="bare-white" size={48} />
-            <span>
-              <b>
-                AVAILA<span>ROOM</span>
-              </b>
-              <small>QUEZON CITY UNIVERSITY</small>
-            </span>
-          </div>
-          <h2>
-            Every room.
-            <br />
-            Right when you need it.
-          </h2>
-          <p>Built for students, faculty, and staff across QCU San Bartolome.</p>
-          <div className="login-trust-strip">
-            <span>
-              <Icon name="shield" size={14} /> Approved campus access
-            </span>
-            <span>
-              <Icon name="user" size={14} /> Your account, your assigned role
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <header className="login-mobile-hero">
-        <img src={qcuCampusGate} alt="Quezon City University San Bartolome Campus" />
-        <div className="login-mobile-hero-overlay" />
-        <div className="login-mobile-hero-top">
-          <button
-            type="button"
-            className="mobile-hero-back"
-            disabled={auth.busy}
-            onClick={() => go("landing")}
-          >
-            ← Home
+    <div className="login-page login-centered"
+      onPointerMove={event => {
+        if (pausedBackground || event.pointerType !== "mouse" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        // Only decorative CSS variables change. No credentials or pointer data
+        // leave the browser; the card itself never moves with the pointer.
+        const el = event.currentTarget;
+        el.style.setProperty("--auth-pointer-x", (event.clientX / Math.max(1, window.innerWidth) * 100).toFixed(1) + "%");
+        el.style.setProperty("--auth-pointer-y", (event.clientY / Math.max(1, window.innerHeight) * 100).toFixed(1) + "%");
+      }}>
+      <AuthBackdrop paused={pausedBackground} />
+      <header className="login-top">
+        <button type="button" className="login-home-link" disabled={disabled} onClick={() => go("landing")}>← Home</button>
+        <div className="login-top-actions">
+          <button type="button" className="icon-btn auth-motion-toggle" aria-pressed={pausedBackground}
+            aria-label={pausedBackground ? "Resume background motion" : "Pause background motion"}
+            title={pausedBackground ? "Resume background motion" : "Pause background motion"}
+            onClick={() => setPausedBackground(value => !value)}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {pausedBackground ? <path d="m9 5 11 7-11 7Z" /> : <><path d="M9 5v14M15 5v14" /></>}
+            </svg>
           </button>
           <ThemeButton dark={dark} toggle={toggleTheme} />
-        </div>
-        <div className="login-mobile-hero-brand">
-          <AvailaRoomMark variant="bare-white" size={40} />
-          <div>
-            <b>
-              AVAILA<span>ROOM</span>
-            </b>
-            <small>QCU SAN BARTOLOME</small>
-          </div>
         </div>
       </header>
-
       <div className="login-form-wrap">
-        <div className="login-top">
-          <ThemeButton dark={dark} toggle={toggleTheme} />
-          <button
-            type="button"
-            className="mobile-back"
-            disabled={auth.busy}
-            onClick={() => go("landing")}
-          >
-            ← Back to home
-          </button>
-        </div>
         <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{pendingMessage}</span>
         <form className={`login-card${needsMfa ? " login-card-mfa" : ""}`} onSubmit={submit} noValidate aria-busy={auth.busy || checking || pendingAction !== null}>
-          <Brand onClick={() => go("landing")} />
+          <Brand onClick={() => { if (!disabled) go("landing"); }} />
           <div className="login-heading">
             <h1>{heading}</h1>
             <p>
@@ -1630,12 +1606,10 @@ function Login({
             </p>
           </div>
 
-          {displayedError && (
-            <div className="login-error-banner" role="alert">
-              <Icon name="warning" size={16} />
-              <span>{displayedError}</span>
-            </div>
+          {displayedError && !showSignIn && !isRecovery && !needsMfa && (
+            <InlineAuthError message={displayedError} />
           )}
+          {isRecovery && displayedError && !credentialError && <InlineAuthError message={displayedError} />}
           {auth.status === "unconfigured" && (
             <div className="login-error-banner" role="status">
               <Icon name="warning" size={16} />
@@ -1681,7 +1655,7 @@ function Login({
 
           {needsMfa && (
             <StaffMfa key={auth.user?.id} busy={auth.busy} getOptions={auth.getMfaOptions}
-              enroll={auth.enrollMfa} verify={auth.verifyMfa} signOut={auth.signOut} />
+              enroll={auth.enrollMfa} verify={auth.verifyMfa} signOut={auth.signOut} error={auth.error} />
           )}
 
           {auth.status === "active" && (
@@ -1708,21 +1682,25 @@ function Login({
 
           {showSignIn && (
             <>
-              <label>
+              <label className="login-email-group" htmlFor={emailId}>
                 Email address
                 <input
+                  id={emailId}
+                  aria-invalid={!!emailError}
+                  aria-describedby={emailError ? emailId + "-error" : undefined}
                   type="email"
                   value={email}
                   disabled={disabled}
                   onChange={(event) => {
                     setEmail(event.target.value);
-                    setFormError(null);
+                    clearInputError("email");
                   }}
                   placeholder="Your approved email address"
                   autoComplete="username"
                   inputMode="email"
                   required
                 />
+                {emailError && <InlineAuthError id={emailId + "-error"} message={emailError} />}
               </label>
             </>
           )}
@@ -1734,12 +1712,14 @@ function Login({
                 <div className="password-field">
                   <input
                     id={passwordId}
+                    aria-invalid={!!passwordError}
+                    aria-describedby={passwordError ? passwordId + "-error" : undefined}
                     type={showPass ? "text" : "password"}
                     value={password}
                     disabled={disabled}
                     onChange={(event) => {
                       setPassword(event.target.value);
-                      setFormError(null);
+                      clearInputError("password");
                     }}
                     onKeyUp={(event) => setCapsLock(event.getModifierState("CapsLock"))}
                     onKeyDown={(event) => setCapsLock(event.getModifierState("CapsLock"))}
@@ -1760,6 +1740,7 @@ function Login({
                     <PasswordEye visible={showPass} />
                   </button>
                 </div>
+                {passwordError && <InlineAuthError id={passwordId + "-error"} message={passwordError} />}
                 {capsLock && (
                   <span className="caps-warning">
                     <Icon name="warning" size={13} /> Caps Lock is on
@@ -1767,20 +1748,24 @@ function Login({
                 )}
               </div>
               {isRecovery && (
-                <label>
+                <label htmlFor={confirmId}>
                   Confirm new password
                   <input
+                    id={confirmId}
+                    aria-invalid={!!confirmError}
+                    aria-describedby={confirmError ? confirmId + "-error" : undefined}
                     type="password"
                     value={confirmPassword}
                     disabled={disabled}
                     onChange={(event) => {
                       setConfirmPassword(event.target.value);
-                      setFormError(null);
+                      clearInputError("confirm");
                     }}
                     autoComplete="new-password"
                     minLength={12}
                     required
                   />
+                  {confirmError && <InlineAuthError id={confirmId + "-error"} message={confirmError} />}
                 </label>
               )}
               {showSignIn && (
@@ -1845,6 +1830,7 @@ function Login({
                   {pendingAction === "passkey" && <AuthLoadingDots />}
                 </button>
               </div>
+              {providerError && <InlineAuthError message={providerError} />}
               <p className="login-consent">
               By continuing, you agree to AvailaRoom&apos;s{" "}
               <button type="button" className="login-consent-link" onClick={() => setHelpDialog("terms")}>Terms of Service</button>
@@ -1875,7 +1861,6 @@ function Login({
             >
               <Icon name="close" />
             </button>
-            <span className="modal-priority-chip">Account Support</span>
             <h2>Need help signing in?</h2>
             <p>Recover your AvailaRoom password or ask for help with campus access.</p>
             <div className="login-dialog-tabs" role="group" aria-label="Sign-in help topics">
@@ -1908,9 +1893,7 @@ function Login({
             {helpTab === "reset" && (
               <>
                 <p>
-                  This link lets you set or reset the AvailaRoom password for your confirmed account.
-                  It does not change your Google or Microsoft password. If you already set up an
-                  authenticator, you must verify it before changing your password.
+                  Enter your approved email to reset your AvailaRoom password. You may need to verify your authenticator.
                 </p>
                 {resetSent ? (
                   <div className="help-success-box" role="status">
@@ -1930,15 +1913,12 @@ function Login({
                     noValidate
                     aria-busy={auth.busy}
                   >
-                    {(resetError || auth.error) && (
-                      <div className="login-error-banner" role="alert">
-                        <Icon name="warning" size={16} />
-                        <span>{resetError || auth.error}</span>
-                      </div>
-                    )}
-                    <label>
+                    <label htmlFor={resetId}>
                       Email address
                       <input
+                        id={resetId}
+                        aria-invalid={!!resetError}
+                        aria-describedby={resetError || auth.error ? resetId + "-error" : undefined}
                         type="email"
                         value={resetEmail}
                         disabled={disabled}
@@ -1950,6 +1930,7 @@ function Login({
                         autoComplete="email"
                         required
                       />
+                      {(resetError || auth.error) && <InlineAuthError id={resetId + "-error"} message={resetError || auth.error || ""} />}
                     </label>
                     <button
                       type="submit"

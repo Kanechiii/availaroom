@@ -251,8 +251,20 @@ try{
         const p=providers[i],r=p.getBoundingClientRect(),span=p.querySelector("span"),t=span.getBoundingClientRect();
         if(Math.abs(r.left-sr.left)>1||Math.abs(r.right-sr.right)>1||r.height<43)errors.push("Provider control not aligned");
         if(t.height>parseFloat(getComputedStyle(span).lineHeight)+1)errors.push("Provider text wraps");
-        if(i&&Math.abs(r.top-providers[i-1].getBoundingClientRect().bottom-10)>1)errors.push("Provider spacing inconsistent");
+        if(i&&Math.abs(r.top-providers[i-1].getBoundingClientRect().bottom-8)>1)errors.push("Provider spacing inconsistent");
       }
+      const card=document.querySelector(".login-card").getBoundingClientRect();
+      if(Math.abs((card.left+card.right)/2-innerWidth/2)>2)errors.push("Login card not horizontally centered");
+      if(innerWidth>=768&&innerHeight>=768&&Math.abs((card.top+card.bottom)/2-innerHeight/2)>2)errors.push("Login card not vertically centered");
+      if(innerHeight>=768&&(card.top<0||card.bottom>innerHeight+1))errors.push("Login card does not fit a normal viewport");
+      if(innerWidth>=768){
+        const r=document.createRange();r.selectNodeContents(bar);
+        const rows=[...r.getClientRects()].filter(x=>x.width>0).map(x=>Math.round(x.top/4));
+        if(Math.max(...rows)-Math.min(...rows)>2)errors.push("Desktop consent wraps");
+      }
+      for(const link of bar.querySelectorAll("button"))if(getComputedStyle(link).textDecorationLine.includes("underline"))errors.push("Policy link underlined");
+      if(document.querySelector(".login-visual,.login-quote,.login-mobile-hero"))errors.push("Obsolete split screen present");
+      if(document.querySelectorAll(".auth-campus-photo").length!==3)errors.push("Missing campus photo layers");
       if(document.documentElement.scrollWidth>innerWidth+1||document.body.scrollWidth>innerWidth+1)errors.push("Login page horizontal overflow");
       if(document.querySelector(".login-privacy,.login-campus-note"))errors.push("Removed login footer copy still present");
       if(document.querySelector(".login-card").textContent.includes("Your access level is assigned by an administrator after your identity is verified"))errors.push("Removed sign-in statement still present");
@@ -339,7 +351,7 @@ try{
   // Dark-mode check at desktop and narrow mobile; no changes to stored auth.
   for(const [width,height] of [[1440,900],[390,844]]){
     await setViewport(width,height);
-    const toggle=width>820?".login-top .icon-btn":".login-mobile-hero-top .icon-btn";
+    const toggle=".login-top .icon-btn:not(.auth-motion-toggle)";
     await click(toggle);
     await waitFor(()=>present(".theme-dark"),"Login dark mode");
     const errors=await execute(()=>{
@@ -383,6 +395,11 @@ try{
     await setViewport(width,height);
     await openSignedOutLogin("fixturePending=1");
     await waitFor(()=>visible(".password-toggle"),"Password toggle");
+    await scrollClick('[data-auth-action="password"]');
+    await waitFor(()=>visible(".login-email-group .login-inline-error"),"Email error under field");
+    assert(await visible(".login-password-group .login-inline-error"),"Password error under field");
+    assert.equal(await execute(()=>document.querySelector('.login-email-group input').getAttribute("aria-invalid")),"true");
+    assert.equal(await execute(()=>document.querySelector(".password-field input").getAttribute("aria-invalid")),"true");
     await typeValue('.login-card input[autocomplete="username"]',"student@example.test");
     await typeValue(".password-field input","fictional-password");
     assert.equal(await execute(()=>document.querySelector(".password-field input").type),"password");
@@ -401,7 +418,7 @@ try{
       assert.equal(await execute(()=>[...document.querySelectorAll('[data-auth-action]')].every(b=>b.disabled)),true);
       assert.equal(await execute(s=>document.querySelector(s).getAttribute("aria-busy"),selector),"true");
       await waitFor(()=>execute(s=>!document.querySelector(s).disabled&&!document.querySelector(s+" > .auth-loading-dots"),selector),method+" settles");
-      assert(await visible(".login-error-banner"),"Failed test operation reports error");
+      assert(await visible(method==="password"?".login-password-group .login-inline-error":".sso-stack + .login-inline-error"),"Failed operation reports error beside related control");
       assert.equal(await present(".workspace[data-screen]"),false,"Failure does not grant dashboard access");
     }
     console.log("PASS eye toggle and isolated LOGIN/Google/Microsoft/passkey progress at "+width+"x"+height);
@@ -441,7 +458,7 @@ try{
     await waitFor(()=>execute(()=>!document.querySelector(".mfa-code-input").disabled),"MFA failure settles");
     assert.equal(await execute(()=>document.querySelector(".mfa-code-input").value),"");
     assert.equal(await present(".workspace[data-screen]"),false);
-    assert(await visible(".login-error-banner"));
+    assert(await visible(".mfa-code-label .login-inline-error"));
     console.log("PASS six-digit code entry and MFA progress at "+width+"x"+height);
   }
   await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[{name:"prefers-reduced-motion",value:"reduce"}]}});
@@ -453,6 +470,13 @@ try{
   await waitFor(()=>execute(()=>!document.querySelector(".login-passkey").disabled),"Reduced-motion request settles");
   await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[]}});
   console.log("PASS reduced-motion authentication feedback");
+  await waitFor(()=>execute(()=>document.querySelectorAll(".auth-campus-photo").length===3&&[...document.querySelectorAll(".auth-campus-photo")].every(i=>i.complete&&i.naturalWidth>0)),"Local campus photos loaded");
+  await click(".auth-motion-toggle");
+  assert.equal(await execute(()=>document.querySelector(".auth-backdrop").dataset.paused),"true");
+  assert.equal(await execute(()=>getComputedStyle(document.querySelector(".auth-gradient")).animationPlayState),"paused");
+  await click(".auth-motion-toggle");
+  assert.equal(await execute(()=>document.querySelector(".auth-backdrop").dataset.paused),"false");
+  console.log("PASS campus background image loading and motion control");
   const logs=await wd("/log","POST",{type:"browser"});
   assert.deepEqual(logs.filter(log=>log.level==="SEVERE"&&log.source==="javascript"),[],"No uncaught JavaScript errors");
   console.log("Responsive UI audit passed with fictional user context.");

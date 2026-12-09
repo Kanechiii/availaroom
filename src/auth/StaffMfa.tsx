@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { MfaOptions, MfaEnrollment } from "./types";
-import { AuthLoadingDots, VerificationCodeInput } from "./AuthControls";
+import { AuthLoadingDots, VerificationCodeInput, InlineAuthError } from "./AuthControls";
 
 type Props = {
   busy: boolean;
+  error: string | null;
   getOptions(): Promise<MfaOptions | null>;
   enroll(): Promise<MfaEnrollment | null>;
   verify(factorId: string, code: string): Promise<boolean>;
@@ -12,11 +13,13 @@ type Props = {
 
 // Only supported TOTP is offered. No SMS/email fallback is simulated.
 // Enrollment keys and code stay in this mounted screen, never in storage.
-export function StaffMfa({ busy, getOptions, enroll, verify, signOut }: Props) {
+export function StaffMfa({ busy, getOptions, enroll, verify, signOut, error }: Props) {
   const [options, setOptions] = useState<MfaOptions | null>(null);
   const [factorId, setFactorId] = useState("");
   const [setup, setSetup] = useState<MfaEnrollment | null>(null);
   const [code, setCode] = useState("");
+  const [dismissedError, setDismissedError] = useState<string | null>(null);
+  const visibleError = error === dismissedError ? null : error;
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState<"enroll" | "verify" | null>(null);
   const requested = useRef(false);
@@ -45,6 +48,7 @@ export function StaffMfa({ busy, getOptions, enroll, verify, signOut }: Props) {
     if (blocked || inFlight.current) return;
     inFlight.current = true;
     setPending("enroll");
+    setDismissedError(null);
     try {
       const result = await enroll();
       if (!result) return;
@@ -57,6 +61,7 @@ export function StaffMfa({ busy, getOptions, enroll, verify, signOut }: Props) {
     if (blocked || inFlight.current || !factorId || !/^\d{6}$/.test(code)) return;
     inFlight.current = true;
     setPending("verify");
+    setDismissedError(null);
     const value = code;
     try {
       // Preserve the digits during the request; clear on completion/failure.
@@ -118,12 +123,13 @@ export function StaffMfa({ busy, getOptions, enroll, verify, signOut }: Props) {
           </select>
         </label>
       )}
+      {!factorId && visibleError && <InlineAuthError message={visibleError} />}
       {factorId && (
         <>
           {!setup && <div className="mfa-return-icon" aria-hidden="true">
             <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2 3.5 6v5c0 5.6 4 9.1 8.5 11 4.5-1.9 8.5-5.4 8.5-11V6L12 2Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
           </div>}
-          <VerificationCodeInput code={code} onChange={setCode} disabled={blocked} onConfirm={() => void confirm()} />
+          <VerificationCodeInput code={code} onChange={value => { setCode(value); setDismissedError(error); }} disabled={blocked} onConfirm={() => void confirm()} error={visibleError} />
           <button type="button" className="btn btn-primary login-submit auth-action"
             data-loading={pending === "verify"} aria-busy={pending === "verify"} aria-label="Verify and continue"
             disabled={blocked || !/^\d{6}$/.test(code)} onClick={() => void confirm()}>

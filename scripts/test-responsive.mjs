@@ -56,10 +56,11 @@ async function waitFor(check,label,timeout=30000){
   throw new Error("Timed out: "+label+(last?" ("+last.message+")":""));
 }
 // Native WebDriver clicks must use a settled, hit-testable target. A visible
-// element can still move during entrance or intrinsic-height transitions.
-// Do not use JavaScript click or retry a failed click: persistent overlap
-// must fail the audit, and all actual interactions remain native.
-async function waitForAuthTarget(selector){
+// element can still move during entrance, intrinsic-height transitions or
+// the dashboard's smooth scroll. Do not use JavaScript click or retry a
+// failed click: persistent overlap must fail the audit, and all actual
+// interactions remain native.
+async function waitForInteractiveTarget(selector){
   let previous=null;
   await waitFor(async()=>{
     const rect=await execute(s=>{
@@ -76,8 +77,15 @@ async function waitForAuthTarget(selector){
         ))return null;
       }
       let r=element.getBoundingClientRect();
-      if(r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth){
-        element.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
+      const operations=!!element.closest(".ops-workspace");
+      // ChromeDriver may initiate asynchronous smooth scrolling when a
+      // room card sits below the viewport. Scroll explicitly and instantly
+      // before taking two stable geometry samples, away from the fixed
+      // dashboard header. Never bypass actual pointer hit testing.
+      const header=operations?document.querySelector(".app-header")?.getBoundingClientRect():null;
+      const coveredByHeader=header&&r.top<header.bottom&&!element.closest("dialog[open]");
+      if(r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth||coveredByHeader){
+        element.scrollIntoView({block:operations?"center":"nearest",inline:"nearest",behavior:"instant"});
         r=element.getBoundingClientRect();
       }
       const left=Math.max(0,r.left),right=Math.min(innerWidth,r.right);
@@ -93,8 +101,8 @@ async function waitForAuthTarget(selector){
 }
 async function click(selector){
   await waitFor(()=>visible(selector),selector);
-  if(await execute(s=>!!document.querySelector(s)?.closest(".login-centered"),selector)){
-    await waitForAuthTarget(selector);
+  if(await execute(s=>!!document.querySelector(s)?.closest(".login-centered, .ops-workspace"),selector)){
+    await waitForInteractiveTarget(selector);
   }
   const element=await wd("/element","POST",{using:"css selector",value:selector});
   await wd("/element/"+element["element-6066-11e4-a52e-4f735466cecf"]+"/click","POST",{});
@@ -290,8 +298,8 @@ try{
   await click(".ops-filter-footer button");
   await waitFor(()=>visible(".ops-room"),"Reset availability filters");
   await click(".ops-room .btn-primary");
-  assert.deepEqual(await execute(()=>[...document.querySelectorAll('.ops-form input[type="datetime-local"]')].map(input=>input.value)),chosenInterval,"Request receives exact selected interval");
   await waitFor(()=>visible(".ops-form"),"Room request form");
+  assert.deepEqual(await execute(()=>[...document.querySelectorAll('.ops-form input[type="datetime-local"]')].map(input=>input.value)),chosenInterval,"Request receives exact selected interval");
   await typeValue(".ops-form input[maxlength='120']","Cross-role booking");
   await typeValue(".ops-form textarea","Fixture reservation request");
   await click(".ops-form button[type=submit]");
@@ -492,7 +500,7 @@ try{
   for(const [width,height] of [[1440,900],[390,844],[320,568]]){
     await setViewport(width,height);
     await click(".login-help-trigger");
-    await waitForAuthTarget(".login-dialog-tabs button:first-child");
+    await waitForInteractiveTarget(".login-dialog-tabs button:first-child");
     const dialogWidth=await execute(()=>document.querySelector(".login-help-dialog").getBoundingClientRect().width);
     for(const [index,topic] of [[3,"support"],[1,"reset"],[2,"access"],[1,"reset"],[3,"support"],[2,"access"]]){
       const before=await execute(()=>{
@@ -509,7 +517,7 @@ try{
       });
       await click(".login-dialog-tabs button:nth-child("+index+")");
       await waitFor(()=>execute(k=>document.querySelector(".login-help-content")?.dataset.topic===k,topic),"Help topic "+topic);
-      await waitForAuthTarget(".login-dialog-tabs button:nth-child("+index+")");
+      await waitForInteractiveTarget(".login-dialog-tabs button:nth-child("+index+")");
       const result=await execute(()=>{
         const viewport=document.querySelector(".login-help-viewport");
         return {height:viewport.getBoundingClientRect().height,natural:viewport.firstElementChild.getBoundingClientRect().height,width:viewport.closest(".login-help-dialog").getBoundingClientRect().width,frames:window.__helpHeightFrames};
@@ -558,7 +566,7 @@ try{
   await wd("/url","POST",{url:app+"/?fixtureMfa=required&fixtureLookup=retry"});
   await waitFor(()=>visible(".mfa-code-input"),"Code entry during factor lookup");
   assert.equal(await present(".mfa-signout"),false);
-  await waitForAuthTarget(".mfa-code-input");
+  await waitForInteractiveTarget(".mfa-code-input");
   await typeValue(".mfa-code-input","012345");
   await waitFor(()=>execute(()=>!document.querySelector(".staff-mfa .login-submit").disabled),"Real factor becomes available after retry");
   assert.equal(await present(".workspace[data-screen]"),false);
@@ -578,7 +586,7 @@ try{
     await waitFor(()=>execute(()=>document.querySelector(".staff-mfa .login-submit")?.textContent.includes("Set up authenticator")),"enrollment action");
     await click(".staff-mfa .login-submit");
     await waitFor(()=>execute(()=>{const q=document.querySelector(".authenticator-qr");return q?.complete&&q.naturalWidth>0;}),"QR image loaded");
-    await waitForAuthTarget(".mfa-manual-key summary");
+    await waitForInteractiveTarget(".mfa-manual-key summary");
     const issues=await execute(()=>{
       const q=document.querySelector(".authenticator-qr").getBoundingClientRect();
       const section=document.querySelector(".staff-mfa").getBoundingClientRect();
@@ -595,7 +603,7 @@ try{
     });
     assert.deepEqual(issues,[],"Authenticator enrollment at "+width);
     await click(".mfa-manual-key summary");
-    await waitForAuthTarget(".mfa-manual-key summary");
+    await waitForInteractiveTarget(".mfa-manual-key summary");
     assert(await visible(".staff-mfa-key"),"Manual setup key available");
     await click(".mfa-manual-key summary");
     assert.equal(await visible(".staff-mfa-key"),false,"Manual key can be hidden");
@@ -750,7 +758,7 @@ try{
     await waitFor(()=>visible(".mfa-code-input"),"Returning authenticator entry");
     const input=".mfa-code-input";
     const button=".staff-mfa .login-submit";
-    await waitForAuthTarget(input);
+    await waitForInteractiveTarget(input);
     await click(input);
     assert.equal(await execute(()=>[...document.querySelectorAll(".mfa-code-cell")].findIndex(e=>e.dataset.cursor==="true")),0,"Click cannot skip first empty cell");
     assert.equal(await execute(()=>getComputedStyle(document.querySelector(".mfa-code-control")).outlineStyle),"none","No outer focus border");

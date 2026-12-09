@@ -166,8 +166,9 @@ try{
       await delay(350);
       await inspectPanel("#dashboard-sidebar");
     }
-    assert.equal(await execute(()=>document.querySelector(".sidebar-campus .campus-title").textContent),"Quezon City University");
-    assert.equal(await execute(()=>document.querySelector(".sidebar-campus .campus-subtitle").textContent),"San Bartolome Campus");
+    assert.equal(await present(".sidebar-campus"),false,"Redundant campus card removed");
+    assert.equal(await present(".sidebar-bottom .prototype-note"),false,"No demo label in sidebar");
+    assert(await visible(".sidebar-signout"),"Switch account remains available");
     if(width<=1100){
       await click(".side-toggle");
       await waitFor(async()=>!await visible("#dashboard-sidebar"),"drawer closes");
@@ -181,7 +182,8 @@ try{
       await waitFor(()=>visible(".booking-modal"),"room request dialog");
       await delay(350);
       await inspectPanel(".booking-modal");
-      assert(await visible(".booking-modal .prototype-note"),"Demo disclosure remains on request form");
+      assert.equal(await present(".booking-modal .prototype-note"),false,"No demo label in request form");
+      assert(await execute(()=>document.querySelector(".booking-modal").textContent.includes("not sent to Campus Security or saved to the database yet")),"Request form accurately explains persistence");
       await click(".booking-modal .modal-close");
       await waitFor(async()=>!await present(".booking-modal"),"request dialog closes");
     }
@@ -213,6 +215,48 @@ try{
     assert.equal(await execute(()=>document.documentElement.scrollWidth>innerWidth+1),false,"MFA screen has horizontal overflow");
     await setViewport(1440,900);
     console.log("PASS blocked "+role+" dashboard and authenticator form");
+  }
+  // Exercise the real signed-out screen using the existing isolated fixture.
+  await wd("/url","POST",{url:app+"/"});
+  await waitFor(()=>visible('.workspace[data-screen="student"]'),"student dashboard before sign-out");
+  await click(".sidebar-signout");
+  await waitFor(()=>visible(".login-card .sso-btn"),"signed-out login card");
+  for(const [width,height] of sizes) {
+    await setViewport(width,height);
+    const footerErrors=await execute(()=>{
+      const errors=[];
+      const bar=document.querySelector(".login-help-bar");
+      const group=bar?.querySelector(".login-policy-group");
+      const help=bar?.querySelector(".login-help-trigger");
+      const actions=[...group?.querySelectorAll("button")??[]];
+      if(!bar||!group||!help||actions.length!==2)return ["Missing grouped login controls"];
+      const rect=e=>e.getBoundingClientRect();
+      const bounds=rect(bar);
+      for(const button of [help,...actions]){
+        const b=rect(button);
+        if(b.height<43||b.width<43)errors.push("Undersized touch target: "+button.textContent.trim());
+        if(b.left<bounds.left-1||b.right>bounds.right+1||b.left< -1||b.right>innerWidth+1)errors.push("Footer button outside container");
+        if(button.scrollWidth>button.clientWidth+1)errors.push("Footer button text overflow");
+      }
+      const a=rect(help),b=rect(group);
+      if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1)errors.push("Help and policy controls overlap");
+      if(document.documentElement.scrollWidth>innerWidth+1||document.body.scrollWidth>innerWidth+1)errors.push("Login page horizontal overflow");
+      if(document.querySelector(".login-privacy,.login-campus-note"))errors.push("Removed login footer copy still present");
+      if(document.querySelector(".login-card").textContent.includes("Your access level is assigned by an administrator after your identity is verified"))errors.push("Removed sign-in statement still present");
+      return errors;
+    });
+    assert.deepEqual(footerErrors,[],"Login footer layout at "+width);
+    for(const [selector,label] of [[".login-help-trigger","Sign-in help and account recovery"],[".login-policy-action:first-child","Account privacy"],[".login-policy-action:last-child","Access policy"]]){
+      await click(selector);
+      await waitFor(()=>visible('.login-dialog[role="dialog"]'),label+" dialog");
+      await delay(250);
+      assert.equal(await execute(()=>document.querySelector('.login-dialog[role="dialog"]').getAttribute("aria-label")),label);
+      await inspectPanel(".login-dialog");
+      await escape();
+      await waitFor(async()=>!await present(".login-dialog"),label+" closes");
+      assert.equal(await execute(s=>document.activeElement===document.querySelector(s),selector),true,"Focus restored to "+label);
+    }
+    console.log("PASS login help and policy group at "+width+"x"+height);
   }
   const logs=await wd("/log","POST",{type:"browser"});
   assert.deepEqual(logs.filter(log=>log.level==="SEVERE"&&log.source==="javascript"),[],"No uncaught JavaScript errors");

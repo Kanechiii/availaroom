@@ -1,6 +1,6 @@
 # Responsive dashboard audit
 
-The sidebar and campus map toolbar show the university name and campus subtitle. The red workspace preview banner is removed; a plain demo-only disclosure remains in the sidebar and room request form because operational data is still not persisted.
+The campus map toolbar retains the full university name and campus subtitle. The redundant sidebar campus card, demo labels and sign-in footer statement are removed. The help control sits beside a shared rounded privacy/access policy group, stacking naturally on narrow screens. The request form's ordinary description still accurately states that requests are not sent or saved yet; persistence remains a separate backend integration task.
 
 Run `npm run test:responsive` after installing dependencies and a compatible Chrome/ChromeDriver (ChromeDriver on PATH). Optional environment variables: CHROME_BINARY, CHROMEDRIVER_PATH. The test starts its own Vite instance on loopback port 4181 and ChromeDriver on port 9517. Stop anything using those ports first.
 
@@ -15,3 +15,7 @@ The previous optional screenshot export decoded WebDriver HTTP response bytes an
 ## Browser startup reliability
 
 CI uses a bounded 90-second deadline for creating the ChromeDriver session, 45 seconds for normal HTTP commands (longer than the 30-second WebDriver page-load and 15-second script limits), 2 seconds per readiness probe, and 10 seconds for session cleanup. The test logs the browser startup stage and the failing command with its deadline. Session creation is not retried automatically; failure is still fatal, and the six viewport checks and security scans are not skipped. This fixes the previous 15-second client deadline that could abort Chrome launch on a busy runner. Vite's deprecated envFile option is replaced by envDir: false to keep local environment files out of this test.
+
+## Login and sidebar cleanup
+
+The browser audit also checks the signed-out login footer at all six viewport sizes: no overlap, overflow or clipped text; 44px controls; working help, privacy and access-policy dialogs; Escape dismissal and focus restoration. The sidebar keeps Switch account and no longer contains the campus card or a demo label. The campus map identity is unchanged.

@@ -1695,64 +1695,108 @@ footer > small {
   min-height: 48px;
   font-size: 15px;
 }
-.login-privacy {
-  margin: 16px 0 0;
-  text-align: center;
-  font-size: 12.5px;
-  line-height: 1.55;
-  color: var(--muted);
-}
-.inline-link {
-  border: 0;
-  padding: 0;
-  background: none;
-  color: var(--burgundy);
-  font-weight: 700;
-  font-size: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-.theme-dark .inline-link {
-  color: #e0b85c;
-}
 .login-help-bar {
   margin-top: 18px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
+  min-width: 0;
+}
+.login-help-trigger,
+.login-policy-group {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--ink);
+  min-width: 0;
+  max-width: 100%;
 }
 .login-help-trigger {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  flex: 1 1 150px;
   gap: 7px;
-  padding: 8px 14px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--ink);
-  font-size: 13px;
+  padding: 8px 12px;
+  min-height: 44px;
+  font-size: 12px;
+  line-height: 1.35;
   font-weight: 700;
+  text-align: center;
+  white-space: normal;
+  cursor: pointer;
   transition:
     background-color 180ms ease-out,
     border-color 180ms ease-out,
     scale 150ms ease-out;
 }
-.login-help-trigger:hover {
+.login-help-trigger svg {
+  flex-shrink: 0;
+}
+.login-help-trigger span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.login-policy-group {
+  flex: 1 1 176px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+  padding: 0;
+}
+.login-policy-action {
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-pill);
+  padding: 8px 9px;
+  min-width: 0;
+  min-height: 44px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 700;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color 180ms ease-out, color 180ms ease-out;
+}
+.login-policy-action + .login-policy-action {
+  border-left: 1px solid var(--line);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.login-policy-action:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.login-help-trigger:hover,
+.login-policy-action:hover {
   background: var(--soft);
+}
+.login-help-trigger:hover {
   border-color: var(--burgundy);
 }
 .login-help-trigger:active {
-  scale: 0.96;
+  scale: 0.98;
 }
-.login-campus-note {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
+.login-help-trigger:focus-visible,
+.login-policy-action:focus-visible {
+  outline: 2px solid var(--burgundy);
+  outline-offset: -3px;
+}
+.theme-dark .login-help-trigger:focus-visible,
+.theme-dark .login-policy-action:focus-visible {
+  outline-color: #e0b85c;
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-help-trigger, .login-policy-action { transition: none; }
+  .login-help-trigger:active { scale: 1; }
 }
 .login-dialog {
   max-width: 500px;
@@ -2045,34 +2089,6 @@ footer > small {
   margin-top: auto;
   border-top: 1px solid var(--line);
   padding-top: 10px;
-}
-.sidebar-campus {
-  margin-top: 12px;
-  background: var(--soft);
-  padding: 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border-radius: 7px;
-  color: var(--navy);
-}
-.theme-dark .sidebar-campus {
-  color: var(--ink);
-}
-.sidebar-campus svg {
-  color: var(--burgundy);
-}
-.sidebar-campus div {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-}
-.sidebar-campus b {
-  font-size: 10px;
-}
-.sidebar-campus small {
-  font-size: 9px;
-  color: var(--muted);
 }
 .workspace {
   min-height: calc(100vh - 72px);
@@ -4970,20 +4986,20 @@ footer > small {
     min-height: 54px;
     font-size: 16px;
   }
-  .login-privacy {
-    font-size: 13.5px;
-    margin-top: 18px;
-  }
   .login-help-bar {
     flex-direction: column;
     align-items: stretch;
-    text-align: center;
     gap: 10px;
   }
-  .login-help-trigger {
+  .login-help-trigger,
+  .login-policy-group {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+  .login-help-trigger,
+  .login-policy-action {
     min-height: 46px;
-    justify-content: center;
-    font-size: 14.5px;
+    font-size: 13px;
   }
   .modal-backdrop {
     align-items: flex-end;
@@ -8446,12 +8462,6 @@ footer > small {
   color: var(--ink);
   background: var(--soft);
 }
-.sidebar-campus {
-  border-radius: var(--radius-md);
-  background: var(--bg);
-  border: 1px solid var(--line);
-}
-
 .card,
 .metric-card,
 .booking-modal {
@@ -13708,7 +13718,6 @@ footer > small {
 .app-shell .app-header-actions,
 .app-shell .profile-menu-wrap,
 .app-shell .profile-chip > div,
-.app-shell .sidebar-campus > div,
 .app-shell .workspace,
 .app-shell .page-heading > div:first-child,
 .app-shell .map-topbar-left,
@@ -13722,8 +13731,7 @@ footer > small {
 .app-shell .notif-wrap,
 .app-shell .side-toggle,
 .app-shell .profile-chip .profile-avatar,
-.app-shell .profile-chip-caret,
-.app-shell .sidebar-campus > svg {
+.app-shell .profile-chip-caret {
   flex: 0 0 auto;
 }
 .app-shell .profile-chip-btn {
@@ -13764,13 +13772,6 @@ footer > small {
 .app-shell .sidebar-mobile-roles {
   flex-shrink: 0;
 }
-.app-shell .sidebar-campus {
-  align-items: flex-start;
-  min-width: 0;
-}
-.app-shell .sidebar-campus > div {
-  gap: 4px;
-}
 .app-shell .campus-title-wrap {
   display: flex;
   flex-direction: column;
@@ -13786,19 +13787,11 @@ footer > small {
   color: var(--ink);
   overflow-wrap: anywhere;
 }
-.app-shell .campus-subtitle,
-.app-shell .campus-scope {
+.app-shell .campus-subtitle {
   color: var(--muted);
   font-weight: 500;
   line-height: 1.4;
   overflow-wrap: anywhere;
-}
-.app-shell .sidebar-campus .campus-title {
-  font-size: 13px;
-}
-.app-shell .sidebar-campus .campus-subtitle,
-.app-shell .sidebar-campus .campus-scope {
-  font-size: 11px;
 }
 .app-shell .map-campus-title .campus-title {
   font-size: 16px;
@@ -13807,16 +13800,6 @@ footer > small {
   font-family: "DM Sans", sans-serif;
   font-size: 12px;
   letter-spacing: 0;
-}
-.app-shell .prototype-note {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--muted);
-  margin: 10px 4px 0;
-  overflow-wrap: anywhere;
-}
-.app-shell .booking-modal > .prototype-note {
-  margin: -12px 0 16px;
 }
 .app-shell .map-topbar,
 .app-shell .map-topbar-controls,

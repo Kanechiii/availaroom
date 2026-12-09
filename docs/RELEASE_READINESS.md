@@ -111,7 +111,7 @@ manual schema drift, confirm the project identity, or approve a deployment.
 | Session lifecycle | Separate same-account sessions require independent TOTP; local logout revokes that refresh token without revoking other sessions; verify expired/revoked refresh handling and document access JWT lifetime |
 | Realtime and connectivity | Real multi-account updates, reconnection/polling, stale/offline write gating, logout cleanup |
 | Capacity and reliability | Representative hosted load, revision contention and snapshot latency; bounded error behavior; review [performance methodology](PERFORMANCE.md) and the latest disposable measurements |
-| Responsive and accessibility | Desktop, tablet, phone, keyboard, contrast, reduced motion, real-device review |
+| Responsive and accessibility | Desktop, tablet, phone, keyboard, contrast, reduced motion, real-device review; skip link, accessible account disclosure, modal focus isolation and restoration, photo upload keyboard access |
 | Release recovery | Tested restoration/forward-fix, monitored health, approved change window |
 
 Refer to [Supabase environment management](https://supabase.com/docs/guides/deployment/managing-environments)

@@ -41,6 +41,18 @@ export function usePanelResize(ref: RefObject<HTMLElement | null>, enabled: bool
         return;
       }
       if (motion) return;
+      // Initial async content (for example, loading the MFA options) should
+      // take its natural size during the entrance instead of starting a
+      // second, competing geometry animation. Subsequent panel changes
+      // still animate, including QR enrollment and help tab switches.
+      const entering = panel.getAnimations().some(animation =>
+        (animation.playState === "running" || animation.pending) &&
+        "animationName" in animation && animation.animationName === "authPanelIn",
+      );
+      if (entering) {
+        height = panel.offsetHeight;
+        return;
+      }
       const next = panel.offsetHeight;
       if (Math.abs(next - height) < 2) { height = next; return; }
       const previous = height;

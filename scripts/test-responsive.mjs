@@ -55,8 +55,44 @@ async function waitFor(check,label,timeout=30000){
   }
   throw new Error("Timed out: "+label+(last?" ("+last.message+")":""));
 }
+// Native WebDriver clicks must use a settled, hit-testable target. A visible
+// element can still move during entrance or intrinsic-height transitions.
+// Do not use JavaScript click or retry a failed click: persistent overlap
+// must fail the audit, and all actual interactions remain native.
+async function waitForAuthTarget(selector){
+  let previous=null;
+  await waitFor(async()=>{
+    const rect=await execute(s=>{
+      const element=document.querySelector(s);
+      if(!element||element.matches(":disabled"))return null;
+      for(let node=element;node&&node.closest(".login-centered");node=node.parentElement){
+        if(node.hasAttribute("data-panel-resizing"))return null;
+        if(node.getAnimations().some(animation=>
+          (animation.playState==="running"||animation.pending)&&
+          ["authPanelIn","authHeaderIn","authBackdropIn"].includes(animation.animationName)
+        ))return null;
+      }
+      let r=element.getBoundingClientRect();
+      if(r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth){
+        element.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
+        r=element.getBoundingClientRect();
+      }
+      const left=Math.max(0,r.left),right=Math.min(innerWidth,r.right);
+      const top=Math.max(0,r.top),bottom=Math.min(innerHeight,r.bottom);
+      if(right<=left||bottom<=top)return null;
+      const hit=document.elementFromPoint((left+right)/2,(top+bottom)/2);
+      return element.contains(hit)?[r.x,r.y,r.width,r.height]:null;
+    },selector);
+    const stable=rect&&previous&&rect.every((value,index)=>Math.abs(value-previous[index])<1);
+    previous=rect;
+    return !!stable;
+  },"Stable native hit target: "+selector,5000);
+}
 async function click(selector){
   await waitFor(()=>visible(selector),selector);
+  if(await execute(s=>!!document.querySelector(s)?.closest(".login-centered"),selector)){
+    await waitForAuthTarget(selector);
+  }
   const element=await wd("/element","POST",{using:"css selector",value:selector});
   await wd("/element/"+element["element-6066-11e4-a52e-4f735466cecf"]+"/click","POST",{});
 }
@@ -341,7 +377,7 @@ try{
     await waitFor(()=>execute(()=>document.querySelector(".staff-mfa .login-submit")?.textContent.includes("Set up authenticator")),"enrollment action");
     await click(".staff-mfa .login-submit");
     await waitFor(()=>execute(()=>{const q=document.querySelector(".authenticator-qr");return q?.complete&&q.naturalWidth>0;}),"QR image loaded");
-    await delay(350);
+    await waitForAuthTarget(".mfa-manual-key summary");
     const issues=await execute(()=>{
       const q=document.querySelector(".authenticator-qr").getBoundingClientRect();
       const section=document.querySelector(".staff-mfa").getBoundingClientRect();
@@ -358,7 +394,7 @@ try{
     });
     assert.deepEqual(issues,[],"Authenticator enrollment at "+width);
     await click(".mfa-manual-key summary");
-    await delay(300);
+    await waitForAuthTarget(".mfa-manual-key summary");
     assert(await visible(".staff-mfa-key"),"Manual setup key available");
     await click(".mfa-manual-key summary");
     assert.equal(await visible(".staff-mfa-key"),false,"Manual key can be hidden");

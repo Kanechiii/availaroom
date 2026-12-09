@@ -7,9 +7,11 @@ import {parseAdminReport,type ReportInput,type AdminReport} from "./reports";
 export type SyncStatus="connecting"|"live"|"polling"|"offline"|"error";
 export type OperationNotice={id:number;variant:"success"|"error";message:string};
 export type OperationsState={snapshot:Snapshot|null;status:SyncStatus;receivedAt:number;busy:boolean;failure:OperationsFailure|null;notice:OperationNotice|null};
-type Run={online:boolean;connected:boolean;dirty:boolean;flight:Promise<void>|null;unsubscribe:()=>void};
+type Run={online:boolean;connected:boolean;dirty:boolean;flight:Promise<void>|null;invalidationTimer:ReturnType<typeof setTimeout>|null;unsubscribe:()=>void};
 const initial=():OperationsState=>({snapshot:null,status:"connecting",receivedAt:0,busy:false,failure:null,notice:null});
 export const MAX_SNAPSHOT_AGE=45_000;
+// Fixed window, not a trailing debounce: continuous updates cannot postpone the first fetch.
+export const INVALIDATION_WINDOW_MS=150;
 export class OperationsStore {
   private state=initial();
   private listeners=new Set<()=>void>();
@@ -21,14 +23,14 @@ export class OperationsStore {
   private patch(patch:Partial<OperationsState>){this.state={...this.state,...patch};for(const fn of this.listeners)fn();}
   start(online=true){
     this.stop();
-    const run:Run={online,connected:false,dirty:false,flight:null,unsubscribe:()=>{}};
+    const run:Run={online,connected:false,dirty:false,flight:null,invalidationTimer:null,unsubscribe:()=>{}};
     this.run=run;
     this.patch(initial());
     if(!this.gateway){this.patch({status:"error",failure:{message:"Room operations are not configured. Contact campus support.",recovery:"check-status"}});return;}
     if(!online)this.patch({status:"offline"});
     try{
       run.unsubscribe=this.gateway.subscribe(
-        ()=>{if(this.run===run)void this.refresh();},
+        ()=>this.scheduleInvalidation(run),
         connected=>{
           if(this.run!==run)return;
           run.connected=connected;
@@ -38,21 +40,34 @@ export class OperationsStore {
     }catch{/* Periodic snapshot requests remain available if subscription fails. */}
     void this.refresh();
   }
+  private clearInvalidation(run:Run){
+    if(run.invalidationTimer!==null)clearTimeout(run.invalidationTimer);
+    run.invalidationTimer=null;
+  }
+  private scheduleInvalidation(run:Run){
+    if(this.run!==run||!run.online||run.invalidationTimer!==null)return;
+    run.invalidationTimer=setTimeout(()=>{
+      run.invalidationTimer=null;
+      if(this.run===run&&run.online)void this.refresh();
+    },INVALIDATION_WINDOW_MS);
+  }
   stop(){
     const run=this.run;
     this.run=null;
-    if(run)run.unsubscribe();
+    if(run){this.clearInvalidation(run);run.unsubscribe();}
     // No cached account data survives a stopped session.
     this.patch(initial());
   }
   setOnline(online:boolean){
     const run=this.run;if(!run)return;
     run.online=online;
-    if(!online){this.patch({status:"offline"});return;}
+    if(!online){this.clearInvalidation(run);this.patch({status:"offline"});return;}
     this.patch({status:"connecting"});void this.refresh();
   }
   refresh=():Promise<void>=>{
     const run=this.run;if(!run||!this.gateway||!run.online)return Promise.resolve();
+    // Manual/focus/reconnect/post-write refreshes never wait for the coalescing window.
+    this.clearInvalidation(run);
     run.dirty=true;
     if(run.flight)return run.flight;
     const gateway=this.gateway;

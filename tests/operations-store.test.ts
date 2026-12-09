@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { OperationsStore } from "../src/operations/store";
+import { INVALIDATION_WINDOW_MS, OperationsStore } from "../src/operations/store";
 import { conditionLabel, manilaInstant, manilaInput, parseSnapshot, overlaps, type Command, type Snapshot, type OperationsGateway } from "../src/operations/model";
 
 const time="2026-12-09T04:00:00.000Z";
@@ -45,6 +45,53 @@ describe("role-scoped realtime operations store",()=>{
     expect(store.getSnapshot().status).toBe("error");
     expect(store.canWrite()).toBe(false);
     store.stop();
+  });
+  it("coalesces a paced burst of Realtime events into one bounded refresh",async()=>{
+    vi.useFakeTimers();
+    const f=fake(),store=new OperationsStore(f.gateway,"security");
+    try{
+      await ready(store);
+      vi.mocked(f.gateway.snapshot).mockClear().mockResolvedValue(makeSnapshot(2));
+      f.change();
+      for(let i=0;i<4;i++){await vi.advanceTimersByTimeAsync(25);f.change();}
+      expect(f.gateway.snapshot).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(INVALIDATION_WINDOW_MS-100);
+      expect(f.gateway.snapshot).toHaveBeenCalledTimes(1);
+      expect(store.getSnapshot().snapshot?.revision).toBe(2);
+      f.change();await vi.advanceTimersByTimeAsync(INVALIDATION_WINDOW_MS);
+      expect(f.gateway.snapshot).toHaveBeenCalledTimes(2);
+    }finally{store.stop();vi.useRealTimers();}
+  });
+  it("flushes pending invalidation immediately for explicit refresh and mutation",async()=>{
+    vi.useFakeTimers();
+    const f=fake(),store=new OperationsStore(f.gateway,"security");
+    try{
+      await ready(store);vi.mocked(f.gateway.snapshot).mockClear();
+      f.change();await store.refresh();
+      expect(f.gateway.snapshot).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(INVALIDATION_WINDOW_MS);
+      expect(f.gateway.snapshot).toHaveBeenCalledTimes(1);
+      f.change();expect(await store.mutate(command)).toBe(true);
+      expect(f.gateway.snapshot).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(INVALIDATION_WINDOW_MS);
+      expect(f.gateway.snapshot).toHaveBeenCalledTimes(2);
+    }finally{store.stop();vi.useRealTimers();}
+  });
+  it("cancels queued invalidations when offline or stopping a session",async()=>{
+    vi.useFakeTimers();
+    const f=fake(),store=new OperationsStore(f.gateway,"student");
+    try{
+      await ready(store);vi.mocked(f.gateway.snapshot).mockClear();
+      f.change();store.setOnline(false);
+      await vi.advanceTimersByTimeAsync(INVALIDATION_WINDOW_MS);
+      expect(f.gateway.snapshot).not.toHaveBeenCalled();
+      f.change();store.setOnline(true);await store.refresh();
+      expect(f.gateway.snapshot).toHaveBeenCalledTimes(1);
+      f.change();store.stop();
+      await vi.advanceTimersByTimeAsync(INVALIDATION_WINDOW_MS);
+      expect(f.gateway.snapshot).toHaveBeenCalledTimes(1);
+      expect(store.getSnapshot().snapshot).toBeNull();
+    }finally{store.stop();vi.useRealTimers();}
   });
   it("discards an old session response and unsubscribes",async()=>{
     const f=fake(),pending=deferred<Snapshot>();

@@ -4,8 +4,10 @@ import type { Database } from "./database.types";
 import { errorCode } from "./errors";
 import { providerDisplayName } from "./displayName";
 import type { AuthGateway } from "./types";
+import { createOperationsGateway } from "../operations/gateway";
+import type { OperationsGateway } from "../operations/model";
 
-export function createAuthGateway(config: AuthConfig): AuthGateway {
+export function createAuthGateway(config: AuthConfig): AuthGateway & {operations:OperationsGateway} {
   // Namespace storage per project so development and production sessions do not collide.
   const storageKey = `availaroom-${new URL(config.supabaseUrl).origin}-auth`;
   const client = createClient<Database>(config.supabaseUrl, config.publishableKey, {
@@ -30,6 +32,7 @@ export function createAuthGateway(config: AuthConfig): AuthGateway {
     },
   });
   return {
+    operations:createOperationsGateway(client),
     async getUser() {
       const { data, error } = await client.auth.getUser();
       if (error && errorCode(error) === "AuthSessionMissingError") return null;

@@ -3,15 +3,17 @@ import { readAuthConfig } from "./config";
 import { AuthController } from "./controller";
 import { createAuthGateway } from "./supabase";
 import type { AuthState } from "./types";
+import type { OperationsGateway } from "../operations/model";
 
 const config = readAuthConfig(import.meta.env, window.location.origin);
-const store = new AuthController(config ? createAuthGateway(config) : null, config, {
+const gateway = config ? createAuthGateway(config) : null;
+const store = new AuthController(gateway, config, {
   href: () => window.location.href,
   replace: (url) => window.history.replaceState(null, "", url),
   navigate: (url) => window.location.assign(url),
 });
 
-type AuthContextValue = AuthState &
+type AuthContextValue = AuthState & {operations:OperationsGateway|null; prototypePreview:boolean} &
   Pick<
     AuthController,
     | "signInWithPassword"
@@ -61,6 +63,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         ...state,
+        operations:gateway?.operations??null,
+        prototypePreview:false, // Only the isolated browser-test provider enables previews.
         signInWithPassword: store.signInWithPassword,
         signInWithOAuth: store.signInWithOAuth,
         signInWithPasskey: store.signInWithPasskey,

@@ -10,8 +10,10 @@ insert into public.memberships(user_id,role,status) values
  ('71000000-0000-4000-8000-000000000002','instructor','active'),
  ('71000000-0000-4000-8000-000000000003','security','active'),
  ('71000000-0000-4000-8000-000000000004','admin','active'),
- ('71000000-0000-4000-8000-000000000005','admin','pending'),
- ('71000000-0000-4000-8000-000000000006','admin','suspended');
+ ('71000000-0000-4000-8000-000000000006','admin','suspended'),
+ ('71000000-0000-4000-8000-000000000007','admin','active');
+-- Pending approval is absence of membership. Actor 7 is a removed member.
+delete from public.memberships where user_id='71000000-0000-4000-8000-000000000007';
 insert into public.buildings(id,campus_name,code,name,active) values
  ('72000000-0000-4000-8000-000000000001','Scope fixture','ACTIVE','Active building',true),
  ('72000000-0000-4000-8000-000000000002','Scope fixture','INACTIVE','Inactive building',false);

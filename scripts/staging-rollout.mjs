@@ -1,4 +1,4 @@
-// Initial hosted staging rollout only. All child output is captured and redacted.
+// Initial hosted staging rollout or the exact reviewed pre-acceptance inventory upgrade. All child output is captured and redacted.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { compareHistory, readMigrationVersions } from "./check-migration-history.mjs";
+import { BASELINE_VERSIONS, assertInventorySource, assertInventoryLedger, assertInventoryState, inventoryStateSql } from "./inventory-policy-upgrade.mjs";
 
 const fail = message => { throw new Error(message); };
 const sourceDir = fileURLToPath(new URL("../supabase/migrations/", import.meta.url));
@@ -87,9 +88,18 @@ const verifiedSql = "select json_build_object('rls_missing',(select count(*) fro
   "'public_definers',(select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef)," +
   "'membership_write',has_table_privilege('authenticated','public.memberships','INSERT,UPDATE,DELETE'))";
 
+export function migrationFingerprint(files) {
+  const digest = createHash("sha256");
+  for (const file of files) digest.update(file + "\n").update(readFileSync(join(sourceDir,file))).update("\n");
+  return digest.digest("hex");
+}
+
 function main(mode) {
+  const scope=process.env.AVAILAROOM_STAGING_SCOPE??"initial";
+  if (!["initial","inventory-policy-upgrade"].includes(scope)) fail("Invalid staging rollout scope.");
+  const upgrade=scope==="inventory-policy-upgrade";
   if (!["plan","apply"].includes(mode)) fail("Usage: node scripts/staging-rollout.mjs plan|apply");
-  if (mode === "apply" && process.env.AVAILAROOM_STAGING_APPLY !== "approved") fail("Explicit initial staging apply approval is required.");
+  if (mode === "apply" && process.env.AVAILAROOM_STAGING_APPLY !== "approved") fail("Explicit staging apply approval is required.");
   const work = mkdtempSync(join(tmpdir(),"availaroom-staging-"));
   try {
     const ca = process.env.AVAILAROOM_STAGING_DB_CA ?? "";
@@ -110,23 +120,37 @@ function main(mode) {
       return JSON.parse(sql("select coalesce(json_agg(version order by version),'[]'::json) from supabase_migrations.schema_migrations"));
     };
     const files = migrationFiles(), versions = readMigrationVersions();
-    assertEmpty(JSON.parse(sql(preflightSql)), ledger(), versions);
+    const pending=upgrade?assertInventorySource(files,migrationFingerprint(files.slice(0,-1))):files;
+    const verifyBefore=()=>{
+      const recorded=ledger();
+      if(upgrade){
+        assertInventoryLedger(recorded,"before");
+        assertVerified(JSON.parse(sql(verifiedSql)),recorded,BASELINE_VERSIONS);
+        assertInventoryState(JSON.parse(sql(inventoryStateSql)),"before");
+      }else assertEmpty(JSON.parse(sql(preflightSql)),recorded,versions);
+    };
+    verifyBefore();
     command("supabase", ["init"], work, "Isolated CLI initialization");
     mkdirSync(join(work,"supabase","migrations"),{recursive:true});
     for (const file of files) copyFileSync(join(sourceDir,file),join(work,"supabase","migrations",file));
-    const digest = createHash("sha256");
-    for (const file of files) digest.update(file + "\n").update(readFileSync(join(sourceDir,file))).update("\n");
     const plan = command("supabase", ["db","push","--db-url",url,"--dry-run"], work, "Migration dry run");
-    assertPlan(plan.out + "\n" + plan.err, files);
-    assertEmpty(JSON.parse(sql(preflightSql)), ledger(), versions);
-    console.log("Reviewed migration plan: " + files.length + " source files; SHA-256 " + digest.digest("hex"));
-    for (const file of files) console.log(file);
+    assertPlan(plan.out + "\n" + plan.err, pending);
+    verifyBefore();
+    console.log("Reviewed migration plan: " + files.length + " source files; SHA-256 " + migrationFingerprint(files));
+    console.log("Scope: "+scope+"; pending migrations: "+pending.length);
+    for (const file of pending) console.log(file);
     if (mode === "plan") {
       console.log("PASS dry run: no application schema or migration entries applied.");
       return;
     }
-    command("supabase", ["db","push","--db-url",url,"--yes"], work, "Initial staging migration push");
-    assertVerified(JSON.parse(sql(verifiedSql)), ledger(), versions);
+    command("supabase", ["db","push","--db-url",url,"--yes"], work, "Staging migration push");
+    const recorded=ledger();
+    assertVerified(JSON.parse(sql(verifiedSql)), recorded, versions);
+    if(upgrade){
+      assertInventoryLedger(recorded,"after");
+      assertInventoryState(JSON.parse(sql(inventoryStateSql)),"after");
+      console.log("PASS exact inventory policy upgrade; restrictive TOTP and protected grants retained.");
+    }
     console.log("PASS exact migration ledger and initial security catalog assertions.");
     console.log("Hosted Auth/provider, full schema, advisor and browser acceptance remain required.");
   } finally {

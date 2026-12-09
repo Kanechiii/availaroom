@@ -68,6 +68,31 @@ and subsequent migrations are pending. Do not automatically replay,
 repair, or infer complete schema parity. Require a reviewed reconciliation
 and verified backup before any future rollout there.
 
+### Specific inventory-policy upgrade after the initial staging rollout
+
+The initial staging gate still refuses a nonempty ledger. Once the initial
+11-version rollout is verified, this one pre-acceptance update can be
+dispatched with scope `inventory-policy-upgrade`, mode `plan`, and the
+exact reviewed main SHA. The original source digest and 11 versions must
+match the approved baseline; only `20261209172929_consolidate_inventory_read_policies.sql`
+may be pending. It requires empty campus/application records and no Auth
+users, matches the existing inventory policy expressions and restrictive
+TOTP/INSERT policies, and checks protected grants. Do not use this narrow
+scope after creating acceptance accounts or seeding records. No reset,
+history repair or remote fixtures are permitted. Review the new source
+digest and single pending filename, then separately authorize `apply`
+with the identical scope and SHA. Verify the 12-version ledger and policy
+catalog, advisor results and real-session acceptance. The local disposable
+runner rehearses the same baseline-to-one-pending CLI upgrade.
+
+This change consolidates the existing permissive SELECT predicates using
+their original OR semantics. Verified administrators retain inactive
+inventory; other verified active members see active rooms in active
+buildings. Restrictive TOTP, administrator INSERT, all grants, tables and
+indexes remain unchanged. Keep the six intentional private-table RLS
+notices; unused indexes on an empty staging database are not grounds for
+removal. Measure actual hosted performance after representative testing.
+
 ## 3. Build the isolated frontend
 
 Use Node 22 and pnpm 10.34.3 with the locked dependencies. From a clean

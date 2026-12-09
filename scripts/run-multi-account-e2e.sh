@@ -52,7 +52,11 @@ if ! (cd "$work" && supabase start >start.log 2>&1); then
   exit 1
 fi
 # Exercise the same version-preserving CLI dry-run and push in a disposable stack.
-cp "$repo_dir"/supabase/migrations/*.sql "$work/supabase/migrations/"
+# First replay the exact already-deployed baseline; then exercise the upgrade separately.
+for migration in "$repo_dir"/supabase/migrations/*.sql; do
+  [[ "$(basename "$migration")" == "20261209172929_consolidate_inventory_read_policies.sql" ]] && continue
+  cp "$migration" "$work/supabase/migrations/"
+done
 if ! (cd "$work" && supabase db push --local --dry-run >plan.log 2>&1); then
   echo 'Disposable migration dry run failed.' >&2
   exit 1
@@ -61,8 +65,10 @@ node --input-type=module - "$repo_dir" "$work/plan.log" <<'JS'
 import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {join} from "node:path";
-const {assertPlan,migrationFiles}=await import(pathToFileURL(join(process.argv[2],"scripts/staging-rollout.mjs")));
-assertPlan(readFileSync(process.argv[3],"utf8"),migrationFiles());
+const {assertPlan,migrationFiles,migrationFingerprint}=await import(pathToFileURL(join(process.argv[2],"scripts/staging-rollout.mjs")));
+const {assertInventorySource,INVENTORY_UPGRADE_FILE}=await import(pathToFileURL(join(process.argv[2],"scripts/inventory-policy-upgrade.mjs")));
+const files=migrationFiles();assertInventorySource(files,migrationFingerprint(files.slice(0,-1)));
+assertPlan(readFileSync(process.argv[3],"utf8"),files.filter(f=>f!==INVENTORY_UPGRADE_FILE));
 console.log("PASS CLI dry-run filenames and ordering.");
 JS
 if ! (cd "$work" && supabase db push --local --yes >push.log 2>&1); then
@@ -70,6 +76,7 @@ if ! (cd "$work" && supabase db push --local --yes >push.log 2>&1); then
   exit 1
 fi
 (cd "$work" && supabase status -o json >status.json 2>status.log)
+node "$repo_dir/scripts/test-inventory-upgrade-local.mjs" "$work" "$work/status.json"
 # Check exact recorded versions using only the isolated CLI database endpoint.
 node --input-type=module - "$repo_dir" "$work/status.json" <<'JS'
 import {readFileSync} from "node:fs";

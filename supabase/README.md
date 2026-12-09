@@ -314,3 +314,12 @@ by allocated seconds; overall totals include all rooms. No student names,
 emails, course, purpose or actor identities in the aggregate response.
 Report is explicitly generated on demand, not on every revision poll.
 No hosted changes.
+
+The admin-only Reports and analytics page generates on demand with date and
+building filters, summary figures, a labeled daily activity bar list,
+current-status creation cohort, current observation counts and ranked rooms.
+Aggregate CSV includes date range, generation time, revision and scope;
+formula-like inventory text is escaped. Changed filters, stale data or a
+newer revision disable export until regeneration. No chart dependency,
+browser local cache or personal-data export is added. Report access and
+numeric reconciliation are tested independently of the browser fixture.

@@ -1,6 +1,7 @@
 // Browser-test-only deterministic gateway. No network, credentials or hosted data.
 import type { AppRole } from "../../src/auth/types";
 import type { OperationsGateway, Snapshot, NotificationRecord, NoticeAudience } from "../../src/operations/model";
+import {campusDate,dayNumber,type AdminReport,type Activity} from "../../src/operations/reports";
 import { CAMPUS_MAP_REFERENCE, isReferenceCampus, overlaps, roomConflict } from "../../src/operations/model";
 import { inventoryBlockReason } from "../../src/operations/inventory";
 import { relocationEligible,relocationDestinationIssue,relocationVerificationIssue } from "../../src/operations/relocation";
@@ -21,6 +22,13 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
     conditions:[{room_id:room,state:"unknown",observed_at:null,restriction_reason:null,version:0,updated_at:baseTime()}],
     reservations:caseId==="release"?[{id:"11111111-0000-0000-0000-000000000001",room_id:room,starts_at:start(),ends_at:end(),status:"approved",updated_at:baseTime(),release_requested_at:null,released_at:null,course:"Fixture class",purpose:"Fixture active booking"}]:[],
     tasks:[],busy:[],inventory_history:[],relocations:[],academic_instructors:[{id:instructorId,display_name:"Fixture instructor",email:"instructor@example.invalid"}]};
+  if(caseId==="reports"){
+    seed.buildings.push({...seed.buildings[0],id:"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",code:"EMPTY",name:"Empty fixture building"});
+    const t=Date.parse(campusDate(Date.now()-86400000)+"T08:00:00+08:00");
+    const id="11111111-0000-0000-0000-000000000020";
+    seed.reservations.push({id,room_id:room,starts_at:new Date(t).toISOString(),ends_at:new Date(t+7200000).toISOString(),status:"approved",updated_at:baseTime(),release_requested_at:null,released_at:null,course:"Private fixture subject",purpose:"Private fixture report booking"});
+    seed.owners[id]="student";
+  }
   if(caseId==="empty"){seed.rooms=[];seed.conditions=[];seed.buildings=[];}
   if(caseId==="academic-active"){
     const id="11111111-0000-0000-0000-000000000008";
@@ -69,6 +77,17 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
       listeners.add(invalidate);window.addEventListener("storage",onStorage);
       connected(true);
       return()=>{listeners.delete(invalidate);window.removeEventListener("storage",onStorage);};
+    },
+    async report(input){
+      if(role!=="admin")error("42501","OPERATIONS_FORBIDDEN");
+      const s=read(),day=campusDate(Date.now()-86400000),included=input.p_start<=day&&input.p_end>=day&&(!input.p_building_id||input.p_building_id===building)&&caseId==="reports";
+      const empty=():Activity=>({requests:0,classes:0,flags:0,clearances:0,releases:0,relocations:0,allocated_seconds:0});
+      const totals={...empty(),requests:included?1:0,allocated_seconds:included?7200:0};
+      const result:AdminReport={generated_at:baseTime(),revision:s.revision,start:input.p_start,end:input.p_end,building_id:input.p_building_id,
+        totals,cohort:{pending:0,approved:included?1:0,rejected:0,cancelled:0},conditions:{active_rooms:input.p_building_id&&input.p_building_id!==building?0:1,inactive_rooms:0,restricted:0,verified_vacant:0,verified_occupied:0,unverified:input.p_building_id&&input.p_building_id!==building?0:1},
+        daily:Array.from({length:dayNumber(input.p_end)-dayNumber(input.p_start)+1},(_,i)=>{const d=new Date((dayNumber(input.p_start)+i)*86400000).toISOString().slice(0,10);return {day:d,...(d===day?totals:empty())};}),
+        ranked_room_count:included?1:0,rooms:included?[{room_id:room,code:"FIX-101",name:"Fixture room",building_name:"Fixture building",campus_name:"Fixture campus",allocated_seconds:7200}]:[]};
+      return result;
     },
     async execute(c){
       const s=read();

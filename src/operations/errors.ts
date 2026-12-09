@@ -24,6 +24,8 @@ export function describeOperationsError(error: unknown): OperationsFailure {
       case "ROOM_HAS_RESERVATIONS": return refresh("This room has pending or approved reservations. Resolve them through the reservation workflow before changing the inventory.");
       case "ROOM_PHYSICALLY_OCCUPIED": return refresh("Security must recheck the room before its inventory can be changed.");
       case "INVENTORY_UNAVAILABLE": return refresh("The inventory record is no longer available.");
+      case "INVALID_REPORT_RANGE": return correct("Choose up to 90 inclusive days within the past year, ending no later than today.");
+      case "REPORT_BUILDING_UNAVAILABLE": return refresh("The report building is no longer available. Refresh and select a registered building.");
       case "INVALID_NOTIFICATION_SELECTION": return correct("Select up to 100 notifications to mark as read.");
       case "NOTIFICATION_UNAVAILABLE": return refresh("This notification is no longer available. Refresh your inbox.");
       case "INVALID_ANNOUNCEMENT": return correct("Check the audience, title, message and publication period of 1 to 30 days.");

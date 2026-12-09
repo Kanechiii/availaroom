@@ -594,6 +594,29 @@ try{
   await waitFor(()=>hasOpsText(".ops-notice","Fixture campus update"),"Security sees authorized campus announcement");
   assert.equal(await present(".ops-announcement-form"),false);
   console.log("PASS persistent notification inbox, role-targeted announcements, per-role fixture receipts, reload and withdrawal");
+  // Admin aggregate report filters, privacy, responsive layout and empty state.
+  await openOperations("admin","reports");await navOps(9);
+  await waitFor(()=>visible(".ops-report-form"),"Administrative report filters");
+  assert.equal(await execute(()=>document.querySelector("[data-report-export]").disabled),true,"Export requires a generated report");
+  await click("[data-report-generate]");
+  await waitFor(()=>hasOpsText('[data-report-kpi="allocated_seconds"]',"2"),"Report shows recorded allocated hours");
+  assert.equal(await hasOpsText(".ops-reports","Private fixture subject"),false,"Report excludes private course");
+  assert.equal(await execute(()=>document.querySelector("[data-report-export]").disabled),false,"Confirmed report export available");
+  await waitFor(()=>hasOpsText(".ops-report-room","FIX-101"),"Ranked room data");
+  for(const [width,height] of [[390,844],[320,568]]){
+    await setViewport(width,height);
+    assert.equal(await execute(()=>document.documentElement.scrollWidth>innerWidth+1),false,"Report horizontal overflow "+width);
+  }
+  await setViewport(1440,900);
+  const reportBuilding=await wd("/element","POST",{using:"css selector",value:"[data-report-building]"});
+  await wd("/element/"+reportBuilding["element-6066-11e4-a52e-4f735466cecf"]+"/value","POST",{text:"\uE015\uE015",value:["\uE015","\uE015"]});
+  await waitFor(()=>execute(()=>document.querySelector("[data-report-export]").disabled),"Changed filters invalidate export");
+  await click("[data-report-generate]");
+  await waitFor(()=>hasOpsText(".ops-reports","No allocated room time in this period"),"Empty building report");
+  assert(await hasOpsText('[data-report-kpi="allocated_seconds"]',"0"));
+  await openOperations("student","reports");
+  assert.equal(await present(".ops-reports"),false,"Nonadmin report page not exposed");
+  console.log("PASS admin reports, date and building filters, confirmed aggregates, empty state and mobile layout");
   await openOperations("student","denied");
   assert.equal(await present(".ops-room"),false,"No data fallback when access is denied");
   console.log("PASS role workflows, cross-tab fixture synchronization, room restrictions, release, inventory lifecycle and maintenance history");

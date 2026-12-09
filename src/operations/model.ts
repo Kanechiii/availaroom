@@ -1,4 +1,5 @@
 import type { AppRole } from "../auth/types";
+import type { AdminReport, ReportInput } from "./reports";
 
 export const CAMPUS_MAP_REFERENCE="qcu-san-bartolome-aerial-v1";
 export const isReferenceCampus=(name:string)=>name.trim().toLowerCase()==="san bartolome campus";
@@ -52,6 +53,7 @@ export type Command =
   | {kind:"withdraw-announcement"; id:string};
 export type OperationsGateway = {
   snapshot():Promise<Snapshot>;
+  report?(input:ReportInput):Promise<AdminReport>;
   execute(command:Command):Promise<void>;
   subscribe(invalidate:()=>void, connected:(value:boolean)=>void):()=>void;
 };

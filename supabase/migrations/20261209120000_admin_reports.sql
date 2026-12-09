@@ -75,7 +75,7 @@ begin
     where x.finishes>x.begins and x.begins<upper_bound and x.finishes>lower_bound
   ),
   daily_allocated as (
-    select d.day,coalesce(sum(extract(epoch from least(x.finishes,d.day_end)-greatest(x.begins,d.day_start))),0) as seconds
+    select d.day,coalesce(sum(extract(epoch from least(x.finishes,d.day_end)-greatest(x.begins,d.day_start))) filter(where x.room_id is not null),0) as seconds
     from days d left join segments x on x.begins<d.day_end and x.finishes>d.day_start
     group by d.day
   ),

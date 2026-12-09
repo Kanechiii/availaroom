@@ -8072,6 +8072,7 @@ function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)
     {id:"academic",icon:"calendar",label:"Academic schedules"},
     {id:"relocations",icon:"warning",label:"Room relocation",badge:snapshot?.relocations?.filter(r=>r.status==="pending").length},
     {id:"notifications",icon:"bell",label:"Notifications",badge:unreadIds(notices).length},
+    {id:"reports",icon:"chart",label:"Reports and analytics"},
   ];
   return <AppShell role={role} go={go} dark={dark} toggleTheme={toggleTheme} activeNav={nav} onNav={setNav} navItems={navItems}
     notifications={notifications} notificationTitle="Notifications"

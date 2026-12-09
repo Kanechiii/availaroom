@@ -1315,7 +1315,7 @@ function Login({
   const [capsLock, setCapsLock] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [helpDialog, setHelpDialog] = useState<"help" | "privacy" | "terms" | null>(null);
+  const [helpDialog, setHelpDialog] = useState<"help" | null>(null);
   const [helpTab, setHelpTab] = useState<"reset" | "access" | "support">("reset");
   const [resetEmail, setResetEmail] = useState("");
   const [resetSent, setResetSent] = useState(false);
@@ -1755,30 +1755,15 @@ function Login({
                 >
                   Cancel and sign out
                 </button>
-              ) : (
-                <p className="login-privacy">
-                  Your access level is assigned by an administrator after your identity is verified.
-                  On a shared device, sign out when you finish.
-                </p>
-              )}
+              ) : null}
             </>
           )}
 
-          <p className="login-privacy">
-            <button type="button" className="inline-link" onClick={() => setHelpDialog("privacy")}>
-              Account privacy
-            </button>
-            {" · "}
-            <button type="button" className="inline-link" onClick={() => setHelpDialog("terms")}>
-              Access policy
-            </button>
-          </p>
           <div className="login-help-bar">
             <button type="button" className="login-help-trigger" onClick={() => openHelp("access")}>
               <Icon name="help" size={16} />
               <span>Need help signing in?</span>
             </button>
-            <span className="login-campus-note">QCU · San Bartolome</span>
           </div>
         </form>
       </div>
@@ -1931,76 +1916,6 @@ function Login({
         </div>
       )}
 
-      {(helpDialog === "privacy" || helpDialog === "terms") && (
-        <div className="modal-backdrop" onMouseDown={() => setHelpDialog(null)}>
-          <div
-            ref={dialogRef}
-            tabIndex={-1}
-            className="booking-modal login-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-label={helpDialog === "privacy" ? "Account privacy" : "Access policy"}
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <button
-              className="modal-close"
-              type="button"
-              onClick={() => setHelpDialog(null)}
-              aria-label="Close dialog"
-            >
-              <Icon name="close" />
-            </button>
-            <span className="modal-priority-chip">AvailaRoom Account Information</span>
-            <h2>{helpDialog === "privacy" ? "Account privacy" : "Access policy"}</h2>
-            <div className="help-guide-list">
-              {helpDialog === "privacy" ? (
-                <>
-                  <div className="help-guide-item">
-                    <b>Sign-in information</b>
-                    <p>
-                      Your sign-in method establishes your account identity. AvailaRoom uses your
-                      account identifier and assigned access to decide which dashboard you can open.
-                    </p>
-                  </div>
-                  <div className="help-guide-item">
-                    <b>Questions about your data</b>
-                    <p>
-                      Ask your institution for its official privacy notice, retention policy, and
-                      verified privacy support contact before using the service with personal campus
-                      data.
-                    </p>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="help-guide-item">
-                    <b>Approved campus access</b>
-                    <p>
-                      Access is limited to accounts approved by an AvailaRoom administrator. Your
-                      role is assigned to your account and cannot be selected at sign-in.
-                    </p>
-                  </div>
-                  <div className="help-guide-item">
-                    <b>Protect your session</b>
-                    <p>
-                      Use your own account, keep verification codes private, and sign out when you
-                      finish on a shared device. Contact your administrator if your account may have
-                      been compromised.
-                    </p>
-                  </div>
-                </>
-              )}
-            </div>
-            <button
-              type="button"
-              className="btn btn-primary modal-submit"
-              onClick={() => setHelpDialog(null)}
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -2111,7 +2026,6 @@ const stakeholderProfiles: Record<
     initials: string;
     name: string;
     subtitle: string;
-    scopeNote: string;
   }
 > = {
   student: {
@@ -2119,28 +2033,24 @@ const stakeholderProfiles: Record<
     initials: "JD",
     name: "Juan Dela Cruz",
     subtitle: "BSIT 3A · Student",
-    scopeNote: "Directory & requests",
   },
   instructor: {
     label: "Instructor",
     initials: "ES",
     name: "Prof. Elena Santos",
     subtitle: "College of Computer Studies",
-    scopeNote: "Faculty · College of Computer Studies",
   },
   security: {
     label: "Security",
     initials: "MV",
     name: "Officer Marco Villanueva",
     subtitle: "Campus Security",
-    scopeNote: "Scope: NAB & Bautista",
   },
   admin: {
     label: "Admin",
     initials: "MA",
     name: "Maria Alonzo",
     subtitle: "Operations Admin",
-    scopeNote: "Full campus governance",
   },
 };
 
@@ -2832,20 +2742,9 @@ function AppShell({
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <div className="sidebar-campus">
-            <Icon name="pin" size={17} />
-            <div>
-              <div className="campus-title-wrap">
-                <b className="campus-title">Quezon City University</b>
-                <small className="campus-subtitle">San Bartolome Campus</small>
-              </div>
-              <small className="campus-scope">{profile.scopeNote}</small>
-            </div>
-          </div>
-          <button className="sidebar-signout" onClick={() => go("login")}>
+          <button type="button" className="sidebar-signout" onClick={() => go("login")}>
             <Icon name="user" size={17} /> Switch account
           </button>
-          <p className="prototype-note">Demo mode. Operational changes are not saved.</p>
         </div>
       </aside>
       <main className="workspace" data-screen={role}>
@@ -5253,9 +5152,8 @@ function ReservationModal({
         <h2>{department ? "Request academic room" : "Request a room"}</h2>
         <p>
           Only classrooms and the auditorium may be reserved (canteen, clinic, guidance, and offices
-          are excluded). Requests are sent to Campus Security for verification.
+          are excluded). Requests entered here are not sent to Campus Security or saved to the database yet.
         </p>
-        <p className="prototype-note">Demo request only. This reservation will not be saved to the database.</p>
         {(submitError || restrictionReason) && (
           <div className="login-error-banner" role="alert">
             <Icon name="warning" size={16} />

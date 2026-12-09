@@ -166,8 +166,9 @@ try{
       await delay(350);
       await inspectPanel("#dashboard-sidebar");
     }
-    assert.equal(await execute(()=>document.querySelector(".sidebar-campus .campus-title").textContent),"Quezon City University");
-    assert.equal(await execute(()=>document.querySelector(".sidebar-campus .campus-subtitle").textContent),"San Bartolome Campus");
+    assert.equal(await present(".sidebar-campus"),false,"Redundant campus card removed");
+    assert.equal(await present(".sidebar-bottom .prototype-note"),false,"No demo label in sidebar");
+    assert(await visible(".sidebar-signout"),"Switch account remains available");
     if(width<=1100){
       await click(".side-toggle");
       await waitFor(async()=>!await visible("#dashboard-sidebar"),"drawer closes");
@@ -181,7 +182,8 @@ try{
       await waitFor(()=>visible(".booking-modal"),"room request dialog");
       await delay(350);
       await inspectPanel(".booking-modal");
-      assert(await visible(".booking-modal .prototype-note"),"Demo disclosure remains on request form");
+      assert.equal(await present(".booking-modal .prototype-note"),false,"No demo label in request form");
+      assert(await execute(()=>document.querySelector(".booking-modal").textContent.includes("not sent to Campus Security or saved to the database yet")),"Request form accurately explains persistence");
       await click(".booking-modal .modal-close");
       await waitFor(async()=>!await present(".booking-modal"),"request dialog closes");
     }
@@ -213,6 +215,52 @@ try{
     assert.equal(await execute(()=>document.documentElement.scrollWidth>innerWidth+1),false,"MFA screen has horizontal overflow");
     await setViewport(1440,900);
     console.log("PASS blocked "+role+" dashboard and authenticator form");
+  }
+  // Exercise the real signed-out screen using the existing isolated fixture.
+  await wd("/url","POST",{url:app+"/"});
+  await waitFor(()=>visible('.workspace[data-screen="student"]'),"student dashboard before sign-out");
+  await click(".sidebar-signout");
+  await waitFor(()=>visible(".login-card .sso-btn"),"signed-out login card");
+  for(const [width,height] of sizes) {
+    await setViewport(width,height);
+    const footerErrors=await execute(()=>{
+      const errors=[];
+      const bar=document.querySelector(".login-help-bar");
+      const help=bar?.querySelector(".login-help-trigger");
+      if(!bar||!help||bar.querySelectorAll("button").length!==1)return ["Expected one sign-in help control"];
+      const rect=e=>e.getBoundingClientRect();
+      const bounds=rect(bar),b=rect(help);
+      if(help.textContent.trim()!=="Need help signing in?")errors.push("Incorrect help button label");
+      if(b.height<43||b.width<43)errors.push("Undersized help touch target");
+      if(b.left<bounds.left-1||b.right>bounds.right+1||b.left< -1||b.right>innerWidth+1)errors.push("Help button outside container");
+      if(help.scrollWidth>help.clientWidth+1)errors.push("Help button text overflow");
+      if(Math.abs((b.left+b.right)-(bounds.left+bounds.right))>2)errors.push("Help button not centered");
+      if(document.querySelector(".login-policy-group,.login-policy-action")||/Account privacy|Access policy/i.test(bar.textContent))errors.push("Removed policy controls still present");
+      if(document.documentElement.scrollWidth>innerWidth+1||document.body.scrollWidth>innerWidth+1)errors.push("Login page horizontal overflow");
+      if(document.querySelector(".login-privacy,.login-campus-note"))errors.push("Removed login footer copy still present");
+      if(document.querySelector(".login-card").textContent.includes("Your access level is assigned by an administrator after your identity is verified"))errors.push("Removed sign-in statement still present");
+      return errors;
+    });
+    assert.deepEqual(footerErrors,[],"Login footer layout at "+width);
+    for(const [selector,label] of [[".login-help-trigger","Sign-in help and account recovery"]]){
+      // On short screens the footer may be below the fold. Scroll it into view
+      // and verify real hit-testing before using WebDriver's native click.
+      await execute(s=>document.querySelector(s).scrollIntoView({block:"center",inline:"nearest",behavior:"instant"}),selector);
+      await waitFor(()=>execute(s=>{
+        const e=document.querySelector(s),r=e.getBoundingClientRect();
+        const x=r.left+r.width/2,y=r.top+r.height/2;
+        return y>=0&&y<innerHeight&&x>=0&&x<innerWidth&&e.contains(document.elementFromPoint(x,y));
+      },selector),label+" reachable after scroll");
+      await click(selector);
+      await waitFor(()=>visible('.login-dialog[role="dialog"]'),label+" dialog");
+      await delay(250);
+      assert.equal(await execute(()=>document.querySelector('.login-dialog[role="dialog"]').getAttribute("aria-label")),label);
+      await inspectPanel(".login-dialog");
+      await escape();
+      await waitFor(async()=>!await present(".login-dialog"),label+" closes");
+      assert.equal(await execute(s=>document.activeElement===document.querySelector(s),selector),true,"Focus restored to "+label);
+    }
+    console.log("PASS simplified login help footer at "+width+"x"+height);
   }
   const logs=await wd("/log","POST",{type:"browser"});
   assert.deepEqual(logs.filter(log=>log.level==="SEVERE"&&log.source==="javascript"),[],"No uncaught JavaScript errors");

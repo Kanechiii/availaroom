@@ -21,8 +21,9 @@ The subsequent non-retryable stale-conflicts migration is also not recorded.
 A read-only catalog observation confirmed that the auth tables, auth trigger,
 and Realtime revision publication exist. This is not a complete schema diff.
 
-A dedicated active staging project was not present in the observed project
-list. Hosted security advisors reported two intentionally private RLS
+At the original observation, no dedicated staging project existed. A separate
+Singapore staging project has since been provisioned; its application schema
+and migration ledger remain unverified for release. Hosted security advisors reported two intentionally private RLS
 tables without client policies (informational) and disabled leaked-password
 protection (warning). Do not add client access to private audit tables
 to silence the notices. Review the Auth warning and plan availability
@@ -100,13 +101,14 @@ manual schema drift, confirm the project identity, or approve a deployment.
 | Test | Required result |
 | --- | --- |
 | Email/password, Google, Microsoft, recovery and passkey | Real configured sign-in/callback and safe errors; no role from client input |
-| TOTP and membership | Enrolled AAL2 session; pending/suspended and AAL1 denied operational data |
+| TOTP and membership | Enrolled AAL2 session; pending/suspended and AAL1 denied operational data; suspension of an active session immediately blocks operational requests |
 | Independent student/instructor/admin/security accounts | Own and scoped data only; direct cross-role writes denied |
 | Reservations and competing approvals | Overlap rejected, retry idempotency, stale version blocked |
 | Physical room condition and early release | Correct authorization; vacancy distinct from scheduled availability |
 | Inventory and verified map | Version checks, no fabricated rooms or map anchors |
 | Academic schedule and relocation | Atomic series, instructor conflicts, Security confirmation and retained booking history |
 | Notifications and reports | Private reads, role targeting, expiry, safe aggregate totals/export |
+| Session lifecycle | Separate same-account sessions require independent TOTP; local logout revokes that refresh token without revoking other sessions; verify expired/revoked refresh handling and document access JWT lifetime |
 | Realtime and connectivity | Real multi-account updates, reconnection/polling, stale/offline write gating, logout cleanup |
 | Capacity and reliability | Representative load, revision contention and snapshot latency; bounded error behavior |
 | Responsive and accessibility | Desktop, tablet, phone, keyboard, contrast, reduced motion, real-device review |

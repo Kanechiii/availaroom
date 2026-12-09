@@ -35,14 +35,14 @@ const integer = (v:unknown):v is number => typeof v==="number"&&Number.isSafeInt
 const nullable = (v:unknown,test:(x:unknown)=>boolean) => v===null||test(v);
 const texts = (v:Record<string,unknown>,keys:string[]) => keys.every(k=>str(v[k]));
 const slot = (v:unknown):v is Slot => record(v)&&str(v.room_id)&&date(v.starts_at)&&date(v.ends_at)&&Date.parse(v.starts_at)<Date.parse(v.ends_at);
-const task = (v:unknown):v is Task => record(v)&&slot(v)&&str(v.id)&&["pending","approved","rejected","cancelled"].includes(String(v.status))&&date(v.updated_at)&&nullable(v.release_requested_at,date)&&nullable(v.released_at,date);
+const task = (v:unknown):v is Task => record(v)&&str(v.id)&&["pending","approved","rejected","cancelled"].includes(String(v.status))&&date(v.updated_at)&&nullable(v.release_requested_at,date)&&nullable(v.released_at,date)&&slot(v);
 const rows = (v:unknown,test:(x:unknown)=>boolean) => Array.isArray(v)&&v.every(test);
 export function parseSnapshot(v:unknown):Snapshot {
   if (!record(v)||!date(v.server_time)||!integer(v.revision)||v.revision<0
     ||!rows(v.buildings,b=>record(b)&&texts(b,["id","campus_name","code","name"])&&typeof b.active==="boolean"&&date(b.created_at))
     ||!rows(v.rooms,r=>record(r)&&texts(r,["id","building_id","code","name"])&&integer(r.floor)&&nullable(r.capacity,integer)&&typeof r.active==="boolean"&&date(r.created_at))
     ||!rows(v.conditions,c=>record(c)&&str(c.room_id)&&["unknown","vacant","occupied","restricted"].includes(String(c.state))&&integer(c.version)&&c.version>=0&&nullable(c.observed_at,date)&&nullable(c.restriction_reason,str)&&date(c.updated_at))
-    ||!rows(v.reservations,r=>record(r)&&task(r)&&str(r.course)&&str(r.purpose))
+    ||!rows(v.reservations,r=>record(r)&&str(r.course)&&str(r.purpose)&&task(r))
     ||!rows(v.busy,slot)||!rows(v.tasks,task)) throw new Error("Invalid operations snapshot");
   return v as unknown as Snapshot;
 }

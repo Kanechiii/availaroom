@@ -8076,14 +8076,17 @@ function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)
     {id:"directory",icon:"building",label:"Campus Directory"},
     {id:"request",icon:"plus",label:role==="instructor"?"Academic booking":"Request a room"},
     {id:"reservations",icon:"calendar",label:role==="instructor"?"My bookings":"My reservations"},
+    {id:"map",icon:"map",label:"Campus map"},
   ]:role==="security"?[
     {id:"queue",icon:"shield",label:"Verification queue",badge:snapshot?.tasks.filter(t=>t.release_requested_at&&!t.released_at&&t.status==="approved").length},
     {id:"directory",icon:"building",label:"Room inspections"},
+    {id:"map",icon:"map",label:"Campus map"},
   ]:[
     {id:"reviews",icon:"list",label:"Reservation review",badge:snapshot?.reservations.filter(r=>r.status==="pending").length},
     {id:"directory",icon:"building",label:"Campus Directory"},
     {id:"restrictions",icon:"warning",label:"Safety restrictions"},
     {id:"inventory",icon:"plus",label:"Room inventory"},
+    {id:"map",icon:"map",label:"Campus map"},
   ];
   return <AppShell role={role} go={go} dark={dark} toggleTheme={toggleTheme} activeNav={nav} onNav={setNav} navItems={navItems}
     notifications={notifications} notificationTitle="Live room updates"

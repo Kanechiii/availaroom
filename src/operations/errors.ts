@@ -23,6 +23,8 @@ export function describeOperationsError(error: unknown): OperationsFailure {
       case "ROOM_HAS_RESERVATIONS": return refresh("This room has pending or approved reservations. Resolve them through the reservation workflow before changing the inventory.");
       case "ROOM_PHYSICALLY_OCCUPIED": return refresh("Security must recheck the room before its inventory can be changed.");
       case "INVENTORY_UNAVAILABLE": return refresh("The inventory record is no longer available.");
+      case "INVALID_MAP_POSITION": return correct("Choose a valid position on the aerial reference and confirm verification.");
+      case "MAP_CAMPUS_MISMATCH": return refresh("This building is not registered in the active reference campus. Review its verified inventory record.");
       case "INVALID_INVENTORY": return correct("Review the inventory code, name, floor and capacity.");
       case "ROOM_RESTRICTED": return refresh("This room has a safety restriction. Choose another room or wait for clearance.");
       case "ROOM_UNAVAILABLE": case "TASK_UNAVAILABLE": return refresh("The selected room or task is no longer available.");

@@ -158,3 +158,29 @@ and approval controls exclude inactive inventory even for admins. Changes
 are confirmed by RPC response and a refreshed snapshot. The browser fixture
 simulates admin edits, deactivation, reactivation and redacted history; it
 is not evidence of hosted WebSocket delivery.
+
+## Verified campus aerial map (not deployed)
+The existing repository aerial reference is identified as qcu-san-bartolome-aerial-v1.
+Only an active building registered under the canonical campus label "San Bartolome
+Campus" (case-insensitive, trimmed) may be pinned to this image. The image anchor
+is a percent position, not geographic or indoor routing data. No default pins,
+building matches, room shapes or fake floor plans are seeded. Administrators
+must compare the image to authorized campus records before saving or re-verifying
+a position. Building inventory version checks serialize edits, and a change to
+an incompatible campus or inactive status clears the position. The existing
+snapshot/revision mechanism distributes the verified position; private audit
+events record the administrator and before/after values. The admin projection
+includes pin/clear events without identities. Changing the reference asset
+requires re-verifying positions and using a new reference version. The image's
+currency and usage permission must be confirmed before production publication.
+Other campuses and unpinned buildings remain accessible by list.
+
+Dashboard: all four roles have Campus map navigation. The map uses the same
+snapshot, interval filters and room action components as the directory.
+Image positions are rendered against an uncropped aspect-preserving image,
+with full-size keyboard-focusable markers and a searchable list. If image
+loading fails or a building is unpinned, list navigation remains functional.
+Admins can choose a position by clicking the image or entering percentages;
+explicit verification and a version-checked confirmation are required.
+The image is not a navigation or evacuation map; no floor plan geometry is
+invented. Browser fixtures contain fictional records and positions only.

@@ -9,7 +9,7 @@ export function inventoryBlockReason(snapshot:Snapshot,room:Room,now:number):str
   return null;
 }
 export const inventoryActionLabel:Record<InventoryAction,string>={
-  building_edit:"Building details updated",room_edit:"Room details updated",room_deactivate:"Room deactivated",room_reactivate:"Room reactivated",flag:"Safety restriction reported",clear:"Safety restriction cleared",
+  building_edit:"Building details updated",room_edit:"Room details updated",room_deactivate:"Room deactivated",room_reactivate:"Room reactivated",building_map_pin:"Building map position verified",building_map_clear:"Building map position removed",flag:"Safety restriction reported",clear:"Safety restriction cleared",
 };
 export function parseInventoryNumbers(floor:string,capacity:string):{floor:number;capacity:number|null}|null {
   if(!floor.trim())return null;

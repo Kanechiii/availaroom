@@ -58,6 +58,32 @@ jobs:
         run: |
           pnpm run build
           test -s dist/index.html
+      - name: Staging build isolation (fictional configuration only)
+        if: matrix.mode == 'preview'
+        env:
+          AVAILAROOM_STAGING_PROJECT_REF: 'ssssssssssssssssssss'
+          AVAILAROOM_EXISTING_PROJECT_REF: 'eeeeeeeeeeeeeeeeeeee'
+          AVAILAROOM_STAGING_APP_URL: 'https://staging.example.invalid/'
+          VITE_SUPABASE_URL: 'https://ssssssssssssssssssss.supabase.co'
+          VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_fixture'
+          VITE_APP_URL: 'https://staging.example.invalid/'
+        run: |
+          set -euo pipefail
+          if VITE_SUPABASE_URL="https://eeeeeeeeeeeeeeeeeeee.supabase.co" pnpm run build:staging >"$RUNNER_TEMP/staging-rejected.log" 2>&1; then
+            echo 'Staging build incorrectly accepted the existing hosted project.'
+            exit 1
+          fi
+          grep -Fq 'Staging build blocked: Supabase API URL' "$RUNNER_TEMP/staging-rejected.log"
+          pnpm run build:staging
+          test -s dist-staging/index.html
+          grep -Fq 'noindex, nofollow' dist-staging/index.html
+          grep -Fq 'Disallow: /' dist-staging/robots.txt
+          grep -RFl -- 'https://ssssssssssssssssssss.supabase.co' dist-staging/assets >/dev/null
+          if grep -RFq -- 'https://eeeeeeeeeeeeeeeeeeee.supabase.co' dist-staging; then
+            echo 'Existing hosted project reference leaked into staging output.'
+            exit 1
+          fi
+          echo 'PASS staging build isolation; no hosted project was contacted or deployed.'
       - name: Start server and verify React in headless Chrome
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.mode == 'dev' || steps.build.outcome == 'success') }}
         shell: bash

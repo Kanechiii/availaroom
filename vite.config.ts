@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv, type HtmlTagDescriptor, type Plugin } from "vite";
 import { readAuthConfig } from "./src/auth/config";
+import { assertStagingConfig } from "./scripts/staging-config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import fs from "node:fs";
@@ -10,6 +11,8 @@ import siteConfiguration from "./.figma/make/site.json";
 // Vite config — https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   const publicEnv = loadEnv(mode, process.cwd(), "VITE_");
+  const staging = mode === "staging";
+  if (staging) assertStagingConfig(publicEnv, loadEnv(mode, process.cwd(), "AVAILAROOM_"), process.env.FIGMA_PUBLIC_URL);
   const configured = ["VITE_SUPABASE_URL", "VITE_SUPABASE_PUBLISHABLE_KEY", "VITE_APP_URL"].some((key) => publicEnv[key]);
   // Reject accidental credential exposure before Vite can inline the value into a bundle.
   if (Object.entries(publicEnv).some(([name, value]) => /SECRET|SERVICE_ROLE|PASSWORD|PRIVATE_KEY/i.test(name) || value.startsWith("sb_secret_"))) {
@@ -26,13 +29,14 @@ export default defineConfig(({ mode }) => {
   return {
     base: process.env.FIGMA_PUBLIC_URL ? `${process.env.FIGMA_PUBLIC_URL}/` : "/",
     build: {
+      outDir: staging ? "dist-staging" : "dist",
       sourcemap: emitSourcemaps ? "inline" : false,
       minify: !emitSourcemaps,
     },
     plugins: [
       react(),
       tailwindcss(),
-      figmaSiteConfiguration(siteConfiguration),
+      figmaSiteConfiguration(staging ? { ...siteConfiguration, robots: { index: false } } : siteConfiguration),
       figmaErrorOverlayReplay(),
       figmaReactRefreshBoundaryFallback(),
       figmaMakeKitPlugin({ storiesGlob: "/src/**/*.stories.{ts,tsx,js,jsx}" }),

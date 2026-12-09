@@ -20,6 +20,7 @@ import { AuthNoticeToast } from "./auth/AuthNoticeToast";
 import { AuthLoadingDots, PasswordEye, InlineAuthError } from "./auth/AuthControls";
 import { AuthBackdrop } from "./auth/AuthBackdrop";
 import { usePanelResize } from "./auth/usePanelResize";
+import { HelpPanelMotion } from "./auth/HelpPanelMotion";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import qcuMainBuilding from "./assets/qcu-main-building.jpg";
 import qcuAdminBuilding from "./assets/qcu-admin-building.jpg";
@@ -1344,7 +1345,9 @@ function Login({ go, dark, toggleTheme }: {
   const dialogRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLFormElement>(null);
   usePanelResize(cardRef, true);
-  usePanelResize(dialogRef, helpDialog !== null);
+  // HelpPanelMotion owns help content height. Do not animate the dialog
+  // itself at the same time, which would cause a second geometry change.
+  usePanelResize(dialogRef, helpDialog === "terms" || helpDialog === "privacy");
 
   const isRecovery = auth.status === "recovery";
   const checking = auth.status === "loading" || auth.status === "checking-access";
@@ -1579,7 +1582,7 @@ function Login({ go, dark, toggleTheme }: {
           <button type="button" className="login-home-link" disabled={disabled} onClick={() => void returnHome()}>Home</button>
           <ThemeButton dark={dark} toggle={toggleTheme} />
         </div>
-        <Brand inverse={!dark} onClick={() => void returnHome()} />
+        <Brand inverse onClick={() => void returnHome()} />
       </header>
       <div className="login-form-wrap">
         <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{pendingMessage}</span>
@@ -1753,16 +1756,21 @@ function Login({ go, dark, toggleTheme }: {
               )}
               {showSignIn && (
                 <div className="form-row login-form-options">
-                  <label className="checkbox login-remember" title="Remember your email only, never your password">
-                    <input type="checkbox" checked={rememberEmail} disabled={disabled}
-                      onChange={(event) => {
-                        setRememberEmail(event.target.checked);
-                        if (!event.target.checked) {
-                          try { window.localStorage.removeItem("availaroom-remembered-email-v1"); } catch { /* optional preference */ }
-                        }
-                      }} />
+                  <div className="checkbox login-remember" title="Remember your email only, never your password">
+                    <span className="remember-control">
+                      <input type="checkbox" aria-label="Remember me" checked={rememberEmail} disabled={disabled}
+                        onChange={(event) => {
+                          setRememberEmail(event.target.checked);
+                          if (!event.target.checked) {
+                            try { window.localStorage.removeItem("availaroom-remembered-email-v1"); } catch { /* optional preference */ }
+                          }
+                        }} />
+                      <svg className="remember-check" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path d="m3.5 8 3 3 6-6" pathLength="1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </span>
                     <span>Remember me</span>
-                  </label>
+                  </div>
                   <button type="button" className="text-link login-forgot" disabled={disabled} onClick={() => openHelp("reset")}>Forgot password?</button>
                   <button type="button" className="text-link login-help-trigger" disabled={disabled} onClick={() => openHelp("access")}>Need help signing in?</button>
                 </div>
@@ -1830,7 +1838,7 @@ function Login({ go, dark, toggleTheme }: {
           <div
             ref={dialogRef}
             tabIndex={-1}
-            className="booking-modal login-dialog"
+            className="booking-modal login-dialog login-help-dialog"
             role="dialog"
             aria-modal="true"
             aria-label="Sign-in help and account recovery"
@@ -1873,9 +1881,9 @@ function Login({ go, dark, toggleTheme }: {
               </button>
             </div>
 
-            <div className="login-help-content" key={helpTab}>
+            <HelpPanelMotion topic={helpTab}>
             {helpTab === "reset" && (
-              <>
+              <div className="help-guide-item help-reset-card">
                 <p>
                   Enter your email to reset your AvailaRoom password.
                 </p>
@@ -1909,7 +1917,7 @@ function Login({ go, dark, toggleTheme }: {
                           setResetEmail(event.target.value);
                           setResetError(null);
                         }}
-                        placeholder="Your approved email address"
+                        placeholder="Enter your email address"
                         autoComplete="email"
                         required
                       />
@@ -1924,7 +1932,7 @@ function Login({ go, dark, toggleTheme }: {
                     </button>
                   </form>
                 )}
-              </>
+              </div>
             )}
             {helpTab === "access" && (
               <div className="help-guide-list">
@@ -1950,7 +1958,7 @@ function Login({ go, dark, toggleTheme }: {
               </div>
             )}
             {helpTab === "support" && (
-              <div className="help-support-card">
+              <div className="help-guide-item help-support-card">
                 <div>
                   <b>Contact the AvailaRoom administrator</b>
                   <p>
@@ -1960,7 +1968,7 @@ function Login({ go, dark, toggleTheme }: {
                 </div>
               </div>
             )}
-            </div>
+            </HelpPanelMotion>
           </div>
         </div>
       )}

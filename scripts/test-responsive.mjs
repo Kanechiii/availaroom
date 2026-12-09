@@ -67,6 +67,9 @@ async function waitForAuthTarget(selector){
       if(!element||element.matches(":disabled"))return null;
       for(let node=element;node&&node.closest(".login-centered");node=node.parentElement){
         if(node.hasAttribute("data-panel-resizing"))return null;
+        if(node.matches(".login-help-dialog") && node.querySelector(".login-help-viewport")?.getAnimations().some(animation=>
+          (animation.playState==="running"||animation.pending)&&animation.transitionProperty==="height"
+        ))return null;
         if(node.getAnimations().some(animation=>
           (animation.playState==="running"||animation.pending)&&
           ["authPanelIn","authHeaderIn","authBackdropIn"].includes(animation.animationName)
@@ -350,32 +353,72 @@ try{
     }
     console.log("PASS login options, password recovery and policy dialogs at "+width+"x"+height);
   }
-  // Verify height transitions with the actual help tabs, not artificial CSS fixtures.
+  // Check real help tab transitions at normal and narrow widths, including
+  // password recovery. Record actual interpolated heights and constant width.
+  for(const [width,height] of [[1440,900],[390,844],[320,568]]){
+    await setViewport(width,height);
+    await click(".login-help-trigger");
+    await waitForAuthTarget(".login-dialog-tabs button:first-child");
+    const dialogWidth=await execute(()=>document.querySelector(".login-help-dialog").getBoundingClientRect().width);
+    for(const [index,topic] of [[3,"support"],[1,"reset"],[2,"access"],[1,"reset"],[3,"support"],[2,"access"]]){
+      const before=await execute(()=>{
+        const viewport=document.querySelector(".login-help-viewport");
+        window.__helpHeightFrames=[];
+        const start=performance.now();
+        function sample(now){
+          if(!viewport.isConnected)return;
+          window.__helpHeightFrames.push({height:viewport.getBoundingClientRect().height,width:viewport.closest(".login-help-dialog").getBoundingClientRect().width});
+          if(now-start<700)requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+        return viewport.getBoundingClientRect().height;
+      });
+      await click(".login-dialog-tabs button:nth-child("+index+")");
+      await waitFor(()=>execute(k=>document.querySelector(".login-help-content")?.dataset.topic===k,topic),"Help topic "+topic);
+      await waitForAuthTarget(".login-dialog-tabs button:nth-child("+index+")");
+      const result=await execute(()=>{
+        const viewport=document.querySelector(".login-help-viewport");
+        return {height:viewport.getBoundingClientRect().height,natural:viewport.firstElementChild.getBoundingClientRect().height,width:viewport.closest(".login-help-dialog").getBoundingClientRect().width,frames:window.__helpHeightFrames};
+      });
+      assert(Math.abs(result.width-dialogWidth)<=1,"Dialog width changes with topic");
+      assert(Math.abs(result.height-result.natural)<=1,"Final help viewport clips content");
+      assert(result.frames.every(f=>Math.abs(f.width-dialogWidth)<=1),"Dialog width changes during transition");
+      if(Math.abs(result.height-before)>8){
+        const low=Math.min(before,result.height),high=Math.max(before,result.height);
+        assert(result.frames.some(f=>f.height>low+2&&f.height<high-2),"Missing interpolated help height "+topic+" at "+width);
+        assert(result.frames.every(f=>f.height>=low-2&&f.height<=high+2),"Help height overshoots "+topic);
+      }
+      await inspectPanel(".login-dialog");
+      assert(await visible(".login-help-content .help-guide-item"),"Every tab uses the same content surface");
+    }
+    await click(".login-dialog .modal-close");
+    await waitFor(async()=>!await present(".login-dialog"),"Help X closes");
+    console.log("PASS consistent help panel width and interpolated tab heights at "+width+"x"+height);
+  }
+  // Click the whitespace and text with real pointer actions: neither may
+  // toggle the checkbox. The native input and Space key must still work.
   await setViewport(1440,900);
-  await click(".login-help-trigger");
-  await delay(350);
-  await execute(()=>{
-    const panel=document.querySelector(".login-dialog");
-    window.__authResizeSeen=false;
-    const observer=new MutationObserver(()=>{
-      if(panel.hasAttribute("data-panel-resizing"))window.__authResizeSeen=true;
-    });
-    observer.observe(panel,{attributes:true,attributeFilter:["data-panel-resizing"]});
-    // This observer is scoped to the fixture page and detached with its document.
+  const remember=".login-remember input[type=checkbox]";
+  const checked=await execute(s=>document.querySelector(s).checked,remember);
+  const clickPoint=async point=>{
+    await wd("/actions","POST",{actions:[{type:"pointer",id:"mouse",parameters:{pointerType:"mouse"},actions:[{type:"pointerMove",duration:0,origin:"viewport",x:Math.round(point.x),y:Math.round(point.y)},{type:"pointerDown",button:0},{type:"pointerUp",button:0}]}]});
+  };
+  const points=await execute(()=>{
+    const label=document.querySelector(".login-remember > span:last-child").getBoundingClientRect();
+    const forgot=document.querySelector(".login-forgot").getBoundingClientRect();
+    return [{x:(label.right+forgot.left)/2,y:(label.top+label.bottom)/2},{x:(label.left+label.right)/2,y:(label.top+label.bottom)/2}];
   });
-  const tall=await execute(()=>document.querySelector(".login-dialog").offsetHeight);
-  await click(".login-dialog-tabs button:last-child");
-  await waitFor(()=>execute(()=>window.__authResizeSeen),"Help dialog height transition");
-  await delay(350);
-  const short=await execute(()=>document.querySelector(".login-dialog").offsetHeight);
-  assert(short<tall-20,"Contact support should shrink the dialog");
-  await click(".login-dialog-tabs button:nth-child(2)");
-  await delay(400);
-  assert(await execute(h=>document.querySelector(".login-dialog").offsetHeight>h+20,short),"Account guide should expand the dialog");
-  await inspectPanel(".login-dialog");
-  await click(".login-dialog .modal-close");
-  await waitFor(async()=>!await present(".login-dialog"),"Help X closes");
-  console.log("PASS animated help panel resizing");
+  for(const point of points){
+    await clickPoint(point);
+    assert.equal(await execute(s=>document.querySelector(s).checked,remember),checked,"Only checkbox is clickable");
+  }
+  await click(remember);
+  assert.equal(await execute(s=>document.querySelector(s).checked,remember),!checked);
+  assert.equal(await execute(s=>getComputedStyle(document.querySelector(s)).borderTopLeftRadius,remember),"5px");
+  assert(await execute(s=>getComputedStyle(document.querySelector(s)).transitionDuration.split(",").some(v=>parseFloat(v)>0),remember),"Checkbox animates");
+  await wd("/actions","POST",{actions:[{type:"key",id:"keyboard",actions:[{type:"keyDown",value:" "},{type:"keyUp",value:" "}]}]});
+  assert.equal(await execute(s=>document.querySelector(s).checked,remember),checked,"Keyboard Space toggles checkbox");
+  console.log("PASS precise checkbox hit target, radius, motion and keyboard operation");
   // Transient factor discovery failures never replace code entry with a
   // standalone retry panel, and cannot authorize a session.
   await wd("/url","POST",{url:app+"/?fixtureMfa=required&fixtureLookup=retry"});
@@ -471,11 +514,14 @@ try{
       return errors;
     });
     assert.deepEqual(errors,[],"Dark login at "+width);
-    assert(await execute(()=>getComputedStyle(document.querySelector(".auth-gradient")).backgroundImage.includes("255, 255, 255")),"Dark card has a light gradient background");
+    assert(await execute(()=>getComputedStyle(document.querySelector(".auth-gradient")).backgroundImage.includes("9, 10, 12")),"Dark card has a dark charcoal gradient background");
+    assert.equal(await execute(()=>getComputedStyle(document.querySelector(".login-card-signin > .login-submit")).backgroundColor),"rgb(16, 17, 20)","Dark login uses matte black");
+    assert.equal(await execute(()=>getComputedStyle(document.querySelector(".auth-gradient")).animationName),"authGradientDrift","Dark gradient remains animated");
     await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[{name:"prefers-color-scheme",value:"light"}]}});
     assert.equal(await present(".theme-dark"),true,"OS change does not override the explicit choice");
     await click(toggle);
     await waitFor(async()=>!await present(".theme-dark"),"Return to light mode");
+    assert.equal(await execute(()=>getComputedStyle(document.querySelector(".login-card-signin > .login-submit")).backgroundColor),"rgb(105, 12, 39)","Light login retains burgundy");
   }
   await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[]}});
   console.log("PASS timed password toast, manual dismissal and light-default manual theme toggle");

@@ -1,8 +1,10 @@
 # AvailaRoom database
 
 Migrations include authentication, reservation foundation (20261209002134),
-and live room operations (20261209072942). The last two are already recorded
-on the hosted project. This draft is for source review and disposable database
+live room operations (20261209072942), and a follow-up hardening migration
+(20261209095813) for review. The reservation foundation and live operations
+migration are already recorded on the hosted project. The hardening migration
+is NOT applied to the hosted project. This draft is for source review and disposable database
 tests only. Do not reapply either migration, deploy, or seed the hosted project
 from this branch. Reconcile manually applied auth history before any future
 deployment. The former rollout/require_totp.sql is historical: its policies
@@ -30,7 +32,7 @@ must not imply that an approved slot is available). Label stale/offline
 snapshots and do not display optimistic success for rejected writes.
 A snapshot is role-filtered and never includes private task links.
 Frontend integration, verified inventory, real multi-account Realtime delivery
-and load/concurrency testing remain outstanding.
+and sustained production-load testing remain outstanding.
 
 ## Regression tests
 
@@ -38,10 +40,52 @@ Run bash scripts/test-database.sh with AVAILAROOM_TEST_DATABASE_URL pointing
 to an empty disposable PostgreSQL database named availaroom_auth_test.
 GitHub Actions provides an isolated PostgreSQL 17 service. The script
 replays migrations and runs security.sql, reservations.sql and
-live_room_operations.sql. Fixtures are rolled back. The tests cover
+live_room_operations.sql, operations_snapshot_scale.sql and a separate
+multi-connection concurrency test. SQL fixtures are rolled back; the final
+concurrency fixture commits only to the disposable local database. The tests cover
 grants, RLS, MFA claims, role isolation, overlapping approvals, cancellations,
 request-key idempotency, room condition transitions, stale versions, safety
 restrictions, release proposal/confirmation, redacted snapshots, revision
 publication and audit attribution. Synthetic JWT claims do not test hosted
-JWT validation, actual TOTP devices, simultaneous client sessions, or WebSocket
-delivery. Never run the fixtures against the hosted project.
+JWT validation, actual TOTP devices or WebSocket delivery. Never run the fixtures against the hosted project.
+
+## Hardened decision API and error contract
+
+Use set_reservation_status(reservation UUID, desired status, expected updated_at)
+for approval, rejection or cancellation. Authenticated direct status writes
+are revoked; the private implementation validates subject, TOTP, active role,
+ownership, exact version and valid lifecycle, and locks room then reservation.
+Keep the exact timestamp string from the server (do not round through a JS Date).
+Admins may reject pending requests or cancel future approved requests, but neither
+admins nor owners can cancel an approved reservation once it starts. No emergency
+release override is exposed: Security confirms a proposed active release in the
+same transaction as the vacancy observation. An expired reservation remains
+historical; its busy interval ends naturally. Safety restrictions still block
+new requests and approvals, and clearing a restriction does not certify vacancy.
+
+Use the shared src/operations/errors.ts mapper when wiring RPCs. SQLSTATE 23P01
+means overlap, 40001 means stale version, 40P01/55P03 require refreshing and
+re-evaluating, 42501 means denied access, 23514 means a validation or lifecycle
+violation, 23505 means a duplicate/key conflict. Preserve specific stable
+message codes for constraint errors. Never expose raw SQL or constraint details.
+On a network/timeout ambiguity check the server snapshot before repeating an
+action. Only retry a submission with the same request UUID and identical payload;
+serialize request-key retries and never automatically retry approval or release.
+
+Tests exercise real overlapping transactions (two psql connections plus an
+observer) for overlap, flag-versus-approval, stale condition version and
+idempotency. Snapshot smoke tests use 200 rooms/2000 requests with a 10-second
+per-statement timeout and real role filtering. This is not a sustained load
+benchmark. Additional time-filter indexes support the existing snapshot queries;
+the single revision row serializes changes across rooms and remains a possible
+throughput bottleneck. Keep API writes to one action per transaction; do not
+bundle multi-room mutations without a reviewed global lock order. Re-evaluate
+snapshot pagination, payload limits, revision contention and refresh frequency
+with representative campus usage before rollout.
+
+Hosted security advisor findings at review: private audit tables deliberately
+have RLS enabled without client policies; do not expose these tables to remove
+an informational finding. Leaked-password protection is disabled (separate
+Auth setting; requires review). Unused-index notices on the low-usage database
+are not evidence that integrity or query indexes should be dropped. These
+hosted observations do not validate the unapplied hardening migration.

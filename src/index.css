@@ -14947,6 +14947,12 @@ html:has(.login-page) {
 .app-shell dialog.accessible-profile-dialog {
   position: fixed; inset: 0; margin: auto; border: 0;
   width: min(440px, calc(100vw - 40px)); color: var(--ink);
+  /* Keep the modal within short viewports throughout its entrance. */
+  animation: profileDialogFadeIn 180ms ease-out;
+}
+@keyframes profileDialogFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .app-shell dialog.accessible-profile-dialog { animation: none; }
 }
 .app-shell dialog.accessible-profile-dialog::backdrop { background: rgba(8,12,35,.66); backdrop-filter: blur(4px); }
 .app-shell .profile-upload-btn { position: relative; }

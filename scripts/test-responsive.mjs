@@ -365,9 +365,18 @@ try{
     await execute(s=>document.querySelector(s).scrollIntoView({block:"center",inline:"nearest",behavior:"instant"}),selector);
     await click(selector);
   }
+  async function openSignedOutLogin(params){
+    await wd("/url","POST",{url:app+"/?fixtureLogin=1&"+params});
+    await waitFor(()=>visible(".landing-nav"),"Public landing page");
+    // The real app opens the public landing page for a signed-out auto route.
+    // Navigate using its visible login control rather than changing routing.
+    const selector=await visible(".landing-nav .desktop-login")?".landing-nav .desktop-login":".landing-nav .mobile-nav-login";
+    await click(selector);
+    await waitFor(()=>visible(".login-card"),"Login opened from public home");
+  }
   for(const [width,height] of [[1440,900],[390,844],[320,568]]){
     await setViewport(width,height);
-    await wd("/url","POST",{url:app+"/?fixtureLogin=1&fixturePending=1"});
+    await openSignedOutLogin("fixturePending=1");
     await waitFor(()=>visible(".password-toggle"),"Password toggle");
     await typeValue('.login-card input[autocomplete="username"]',"student@example.test");
     await typeValue(".password-field input","fictional-password");
@@ -394,7 +403,7 @@ try{
   }
   // OAuth navigation initiation must keep the selected button pending until
   // navigation, Back restoration, or the bounded redirect watchdog.
-  await wd("/url","POST",{url:app+"/?fixtureLogin=1&fixtureRedirect=1"});
+  await openSignedOutLogin("fixtureRedirect=1");
   await waitFor(()=>visible('[data-auth-action="google"]'),"OAuth redirect test");
   await scrollClick('[data-auth-action="google"]');
   await waitFor(()=>visible('[data-auth-action="google"] .auth-loading-dots'),"OAuth redirect progress");
@@ -431,7 +440,7 @@ try{
     console.log("PASS six-digit code entry and MFA progress at "+width+"x"+height);
   }
   await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[{name:"prefers-reduced-motion",value:"reduce"}]}});
-  await wd("/url","POST",{url:app+"/?fixtureLogin=1&fixturePending=1"});
+  await openSignedOutLogin("fixturePending=1");
   await waitFor(()=>visible(".login-passkey"),"Reduced-motion login");
   await scrollClick(".login-passkey");
   await waitFor(()=>visible(".login-passkey .auth-loading-dots"),"Reduced-motion loading");

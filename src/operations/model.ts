@@ -1,0 +1,83 @@
+import type { AppRole } from "../auth/types";
+
+export type Building = {id:string; campus_name:string; code:string; name:string; active:boolean; created_at:string};
+export type Room = {id:string; building_id:string; code:string; name:string; floor:number; capacity:number|null; active:boolean; created_at:string};
+export type ConditionState = "unknown"|"vacant"|"occupied"|"restricted";
+export type RoomCondition = {room_id:string; state:ConditionState; observed_at:string|null; restriction_reason:string|null; version:number; updated_at:string};
+export type ReservationStatus = "pending"|"approved"|"rejected"|"cancelled";
+export type Slot = {room_id:string; starts_at:string; ends_at:string};
+export type Task = Slot & {id:string; status:ReservationStatus; updated_at:string; release_requested_at:string|null; released_at:string|null};
+export type Reservation = Task & {course:string; purpose:string};
+export type Snapshot = {server_time:string; revision:number; buildings:Building[]; rooms:Room[]; conditions:RoomCondition[]; reservations:Reservation[]; busy:Slot[]; tasks:Task[]};
+export type RequestInput = {p_room_id:string; p_request_key:string; p_starts_at:string; p_ends_at:string; p_course:string; p_purpose:string};
+export type BuildingInput = Pick<Building,"campus_name"|"code"|"name">;
+export type RoomInput = Pick<Room,"building_id"|"code"|"name"|"floor"|"capacity">;
+export type Command =
+  | {kind:"submit"; input:RequestInput}
+  | {kind:"decide"; id:string; status:Exclude<ReservationStatus,"pending">; version:string}
+  | {kind:"condition"; roomId:string; action:"vacant"|"occupied"|"flag"|"clear"; version:number; reason?:string}
+  | {kind:"propose"; id:string; version:string}
+  | {kind:"confirm"; id:string; version:string; roomVersion:number}
+  | {kind:"building"; input:BuildingInput}
+  | {kind:"room"; input:RoomInput};
+export type OperationsGateway = {
+  snapshot():Promise<Snapshot>;
+  execute(command:Command):Promise<void>;
+  subscribe(invalidate:()=>void, connected:(value:boolean)=>void):()=>void;
+};
+export const FLAG_REASONS = ["Aircon maintenance","Light replacement","Electrical repair","Projector repair","Furniture repair","Door repair","Water leak","Sanitation","Other safety issue"] as const;
+
+// Validate network data rather than treating a malformed response as empty inventory.
+const record = (v:unknown): v is Record<string,unknown> => typeof v==="object"&&v!==null&&!Array.isArray(v);
+const str = (v:unknown):v is string => typeof v==="string";
+const date = (v:unknown):v is string => str(v)&&Number.isFinite(Date.parse(v));
+const integer = (v:unknown):v is number => typeof v==="number"&&Number.isSafeInteger(v);
+const nullable = (v:unknown,test:(x:unknown)=>boolean) => v===null||test(v);
+const texts = (v:Record<string,unknown>,keys:string[]) => keys.every(k=>str(v[k]));
+const slot = (v:unknown):v is Slot => record(v)&&str(v.room_id)&&date(v.starts_at)&&date(v.ends_at)&&Date.parse(v.starts_at)<Date.parse(v.ends_at);
+const task = (v:unknown):v is Task => record(v)&&str(v.id)&&["pending","approved","rejected","cancelled"].includes(String(v.status))&&date(v.updated_at)&&nullable(v.release_requested_at,date)&&nullable(v.released_at,date)&&slot(v);
+const rows = (v:unknown,test:(x:unknown)=>boolean) => Array.isArray(v)&&v.every(test);
+export function parseSnapshot(v:unknown):Snapshot {
+  if (!record(v)||!date(v.server_time)||!integer(v.revision)||v.revision<0
+    ||!rows(v.buildings,b=>record(b)&&texts(b,["id","campus_name","code","name"])&&typeof b.active==="boolean"&&date(b.created_at))
+    ||!rows(v.rooms,r=>record(r)&&texts(r,["id","building_id","code","name"])&&integer(r.floor)&&nullable(r.capacity,integer)&&typeof r.active==="boolean"&&date(r.created_at))
+    ||!rows(v.conditions,c=>record(c)&&str(c.room_id)&&["unknown","vacant","occupied","restricted"].includes(String(c.state))&&integer(c.version)&&c.version>=0&&nullable(c.observed_at,date)&&nullable(c.restriction_reason,str)&&date(c.updated_at))
+    ||!rows(v.reservations,r=>record(r)&&str(r.course)&&str(r.purpose)&&task(r))
+    ||!rows(v.busy,slot)||!rows(v.tasks,task)) throw new Error("Invalid operations snapshot");
+  return v as unknown as Snapshot;
+}
+export function assertSnapshotScope(snapshot:Snapshot,role:AppRole):Snapshot {
+  if ((role==="security"&&snapshot.reservations.length)||(role!=="admin"&&role!=="security"&&snapshot.tasks.length)) throw {code:"42501",message:"OPERATIONS_FORBIDDEN"};
+  return snapshot;
+}
+export function manilaInstant(value:string):string|null {
+  // datetime-local is interpreted in campus time, not the device's time zone.
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
+  const ms=Date.parse(value+":00+08:00");
+  if (!Number.isFinite(ms)||new Date(ms+8*3600000).toISOString().slice(0,16)!==value) return null;
+  return new Date(ms).toISOString();
+}
+export function manilaInput(ms:number):string { return new Date(ms+8*3600000).toISOString().slice(0,16); }
+export function formatCampusTime(value:string):string {
+  return new Intl.DateTimeFormat("en-PH",{timeZone:"Asia/Manila",month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"}).format(new Date(value));
+}
+export const overlaps = (a:string,b:string,c:string,d:string) => Date.parse(a)<Date.parse(d)&&Date.parse(c)<Date.parse(b);
+export function roomConflict(snapshot:Snapshot,roomId:string,start:string,end:string) {
+  return snapshot.busy.some(s=>s.room_id===roomId&&overlaps(start,end,s.starts_at,s.ends_at));
+}
+export function conditionLabel(condition:RoomCondition|undefined,now:number):string {
+  if (!condition||condition.state==="unknown") return "Not verified";
+  if (condition.state==="restricted") return "Safety restricted";
+  // A conservative display freshness window, not an automatic state change.
+  const age=condition.observed_at===null?Infinity:now-Date.parse(condition.observed_at);
+  if (age<0||age>15*60_000) return "Observation outdated";
+  return condition.state==="vacant"?"Verified vacant":"Verified occupied";
+}
+export function reservationLabel(r:Task,now:number) {
+  if (r.released_at) return "Released";
+  if (r.status==="approved"&&Date.parse(r.ends_at)<=now) return "Completed";
+  if (r.status==="pending"&&Date.parse(r.starts_at)<=now) return "Expired request";
+  if (r.status==="approved"&&r.release_requested_at) return "Release proposed";
+  return r.status[0].toUpperCase()+r.status.slice(1);
+}
+export function isActive(r:Task,now:number) {return r.status==="approved"&&Date.parse(r.starts_at)<=now&&now<Date.parse(r.ends_at);}

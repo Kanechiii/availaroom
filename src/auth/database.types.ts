@@ -1,5 +1,6 @@
 // Keep this narrow schema in sync with supabase/migrations. Regenerate with the CLI after applying migrations.
 import type { Membership } from "./types";
+import type { Building, Room, BuildingInput, RoomInput, RequestInput, Snapshot } from "../operations/model";
 
 type Profile = { id: string; display_name: string; created_at: string };
 export type Database = {
@@ -11,6 +12,8 @@ export type Database = {
         Update: { display_name?: string };
         Relationships: [];
       };
+      buildings: { Row: Building; Insert: BuildingInput; Update: never; Relationships: [] };
+      rooms: { Row: Room; Insert: RoomInput; Update: never; Relationships: [] };
       memberships: {
         Row: Membership & { created_at: string };
         Insert: never;
@@ -19,7 +22,14 @@ export type Database = {
       };
     };
     Views: { [_ in never]: never };
-    Functions: { [_ in never]: never };
+    Functions: {
+      operations_snapshot: { Args: Record<PropertyKey,never>; Returns: Snapshot };
+      submit_room_request: { Args: RequestInput; Returns: string };
+      set_reservation_status: { Args: {p_reservation_id:string;p_status:string;p_expected_updated_at:string}; Returns:string };
+      change_room_condition: { Args: {p_room_id:string;p_action:string;p_version:number;p_reason?:string}; Returns:undefined };
+      propose_room_release: { Args: {p_reservation_id:string;p_expected_updated_at:string}; Returns:undefined };
+      confirm_room_release: { Args: {p_task_id:string;p_expected_updated_at:string;p_room_version:number}; Returns:undefined };
+    };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };
   };

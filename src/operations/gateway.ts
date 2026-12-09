@@ -1,0 +1,41 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "../auth/database.types";
+import { parseSnapshot, type OperationsGateway } from "./model";
+
+// Use the SAME authenticated client as the AuthController. No second session,
+// service key, local demo data or raw reservation status writes.
+export function createOperationsGateway(client:SupabaseClient<Database>):OperationsGateway {
+  return {
+    async snapshot() {
+      const {data,error}=await client.rpc("operations_snapshot");
+      if(error) throw error;
+      return parseSnapshot(data);
+    },
+    async execute(command) {
+      const result=await (()=>{
+        switch(command.kind){
+          case "submit": return client.rpc("submit_room_request",command.input);
+          case "decide": return client.rpc("set_reservation_status",{p_reservation_id:command.id,p_status:command.status,p_expected_updated_at:command.version});
+          case "condition": return client.rpc("change_room_condition",{p_room_id:command.roomId,p_action:command.action,p_version:command.version,...(command.reason?{p_reason:command.reason}:{})});
+          case "propose": return client.rpc("propose_room_release",{p_reservation_id:command.id,p_expected_updated_at:command.version});
+          case "confirm": return client.rpc("confirm_room_release",{p_task_id:command.id,p_expected_updated_at:command.version,p_room_version:command.roomVersion});
+          case "building": return client.from("buildings").insert(command.input).select("id").single();
+          case "room": return client.from("rooms").insert(command.input).select("id").single();
+        }
+      })();
+      if(result.error) throw result.error;
+      // PostgREST void RPCs return null. Non-void submissions/inventory must
+      // return an ID; an unexpected result is not proof of success.
+      if(command.kind==="submit"&&typeof result.data!=="string") throw new Error("Missing submitted request ID");
+      if(command.kind==="decide"&&typeof result.data!=="string") throw new Error("Missing decision version");
+      if((command.kind==="building"||command.kind==="room")&&(!result.data||typeof result.data!=="object"||!("id" in result.data))) throw new Error("Missing inventory ID");
+    },
+    subscribe(invalidate,connected) {
+      // Subscribe to invalidation ONLY. The role-filtered RPC is authoritative.
+      const channel=client.channel("operations-revision-"+crypto.randomUUID())
+        .on("postgres_changes",{event:"UPDATE",schema:"public",table:"operations_revision",filter:"id=eq.1"},()=>invalidate())
+        .subscribe(status=>connected(status==="SUBSCRIBED"));
+      return ()=>{void client.removeChannel(channel).catch(()=>{});};
+    },
+  };
+}

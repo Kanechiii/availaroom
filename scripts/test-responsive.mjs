@@ -254,6 +254,114 @@ try{
     await setViewport(1440,900);
     console.log("PASS blocked "+role+" dashboard and authenticator form");
   }
+  // New operational pages, using the separate role-scoped fixture gateway.
+  // Cross-tab changes below are simulated invalidations, not hosted WebSockets.
+  async function openOperations(role,caseId){
+    await wd("/url","POST",{url:app+"/?fixtureLive=1&fixtureRole="+role+"&fixtureOpsCase="+caseId});
+    await waitFor(()=>visible('.workspace[data-screen="'+role+'"] .ops-workspace'),role+" operational workspace");
+    if(caseId==="denied"){
+      await waitFor(()=>visible('.ops-sync[data-status="error"]'),"Access denied state");
+    }else{
+      await waitFor(()=>visible('.ops-sync[data-status="live"]'),role+" initial database snapshot");
+    }
+  }
+  const opsText=selector=>execute(s=>document.querySelector(s)?.textContent??"",selector);
+  const hasOpsText=(selector,value)=>execute((s,v)=>document.querySelector(s)?.textContent.includes(v)??false,selector,value);
+  async function confirmOps(button){
+    await click(button);
+    await waitFor(()=>visible("dialog.ops-confirm[open]"),"Operation confirmation");
+    await click("dialog.ops-confirm .btn-primary");
+    await waitFor(async()=>!await present("dialog.ops-confirm[open]"),"Confirmation closed");
+    await waitFor(async()=>!await present(".ops-status[role=status]"),"Operation saved and refreshed");
+  }
+  async function navOps(index){await click("#dashboard-sidebar nav button:nth-child("+index+")");}
+  await setViewport(1440,900);
+  await openOperations("student","flow");
+  for(const [width,height] of [[1440,900],[820,1180],[390,844],[320,568]]){
+    await setViewport(width,height);
+    assert.equal(await execute(()=>document.documentElement.scrollWidth>innerWidth+1),false,"Live directory horizontal overflow "+width);
+    assert(await visible(".ops-room"));
+  }
+  await setViewport(1440,900);
+  await click(".ops-room .btn-primary");
+  await waitFor(()=>visible(".ops-form"),"Room request form");
+  await typeValue(".ops-form input[maxlength='120']","Cross-role booking");
+  await typeValue(".ops-form textarea","Fixture reservation request");
+  await click(".ops-form button[type=submit]");
+  await waitFor(()=>hasOpsText(".ops-record","Pending"),"Submitted reservation shown as pending");
+  const studentTab=await wd("/window","GET");
+  const adminTab=(await wd("/window/new","POST",{type:"tab"})).handle;
+  await wd("/window","POST",{handle:adminTab});
+  await openOperations("admin","flow");
+  await waitFor(()=>hasOpsText(".ops-record","Cross-role booking"),"Admin sees student request");
+  await confirmOps(".ops-record .btn-primary");
+  await waitFor(()=>hasOpsText(".ops-record","Approved"),"Approved reservation in review");
+  await wd("/window","POST",{handle:studentTab});
+  await waitFor(()=>hasOpsText(".ops-record","Approved"),"Student sees decision in the open tab");
+  await wd("/window","POST",{handle:adminTab});await wd("/window","DELETE");await wd("/window","POST",{handle:studentTab});
+  await openOperations("security","flow");
+  await waitFor(()=>hasOpsText(".ops-record","Approved"),"Security sees approved task");
+  assert.equal(await hasOpsText(".ops-record","Fixture reservation request"),false,"Security cannot see booking purpose");
+  await confirmOps(".ops-record .ops-actions button:first-child");
+  await waitFor(()=>hasOpsText(".ops-record","Verified vacant"),"Vacancy recorded");
+  await confirmOps(".ops-record .ops-actions button:nth-child(2)");
+  await waitFor(()=>hasOpsText(".ops-record","Verified occupied"),"Occupancy recorded");
+  await confirmOps(".ops-record .ops-flag button");
+  await waitFor(()=>hasOpsText(".ops-record","Safety restricted"),"Safety flag recorded");
+  await openOperations("student","flow");
+  await waitFor(()=>hasOpsText(".ops-room","Safety restricted"),"Student sees safety restriction");
+  assert.equal(await execute(()=>document.querySelector(".ops-room .btn-primary").disabled),true);
+  await openOperations("admin","flow");await navOps(3);
+  await waitFor(()=>hasOpsText(".ops-room","Safety restricted"),"Admin sees safety restriction");
+  await confirmOps(".ops-room button");
+  await waitFor(()=>hasOpsText(".ops-panel","No active safety restrictions"),"Restriction cleared");
+  await openOperations("student","flow");
+  await waitFor(()=>hasOpsText(".ops-room","Not verified"),"Clearance did not fabricate vacancy");
+  await openOperations("instructor","release");
+  await navOps(3);await waitFor(()=>hasOpsText(".ops-record","Fixture class"),"Instructor sees own active reservation");
+  await confirmOps(".ops-record .ops-actions button");
+  await waitFor(()=>hasOpsText(".ops-record","Release proposed"),"Owner proposes release");
+  await openOperations("security","release");
+  await waitFor(()=>hasOpsText(".ops-record","Release proposed"),"Security sees release proposal");
+  await confirmOps(".ops-record .btn-primary");
+  await waitFor(()=>hasOpsText(".ops-panel","No active verification or release tasks"),"Release confirmed");
+  await openOperations("instructor","release");await navOps(3);
+  await waitFor(()=>hasOpsText(".ops-record","Released"),"Instructor sees confirmed release");
+  await openOperations("student","release");await navOps(3);
+  await waitFor(()=>hasOpsText(".ops-panel","You have no reservations"),"No other owner's reservation");
+  await openOperations("admin","empty");await navOps(4);
+  await waitFor(()=>visible(".ops-inventory"),"Inventory registration");
+  await typeValue(".ops-inventory form:first-child label:nth-of-type(1) input","Test campus");
+  await typeValue(".ops-inventory form:first-child label:nth-of-type(2) input","TEST");
+  await typeValue(".ops-inventory form:first-child label:nth-of-type(3) input","New fixture building");
+  await click(".ops-inventory form:first-child button");
+  await waitFor(()=>hasOpsText(".ops-inventory form:nth-child(2) select","New fixture building"),"Registered building available");
+  // Native option elements have no layout box while the select is closed.
+  // Send keys to the visible select control, not to a hidden option, and
+  // verify the chosen value before submitting the room registration.
+  const buildingSelect=".ops-inventory form:nth-child(2) select";
+  const expectedBuilding=await execute(s=>{
+    const select=document.querySelector(s);
+    const option=[...select.options].find(o=>o.textContent.includes("New fixture building"));
+    return option?.value??"";
+  },buildingSelect);
+  assert(expectedBuilding,"Registered building must have a nonempty option value");
+  await waitFor(()=>visible(buildingSelect),"Building selector visible");
+  const selectElement=await wd("/element","POST",{using:"css selector",value:buildingSelect});
+  // WebDriver Element Send Keys focuses the native select and changes the
+  // selection through browser input events, including React's onChange.
+  await wd("/element/"+selectElement["element-6066-11e4-a52e-4f735466cecf"]+"/value","POST",{text:"\uE015",value:["\uE015"]});
+  await waitFor(()=>execute((s,v)=>document.querySelector(s).value===v,buildingSelect,expectedBuilding),"Registered building selected");
+  await typeValue(".ops-inventory form:nth-child(2) input[maxlength='40']","101");
+  await typeValue(".ops-inventory form:nth-child(2) input[maxlength='120']","New fixture room");
+  await typeValue(".ops-inventory form:nth-child(2) input[step='1']","1");
+  await click(".ops-inventory form:nth-child(2) button");
+  await waitFor(()=>hasOpsText(".ops-panel","1 registered rooms"),"Room registered");
+  await openOperations("student","empty");
+  await waitFor(()=>hasOpsText(".ops-room","New fixture room"),"New verified inventory visible to student");
+  await openOperations("student","denied");
+  assert.equal(await present(".ops-room"),false,"No data fallback when access is denied");
+  console.log("PASS role workflows, cross-tab fixture synchronization, room restrictions, release and inventory");
   // Exercise the real signed-out screen using the existing isolated fixture.
   await wd("/url","POST",{url:app+"/"});
   await waitFor(()=>visible('.workspace[data-screen="student"]'),"student dashboard before sign-out");

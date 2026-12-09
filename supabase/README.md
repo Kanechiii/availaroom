@@ -129,3 +129,23 @@ including concurrent registrations. This phase has no schema changes. Editing,
 deactivation and georeferenced campus map locations still require approved
 backend workflows and verified source data. Fixtures are local and do not
 establish real hosted WebSocket delivery.
+
+## Inventory lifecycle (proposed migration, not deployed)
+Admins with active membership and TOTP AAL2 may correct building labels and
+edit, deactivate or reactivate rooms using version-checked RPCs. Room IDs and
+building associations remain immutable via these APIs. No deletion or building
+batch deactivation is exposed. Room changes require no active/upcoming approved
+reservations, no future pending requests and no occupied observation; the
+backend serializes against submission, approval and inspection on the room lock.
+Resolve bookings first using existing authorized lifecycle actions. Do not use
+deactivation as an emergency override. An inactive room remains visible to admins
+but not the ordinary directory. Reactivation preserves restrictions and resets
+other observations to unknown. Restricted inactive rooms must be reactivated
+before an authorized admin clears a restriction; while restricted they cannot
+be booked. The private inventory audit stores before/after records and actor IDs;
+admins see a redacted latest-100-event projection including safety flags/clearance.
+This is not a work-order system or tamper-proof audit log. Old reservation labels
+may reflect current inventory metadata; the private audit retains old labels.
+The new migration is staged in Git only and must be replayed on disposable/staging
+DBs before any production application. The prior hardening migration is also
+pending on hosted Supabase. No official room inventory is fabricated.

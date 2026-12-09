@@ -118,3 +118,24 @@ begin
 end $$;
 SQL
 echo 'PASS: consistent committed reservations, occupancy, task projections and room conditions after races'
+
+# New rooms for independent inventory-vs-reservation races. The prior
+# assertions remain unchanged, and this DB is the guarded disposable DB.
+sql <<'SQL'
+insert into public.rooms(id,building_id,code,name,floor) values
+ ('aaaaaaaa-0000-0000-0000-000000000004','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','R4','Deactivate first',1),
+ ('aaaaaaaa-0000-0000-0000-000000000005','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','R5','Submit first',1);
+SQL
+room4=aaaaaaaa-0000-0000-0000-000000000004
+room5=aaaaaaaa-0000-0000-0000-000000000005
+race 'deactivation versus new request' "$admin" "select public.edit_room_inventory('$room4',0,'R4','Deactivate first',1,null,false)" "$student" "select public.submit_room_request('$room4','20000000-0000-4000-8000-000000000004',now()+interval '2 days',now()+interval '2 days 1 hour','Course','Race request')" 23514 ROOM_UNAVAILABLE
+race 'new request versus deactivation' "$student" "select public.submit_room_request('$room5','20000000-0000-4000-8000-000000000005',now()+interval '2 days',now()+interval '2 days 1 hour','Course','Race request')" "$admin" "select public.edit_room_inventory('$room5',0,'R5','Submit first',1,null,false)" 23514 ROOM_HAS_RESERVATIONS
+sql <<'SQL'
+do $$ begin
+  if not exists(select 1 from public.rooms where id='aaaaaaaa-0000-0000-0000-000000000004' and not active and inventory_version=1)
+     or exists(select 1 from public.reservations where room_id='aaaaaaaa-0000-0000-0000-000000000004')
+     or not exists(select 1 from public.rooms where id='aaaaaaaa-0000-0000-0000-000000000005' and active and inventory_version=0)
+     or not exists(select 1 from public.reservations where room_id='aaaaaaaa-0000-0000-0000-000000000005' and status='pending') then raise exception 'FAIL: inventory/request race consistency'; end if;
+end $$;
+SQL
+echo 'PASS: both inventory/request race orders preserve booking and active-state invariants'

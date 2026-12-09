@@ -392,6 +392,17 @@ try{
     }
     console.log("PASS eye toggle and isolated LOGIN/Google/Microsoft/passkey progress at "+width+"x"+height);
   }
+  // OAuth navigation initiation must keep the selected button pending until
+  // navigation, Back restoration, or the bounded redirect watchdog.
+  await wd("/url","POST",{url:app+"/?fixtureLogin=1&fixtureRedirect=1"});
+  await waitFor(()=>visible('[data-auth-action="google"]'),"OAuth redirect test");
+  await scrollClick('[data-auth-action="google"]');
+  await waitFor(()=>visible('[data-auth-action="google"] .auth-loading-dots'),"OAuth redirect progress");
+  await delay(400);
+  assert.equal(await execute(()=>document.querySelector('[data-auth-action="google"]').disabled),true,"Redirect remains pending after initiation");
+  await execute(()=>window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true})));
+  await waitFor(()=>execute(()=>!document.querySelector('[data-auth-action="google"]').disabled),"Back restores sign-in buttons");
+  console.log("PASS OAuth navigation progress and Back recovery");
   for(const [width,height] of [[1440,900],[390,844],[320,568]]){
     await setViewport(width,height);
     await wd("/url","POST",{url:app+"/?fixtureMfa=required&fixturePending=1"});
@@ -400,6 +411,15 @@ try{
     const button=".staff-mfa .login-submit";
     await typeValue(input,"012345");
     assert.equal(await execute(()=>document.querySelector(".mfa-code-input").value),"012345");
+    // Exercise the paste handler with an isolated synthetic clipboard payload.
+    // No access to the host clipboard or actual authenticator values.
+    await execute(()=>{
+      const target=document.querySelector(".mfa-code-input");
+      const data=new DataTransfer();
+      data.setData("text/plain","012 345");
+      target.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));
+    });
+    assert.equal(await execute(()=>document.querySelector(".mfa-code-input").value),"012345","Formatted paste preserves all digits");
     assert.equal(await execute(()=>[...document.querySelectorAll(".mfa-code-cell")].map(e=>e.textContent).join("")),"012345","Visual cells preserve leading zero");
     await scrollClick(button);
     await waitFor(()=>visible(button+" > .auth-loading-dots"),"MFA verification pending");

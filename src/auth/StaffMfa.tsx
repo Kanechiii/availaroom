@@ -81,12 +81,11 @@ export function StaffMfa({ busy, getOptions, enroll, verify, signOut }: Props) {
       )}
       {isNew && !factorId && (
         <>
-          <p className="mfa-instruction">Choose your verification method.</p>
           <div className="mfa-method">
             <span className="mfa-method-icon" aria-hidden="true">
               <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5" /><path d="M10 18.5h4m-5-7 2 2 4-4" /></svg>
             </span>
-            <span><b>Authenticator app</b><small>Google Authenticator, Microsoft Authenticator or another TOTP app.</small></span>
+            <span><b>Authenticator app</b><small>Google Authenticator, Microsoft Authenticator or another authenticator app.</small></span>
             <svg className="mfa-method-check" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>
           </div>
           <button type="button" className="btn btn-primary login-submit auth-action"

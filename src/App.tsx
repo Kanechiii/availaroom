@@ -1328,6 +1328,8 @@ function Login({
   const passwordId = useId();
   const [pendingAction, setPendingAction] = useState<"password" | "google" | "azure" | "passkey" | "recovery" | null>(null);
   const pendingRef = useRef(false);
+  const redirectTimer = useRef<number | null>(null);
+  const mountedRef = useRef(false);
   const [capsLock, setCapsLock] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [helpDialog, setHelpDialog] = useState<"help" | "terms" | "privacy" | null>(null);
@@ -1401,16 +1403,47 @@ function Login({
     };
   }, [helpDialog]);
 
+  const releasePending = () => {
+    if (redirectTimer.current !== null) window.clearTimeout(redirectTimer.current);
+    redirectTimer.current = null;
+    pendingRef.current = false;
+    setPendingAction(null);
+  };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    // If the user returns with the browser Back button, restore the controls.
+    const resume = (event: PageTransitionEvent) => {
+      if (event.persisted && redirectTimer.current !== null) releasePending();
+    };
+    window.addEventListener("pageshow", resume);
+    return () => {
+      mountedRef.current = false;
+      window.removeEventListener("pageshow", resume);
+      if (redirectTimer.current !== null) window.clearTimeout(redirectTimer.current);
+      redirectTimer.current = null;
+    };
+  }, []);
+
   const runLoginAction = async (action: NonNullable<typeof pendingAction>, work: () => Promise<unknown>) => {
     if (disabled || pendingRef.current) return;
     pendingRef.current = true;
     setPendingAction(action);
     setShowPass(false);
+    let redirecting = false;
     try {
-      await work();
+      const result = await work();
+      // OAuth resolves as soon as location.assign is invoked. Do not flicker
+      // back to idle while the external provider is still loading.
+      if (mountedRef.current && (action === "google" || action === "azure") && result === true) {
+        redirecting = true;
+        redirectTimer.current = window.setTimeout(() => {
+          releasePending();
+          setFormError("The sign-in page is taking longer than expected. Please try again.");
+        }, 20_000);
+      }
     } finally {
-      pendingRef.current = false;
-      setPendingAction(null);
+      if (!redirecting && mountedRef.current) releasePending();
     }
   };
 

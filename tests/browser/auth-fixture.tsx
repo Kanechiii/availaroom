@@ -15,6 +15,7 @@ const challenge = query.get("fixtureMfa") === "required";
 const enrollment = challenge && query.get("fixtureEnrollment") === "new";
 const notice = query.get("fixtureNotice") === "password";
 const slow = query.get("fixturePending") === "1";
+const redirect = query.get("fixtureRedirect") === "1";
 const signedOut = notice || query.get("fixtureLogin") === "1";
 const initial: AuthState = {
   status: signedOut ? "signed-out" : challenge ? "mfa-required" : "active",
@@ -35,7 +36,11 @@ export function AuthProvider({children}: {children: ReactNode}) {
   return <Context.Provider value={{
     ...state,
     signInWithPassword: async () => simulatePending("Test sign-in declined. Try again."),
-    signInWithOAuth: async () => simulatePending("Test provider declined. Try again."),
+    signInWithOAuth: async () => {
+      if (redirect) return true;
+      await simulatePending("Test provider declined. Try again.");
+      return false;
+    },
     signInWithPasskey: async () => simulatePending("Test passkey declined. Try again."),
     registerPasskey: async () => true,
     changeAccountPassword: async () => true,

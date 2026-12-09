@@ -67,7 +67,7 @@ historical; its busy interval ends naturally. Safety restrictions still block
 new requests and approvals, and clearing a restriction does not certify vacancy.
 
 Use the shared src/operations/errors.ts mapper when wiring RPCs. SQLSTATE 23P01
-means overlap, 40001 means stale version, 40P01/55P03 require refreshing and
+means overlap, PT409 (HTTP 409) means stale version, 40001/40P01/55P03 require refreshing and
 re-evaluating, 42501 means denied access, 23514 means a validation or lifecycle
 violation, 23505 means a duplicate/key conflict. Preserve specific stable
 message codes for constraint errors. Never expose raw SQL or constraint details.

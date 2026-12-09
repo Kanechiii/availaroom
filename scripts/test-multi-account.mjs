@@ -1,0 +1,209 @@
+// Real Auth/PostgREST/Realtime integration. Disposable local stack ONLY.
+import { readFileSync } from "node:fs";
+import { createHmac, randomUUID, randomBytes } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
+import { createClient } from "@supabase/supabase-js";
+
+const check=(condition,label)=>{if(!condition)throw new Error(label);};
+const code=e=>/^[A-Z0-9_]{1,40}$/i.test(String(e?.code??""))?e.code:"unknown";
+const ok=(result,label)=>{if(result.error)throw new Error(label+" ["+code(result.error)+"]");return result.data;};
+const deny=(result,label,expected="42501")=>check(result.error?.code===expected,label+" (expected "+expected+", received "+code(result.error)+")");
+const stale=(result,label,message)=>{
+  deny(result,label,"PT409");
+  check(result.status===409&&result.error?.message===message,label+" did not return the expected HTTP 409 conflict");
+};
+const clients=[];
+let stage="configuration";
+function totp(secret,now=Date.now()){
+  let bits=0,value=0;const bytes=[];
+  for(const ch of secret.toUpperCase().replace(/=+$/,"")){
+    const digit="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(ch);
+    check(digit>=0,"Invalid TOTP encoding");
+    value=(value<<5)|digit;bits+=5;
+    if(bits>=8){bytes.push((value>>>(bits-8))&255);bits-=8;}
+  }
+  const counter=Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(now/30000)));
+  const hash=createHmac("sha1",Buffer.from(bytes)).update(counter).digest();
+  return String((hash.readUInt32BE(hash[19]&15)&0x7fffffff)%1000000).padStart(6,"0");
+}
+async function eventually(fn,label,timeout=30000){
+  const end=Date.now()+timeout;
+  while(Date.now()<end){if(await fn())return;await sleep(200);}
+  throw new Error(label+" timed out");
+}
+async function run(){
+  check(process.env.AVAILAROOM_DISPOSABLE_E2E==="1","Explicit disposable E2E opt-in required");
+  check(process.argv.length===3,"Expected local CLI status JSON path");
+  const output=JSON.parse(readFileSync(process.argv[2],"utf8"));
+  const config=output.env??output;
+  const url=new URL(config.API_URL);
+  check(url.protocol==="http:"&&["127.0.0.1","localhost"].includes(url.hostname)&&url.port==="54321"&&url.pathname==="/"&&!url.username&&!url.password&&!url.search&&!url.hash,"Refusing non-loopback or unexpected API target");
+  const anon=config.ANON_KEY,service=config.SERVICE_ROLE_KEY;
+  check(typeof anon==="string"&&typeof service==="string"&&anon!==service,"Missing distinct local API keys");
+  const make=key=>createClient(url.origin,key,{
+    auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
+    global:{fetch:(input,init)=>fetch(input,{...init,redirect:"error",signal:AbortSignal.any([AbortSignal.timeout(15000),...(init?.signal?[init.signal]:[])])})},
+  });
+  const setup=make(service),guest=make(anon);
+  clients.push(setup,guest);
+  stage="empty-stack guard";
+  const users=ok(await setup.auth.admin.listUsers({page:1,perPage:1}),"List fixture users");
+  check(users.users.length===0,"Refusing non-empty Auth project");
+  for(const table of ["memberships","buildings","rooms","reservations"]){
+    const records=ok(await setup.from(table).select("*").limit(1),"Check empty "+table);
+    check(records.length===0,"Refusing non-empty "+table);
+  }
+  deny(await guest.rpc("operations_snapshot"),"Anonymous snapshot");
+  const specs=[["studentA","student"],["studentB","student"],["instructor","instructor"],["security","security"],["admin","admin"],["pending",null],["suspended","admin"]];
+  const accounts={};
+  stage="independent passwords and verified TOTP";
+  for(const [name,role] of specs){
+    const email=name.toLowerCase()+"-"+randomUUID()+"@example.invalid";
+    const password=randomBytes(24).toString("base64url")+"Aa1!";
+    const {user}=ok(await setup.auth.admin.createUser({email,password,email_confirm:true,user_metadata:{role:"admin"}}),"Create "+name);
+    if(role)ok(await setup.from("memberships").insert({user_id:user.id,role,status:name==="suspended"?"suspended":"active"}),"Seed "+name+" membership");
+    const client=make(anon);clients.push(client);
+    const signed=ok(await client.auth.signInWithPassword({email,password}),"Sign in "+name);
+    check(signed.user.id===user.id,"Identity mismatch "+name);
+    const membership=ok(await client.from("memberships").select("user_id,role,status"),"Read own membership "+name);
+    check(membership.length===(role?1:0)&&(!role||(membership[0].user_id===user.id&&membership[0].role===role)),"Membership not isolated "+name);
+    deny(await client.rpc("operations_snapshot"),"AAL1 snapshot "+name);
+    const factor=ok(await client.auth.mfa.enroll({factorType:"totp",friendlyName:"Disposable authenticator"}),"Enroll "+name);
+    const challenge=ok(await client.auth.mfa.challenge({factorId:factor.id}),"Challenge "+name);
+    if(Date.now()%30000>27000)await sleep(3200);
+    ok(await client.auth.mfa.verify({factorId:factor.id,challengeId:challenge.id,code:totp(factor.totp.secret)}),"Verify "+name);
+    const assurance=ok(await client.auth.mfa.getAuthenticatorAssuranceLevel(),"Assurance "+name);
+    check(assurance.currentLevel==="aal2","Missing AAL2 "+name);
+    const session=ok(await client.auth.getSession(),"Read verified session "+name).session;
+    check(session?.user.id===user.id,"Verified session identity mismatch "+name);
+    await client.realtime.setAuth(session.access_token);
+    accounts[name]={client,id:user.id,name};
+    if(name==="pending"||name==="suspended")deny(await client.rpc("operations_snapshot"),"Unapproved AAL2 snapshot "+name);
+    else ok(await client.rpc("operations_snapshot"),"Verified snapshot "+name);
+  }
+  check(new Set(Object.values(accounts).map(a=>a.id)).size===specs.length,"Duplicate account identities");
+  const {studentA:A,studentB:B,instructor:I,security:S,admin:D}=accounts;
+  const active=[A,B,I,S,D];
+  const rpc=(a,name,args)=>a.client.rpc(name,args);
+  const snapshot=async a=>ok(await rpc(a,"operations_snapshot"),"Scoped snapshot");
+  const reserve=(a,input)=>rpc(a,"submit_room_request",input);
+  const decide=(a,r,status)=>rpc(a,"set_reservation_status",{p_reservation_id:r.id,p_status:status,p_expected_updated_at:r.updated_at});
+  const condition=(a,room,action,version,reason)=>rpc(a,"change_room_condition",{p_room_id:room,p_action:action,p_version:version,...(reason?{p_reason:reason}:{})});
+  const row=(s,id)=>s.reservations.find(r=>r.id===id);
+  const observe=(s,id)=>s.conditions.find(r=>r.room_id===id);
+  stage="verified inventory and Realtime subscriptions";
+  const building=ok(await D.client.from("buildings").insert({campus_name:"Disposable test campus",code:"E2E",name:"Fixture building"}).select("id").single(),"Admin creates building");
+  const room=ok(await D.client.from("rooms").insert({building_id:building.id,code:"E2E-101",name:"Fixture room",floor:1,capacity:30}).select("id").single(),"Admin creates room").id;
+  check(observe(await snapshot(S),room)?.state==="unknown","New room condition");
+  async function subscribe(account){
+    // Check the same RLS-protected row that Realtime must authorize.
+    const current=ok(await account.client.from("operations_revision").select("id,version").eq("id",1).single(),"Revision read "+account.name);
+    check(current.id===1&&Number.isSafeInteger(Number(current.version)),"Invalid revision row "+account.name);
+    account.version=0;
+    let connected=false,replicationReady=false,channelStatus="JOINING";
+    const channel=account.client.channel("e2e-revision-"+randomUUID())
+      .on("system",{},payload=>{
+        // SUBSCRIBED confirms the channel join, not the Postgres replication listener.
+        if(payload.extension==="postgres_changes")replicationReady=payload.status==="ok";
+      })
+      .on("postgres_changes",{event:"UPDATE",schema:"public",table:"operations_revision",filter:"id=eq.1"},payload=>{
+        if(Number(payload.new?.id)===1)account.version=Math.max(account.version,Number(payload.new.version)||0);
+      });
+    account.channel=channel;
+    channel.subscribe(status=>{
+      channelStatus=status;
+      connected=status==="SUBSCRIBED";
+      if(!connected)replicationReady=false;
+    });
+    try{
+      await eventually(()=>connected&&replicationReady,"Postgres Changes readiness "+account.name,60000);
+    }catch(error){
+      throw new Error(error.message+" (channel="+channelStatus+", replication="+replicationReady+")");
+    }
+  }
+  await Promise.all(active.map(subscribe));
+  const receive=async(label)=>{
+    const revision=Number((await snapshot(D)).revision);
+    check(Number.isSafeInteger(revision)&&revision>0,"Invalid authoritative revision");
+    try{
+      await eventually(()=>active.every(a=>a.version>=revision),label+" actual WebSocket invalidation");
+    }catch(error){
+      const missing=active.filter(a=>a.version<revision).map(a=>a.name+":"+a.version).join(",");
+      throw new Error(error.message+" (expected="+revision+", missing="+missing+")");
+    }
+  };
+  stage="same-role privacy and competing bookings";
+  const start=new Date(Date.now()+86400000).toISOString();
+  const end=new Date(Date.parse(start)+3600000).toISOString();
+  const input=tag=>({p_room_id:room,p_request_key:randomUUID(),p_starts_at:start,p_ends_at:end,p_course:"Private "+tag,p_purpose:"Fictional "+tag});
+  const inputA=input("E2E-A"),inputB=input("E2E-B");
+  const [idA,idB]=await Promise.all([reserve(A,inputA),reserve(B,inputB)]).then(rs=>rs.map((r,i)=>ok(r,"Student request "+i)));
+  check(idA!==idB,"Independent request IDs");
+  check(ok(await reserve(A,inputA),"Idempotent request")===idA,"Duplicate request key");
+  await receive("Both requests");
+  const sa=await snapshot(A),sb=await snapshot(B),si=await snapshot(I),ss=await snapshot(S),sd=await snapshot(D);
+  check(sa.reservations.length===1&&row(sa,idA)&&!row(sa,idB),"Student A ownership");
+  check(sb.reservations.length===1&&row(sb,idB)&&!row(sb,idA),"Student B ownership");
+  check(si.reservations.length===0&&ss.reservations.length===0&&ss.tasks.length===2,"Instructor/Security role scope");
+  check(!JSON.stringify(ss).includes("Private E2E")&&ss.tasks.every(t=>!Object.hasOwn(t,"reservation_id")&&!Object.hasOwn(t,"requester_id")),"Security task privacy");
+  check(sd.reservations.length===2&&sd.busy.length===0,"Admin pending review");
+  check(ok(await B.client.from("reservations").select("id").eq("id",idA),"Direct cross-owner read").length===0,"Direct cross-owner read leaked");
+  deny(await decide(A,row(sd,idA),"approved"),"Student self-approval");
+  deny(await decide(B,row(sd,idA),"cancelled"),"Foreign cancellation");
+  deny(await reserve(S,input("Guard")),"Security reservation");
+  deny(await A.client.from("reservations").update({status:"approved"}).eq("id",idA),"Direct reservation status write");
+  const outcomes=await Promise.all([decide(D,row(sd,idA),"approved"),decide(D,row(sd,idB),"approved")]);
+  check(outcomes.filter(r=>!r.error).length===1&&outcomes.filter(r=>r.error?.code==="23P01").length===1,"Exactly one overlapping approval wins");
+  await receive("Approval");
+  const approved=await snapshot(D),winner=approved.reservations.find(r=>r.status==="approved"),loser=approved.reservations.find(r=>r.status==="pending");
+  check(winner&&loser&&approved.busy.length===1,"Authoritative approved interval");
+  for(const a of active)check((await snapshot(a)).busy.length===1,"Approved interval not synchronized");
+  stale(await decide(D,row(sd,winner.id),"cancelled"),"Stale reservation version","STALE_RESERVATION");
+  stage="physical state and reconnect";
+  deny(await condition(A,room,"vacant",0),"Unauthorized physical observation");
+  ok(await condition(S,room,"vacant",0),"Security observes vacancy");
+  await receive("Vacancy");
+  const vacant=await snapshot(A);
+  check(observe(vacant,room)?.state==="vacant"&&vacant.busy.length===1,"Vacancy must not release approved interval");
+  stale(await condition(S,room,"occupied",0),"Stale condition","STALE_ROOM");
+  await B.client.removeChannel(B.channel);
+  ok(await condition(S,room,"flag",1,"Water leak"),"Security safety flag");
+  await eventually(()=>A.version>vacant.revision,"Other client receives safety flag");
+  await subscribe(B);
+  check(observe(await snapshot(B),room)?.state==="restricted","Reconnect snapshot recovers missed update");
+  deny(await condition(S,room,"clear",2),"Security cannot clear restriction");
+  ok(await condition(D,room,"clear",2),"Admin clears restriction");
+  await receive("Clearance");
+  check(observe(await snapshot(I),room)?.state==="unknown","Clearance must not fabricate vacancy");
+  stage="targeted announcements and independent receipts";
+  const noticeId=randomUUID();
+  const announcement={p_id:noticeId,p_audience:"student",p_title:"Fixture announcement",p_body:"Disposable account scope",p_important:false,p_days:1};
+  deny(await rpc(A,"publish_announcement",announcement),"Student cannot publish");
+  check(ok(await rpc(D,"publish_announcement",announcement),"Admin publishes")===noticeId,"Announcement ID");
+  await receive("Announcement");
+  const notice=s=>s.notifications.find(n=>n.id===noticeId);
+  check(notice(await snapshot(A))?.read_at===null&&notice(await snapshot(B))?.read_at===null&&!notice(await snapshot(I))&&!notice(await snapshot(S)),"Announcement audience");
+  check(ok(await rpc(A,"read_notifications",{p_ids:[noticeId]}),"First receipt")===1,"Receipt count");
+  check(ok(await rpc(A,"read_notifications",{p_ids:[noticeId]}),"Repeated receipt")===0,"Receipt retry");
+  check(!!notice(await snapshot(A))?.read_at&&notice(await snapshot(B))?.read_at===null,"Receipt isolation between same-role accounts");
+  deny(await rpc(I,"read_notifications",{p_ids:[noticeId]}),"Foreign announcement receipt","23514");
+  ok(await rpc(D,"withdraw_announcement",{p_id:noticeId}),"Withdraw announcement");
+  await receive("Withdrawal");
+  check(!notice(await snapshot(A))&&!notice(await snapshot(B)),"Withdrawn announcement remains visible");
+  stage="logout";
+  await A.client.removeChannel(A.channel);
+  ok(await A.client.auth.signOut({scope:"local"}),"Student A logout");
+  check(ok(await A.client.auth.getSession(),"Logged out session").session===null,"Logout retained session");
+  deny(await rpc(A,"operations_snapshot"),"Logged out snapshot");
+  check(row(await snapshot(B),idB),"Independent Student B session lost");
+  console.log("PASS real password/TOTP, seven isolated identities, RLS, concurrency, revision WebSockets, reconnect, notifications and logout");
+}
+try{await run();}
+catch(error){console.error("FAIL multi-account E2E at "+stage+": "+(error instanceof Error?error.message:"unexpected error"));process.exitCode=1;}
+finally{
+  for(const client of clients){
+    try{await client.removeAllChannels();}catch{process.exitCode=1;}
+    try{await client.auth.stopAutoRefresh();}catch{process.exitCode=1;}
+  }
+}

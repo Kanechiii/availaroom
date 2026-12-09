@@ -100,7 +100,7 @@ room3=aaaaaaaa-0000-0000-0000-000000000003
 approve() { printf "select public.set_reservation_status(id,'approved',updated_at) from public.reservations where id='%s'" "$1"; }
 race 'overlapping approvals' "$admin" "$(approve 10000000-0000-4000-8000-000000000001)" "$admin" "$(approve 10000000-0000-4000-8000-000000000002)" 23P01 RESERVATION_CONFLICT
 race 'flag versus approval' "$security" "select public.change_room_condition('$room2','flag',0,'Water leak')" "$admin" "$(approve 10000000-0000-4000-8000-000000000003)" 23514 ROOM_RESTRICTED
-race 'same-version room observations' "$security" "select public.change_room_condition('$room3','vacant',0)" "$security" "select public.change_room_condition('$room3','occupied',0)" 40001 STALE_ROOM
+race 'same-version room observations' "$security" "select public.change_room_condition('$room3','vacant',0)" "$security" "select public.change_room_condition('$room3','occupied',0)" PT409 STALE_ROOM
 request="select public.submit_room_request('$room3','20000000-0000-4000-8000-000000000001',date_trunc('day',now())+interval '2 days',date_trunc('day',now())+interval '2 days 1 hour','Course','Concurrent retry')"
 race 'idempotent submission' "$student" "$request" "$student" "$request" success ''
 sql <<'SQL'

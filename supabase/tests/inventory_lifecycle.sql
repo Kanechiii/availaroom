@@ -56,7 +56,7 @@ do $$
 declare r uuid:='aaaaaaaa-0000-0000-0000-000000000001'; b uuid:='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'; occupied_room uuid:='aaaaaaaa-0000-0000-0000-000000000002'; old_revision bigint:=(public.operations_snapshot()->>'revision')::bigint;
 begin
   if public.edit_building_inventory(b,0,' Test campus ','INV','Corrected building')<>1 then raise exception 'FAIL: building version'; end if;
-  begin perform public.edit_building_inventory(b,0,'Test campus','INV','Stale edit'); raise exception 'FAIL: stale building edit'; exception when serialization_failure then null; end;
+  begin perform public.edit_building_inventory(b,0,'Test campus','INV','Stale edit'); raise exception 'FAIL: stale building edit'; exception when sqlstate 'PT409' then null; end;
   begin perform public.edit_room_inventory(r,0,'R2','Duplicate',1,30,true); raise exception 'FAIL: duplicate room code'; exception when unique_violation then if sqlerrm<>'INVENTORY_CODE_CONFLICT' then raise; end if; end;
   begin perform public.edit_room_inventory(r,0,'R1','Invalid',1,0,true); raise exception 'FAIL: invalid capacity'; exception when check_violation then null; end;
   begin perform public.edit_room_inventory(occupied_room,0,'R2','Room Two',2,20,false); raise exception 'FAIL: deactivated pending room'; exception when check_violation then if sqlerrm<>'ROOM_HAS_RESERVATIONS' then raise; end if; end;
@@ -64,7 +64,7 @@ begin
   begin perform public.edit_room_inventory(occupied_room,0,'R2','Room Two',2,20,false); raise exception 'FAIL: deactivated approved room'; exception when check_violation then if sqlerrm<>'ROOM_HAS_RESERVATIONS' then raise; end if; end;
   if public.edit_room_inventory(r,0,'R1A','Corrected room',1,35,true)<>1 then raise exception 'FAIL: room metadata update'; end if;
   if not exists(select 1 from public.rooms where id=r and code='R1A' and capacity=35 and inventory_version=1) then raise exception 'FAIL: metadata missing'; end if;
-  begin perform public.edit_room_inventory(r,0,'R1','Stale',1,35,true); raise exception 'FAIL: stale room edit'; exception when serialization_failure then null; end;
+  begin perform public.edit_room_inventory(r,0,'R1','Stale',1,35,true); raise exception 'FAIL: stale room edit'; exception when sqlstate 'PT409' then null; end;
   if (public.operations_snapshot()->>'revision')::bigint<=old_revision then raise exception 'FAIL: no inventory invalidation'; end if;
 end $$;
 

@@ -4,7 +4,10 @@ import { describeOperationsError } from "../src/operations/errors";
 describe("operations error handling", () => {
   it.each([
     ["23P01","arbitrary constraint details","refresh","conflicts"],
-    ["40001","STALE_RESERVATION","refresh","changed"],
+    ["PT409","STALE_RESERVATION","refresh","changed"],
+    ["PT409","STALE_ROOM","refresh","changed"],
+    ["PT409","STALE_INVENTORY","refresh","changed"],
+    ["40001","serialization failure","refresh","changed"],
     ["40P01","deadlock detected","refresh","changed"],
     ["23514","ACTIVE_RELEASE_REQUIRED","refresh","Security"],
     ["23514","ROOM_RESTRICTED","refresh","safety restriction"],

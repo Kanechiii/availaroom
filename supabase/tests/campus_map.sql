@@ -50,7 +50,7 @@ begin
   begin perform public.set_building_map_position(b,0,'NaN'::double precision,30,true); raise exception 'FAIL: NaN coordinates'; exception when check_violation then null; end;
   begin perform public.set_building_map_position('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',0,20,30,true); raise exception 'FAIL: wrong campus'; exception when check_violation then if sqlerrm<>'MAP_CAMPUS_MISMATCH' then raise; end if; end;
   if public.set_building_map_position(b,0,0,100,true)<>1 then raise exception 'FAIL: versioned pin'; end if;
-  begin perform public.set_building_map_position(b,0,20,30,true); raise exception 'FAIL: stale pin'; exception when serialization_failure then null; end;
+  begin perform public.set_building_map_position(b,0,20,30,true); raise exception 'FAIL: stale pin'; exception when sqlstate 'PT409' then null; end;
   if not exists(select 1 from public.buildings where id=b and map_x=0 and map_y=100 and map_reference='qcu-san-bartolome-aerial-v1' and map_verified_at is not null) then raise exception 'FAIL: pin missing'; end if;
   if (public.operations_snapshot()->>'revision')::bigint<=old_rev then raise exception 'FAIL: revision unchanged'; end if;
 end $$;

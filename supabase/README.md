@@ -210,3 +210,12 @@ the existing redacted task projection. Students see busy intervals, not a
 personal class timetable (verified section membership is not implemented).
 No external timetable import, bulk cancellation, student enrollment, holiday
 exception engine or relocation is included. No hosted changes were made.
+
+The academic schedule UI adds a dedicated admin publishing form and instructor
+class list. It previews all generated intervals and flags known conflicts, then
+uses the versioned backend actions. An unconfirmed form retains its exact UUID
+within the open page; check the schedule before retrying after reload. The
+database remains authoritative. Browser fixtures simulate isolated role
+workflows; actual university timetable data and real authenticated multi-user
+WebSocket delivery still require staging. No prototype class records enter
+production.

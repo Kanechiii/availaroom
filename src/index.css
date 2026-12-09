@@ -14872,3 +14872,14 @@ html:has(.login-page) {
 .ops-map-rooms { display:grid; gap:12px; min-width:0; }
 @media(max-width:820px) { .ops-map-body { grid-template-columns:minmax(0,1fr); } }
 @media(prefers-reduced-motion:reduce) { .ops-map-pin { transition:none; } }
+
+/* Academic schedule publishing and occurrence list. */
+.ops-academic-form { max-width:none; background:var(--bg); padding:16px; border:1px solid var(--line); border-radius:var(--radius-md); }
+.ops-academic-form .ops-academic-verify { display:flex; align-items:center; gap:10px; min-height:44px; line-height:1.5; }
+.ops-workspace .ops-academic-verify input[type=checkbox] { width:18px; min-width:18px; height:18px; min-height:18px; padding:0; accent-color:var(--burgundy); }
+.ops-academic-preview { border:1px solid var(--line); background:var(--card); border-radius:var(--radius-sm); padding:0 12px; min-width:0; }
+.ops-academic-preview summary { cursor:pointer; font-size:13px; font-weight:700; min-height:44px; padding:12px 0; }
+.ops-academic-preview ol { padding:0 0 0 20px; margin:0 0 12px; display:grid; gap:6px; font-size:13px; overflow-wrap:anywhere; }
+.ops-academic-list,.ops-academic-records { display:grid; gap:12px; min-width:0; }
+.ops-academic-meta { display:grid; gap:5px; border-left:3px solid var(--line); padding:4px 10px; font-size:13px; color:var(--ink); overflow-wrap:anywhere; }
+@media(max-width:600px){.ops-academic-form {padding:12px;}}

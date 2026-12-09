@@ -84,7 +84,7 @@ export class OperationsStore {
       await this.gateway.execute(command);
       if(this.run!==run)return false;
       confirmed=true;
-      this.patch({notice:{id:++this.noticeId,variant:"success",message:command.kind==="submit"?"Reservation request submitted. Await administrator review.":"Saved to the database."}});
+      this.patch({notice:{id:++this.noticeId,variant:"success",message:command.kind==="submit"?"Reservation request submitted. Await administrator review.":command.kind==="publish-academic"?"Class occurrences published.":command.kind==="confirm-academic"?"Class session confirmed.":"Saved to the database."}});
     }catch(error){
       if(this.run!==run)return false;
       const failure=describeOperationsError(error);

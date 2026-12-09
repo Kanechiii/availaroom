@@ -15,6 +15,7 @@ import type { AuthUser } from "./auth/types";
 import { cleanDisplayName, profileDisplayName } from "./auth/displayName";
 import { resolveAuthScreen, type RequestedScreen } from "./auth/screen";
 import { StaffMfa } from "./auth/StaffMfa";
+import { AccountSecurity } from "./auth/AccountSecurity";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import qcuMainBuilding from "./assets/qcu-main-building.jpg";
 import qcuAdminBuilding from "./assets/qcu-admin-building.jpg";
@@ -87,6 +88,7 @@ type IconName =
   | "help"
   | "home"
   | "list"
+  | "lock"
   | "logout"
   | "map"
   | "menu"
@@ -171,6 +173,12 @@ const paths: Record<IconName, ReactNode> = {
     <>
       <path d="m3 11 9-8 9 8" />
       <path d="M5 10v11h14V10M9 21v-7h6v7" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="5" y="10" width="14" height="11" rx="2" />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
     </>
   ),
   list: (
@@ -1308,14 +1316,17 @@ function Login({
   toggleTheme: () => void;
 }) {
   const auth = useAuth();
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => {
+    try { return window.localStorage.getItem("availaroom-remembered-email-v1") || ""; } catch { return ""; }
+  });
+  const [rememberEmail, setRememberEmail] = useState(() => !!email);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [helpDialog, setHelpDialog] = useState<"help" | null>(null);
+  const [helpDialog, setHelpDialog] = useState<"help" | "terms" | "privacy" | null>(null);
   const [helpTab, setHelpTab] = useState<"reset" | "access" | "support">("reset");
   const [resetEmail, setResetEmail] = useState("");
   const [resetSent, setResetSent] = useState(false);
@@ -1416,6 +1427,10 @@ function Login({
       setFormError("Enter your password to continue.");
       return;
     }
+    try {
+      if (rememberEmail) window.localStorage.setItem("availaroom-remembered-email-v1", email.trim());
+      else window.localStorage.removeItem("availaroom-remembered-email-v1");
+    } catch { /* Storage can be unavailable; never block authentication. */ }
     await auth.signInWithPassword(email.trim(), password);
   };
 
@@ -1446,7 +1461,7 @@ function Login({
   };
 
   const heading = needsMfa
-    ? "Verify your staff account"
+    ? "Set up or verify your authenticator"
     : isRecovery
     ? "Choose a new password"
     : checking
@@ -1607,7 +1622,7 @@ function Login({
           )}
 
           {needsMfa && (
-            <StaffMfa busy={auth.busy} getOptions={auth.getMfaOptions}
+            <StaffMfa key={auth.user?.id} busy={auth.busy} getOptions={auth.getMfaOptions}
               enroll={auth.enrollMfa} verify={auth.verifyMfa} signOut={auth.signOut} />
           )}
 
@@ -1655,6 +1670,11 @@ function Login({
                   <span>Continue with Microsoft</span>
                 </button>
               </div>
+              <button type="button" className="sso-btn login-passkey" disabled={disabled}
+                onClick={() => { setFormError(null); setSuccessMessage(null); void auth.signInWithPasskey(); }}>
+                <Icon name="lock" size={19} />
+                <span>Continue with a passkey</span>
+              </button>
               <div className="login-divider" aria-hidden="true">
                 <span>or sign in with email</span>
               </div>
@@ -1731,15 +1751,21 @@ function Login({
                 </label>
               )}
               {showSignIn && (
-                <div className="form-row">
-                  <button
-                    type="button"
-                    className="text-link"
-                    disabled={disabled}
-                    onClick={() => openHelp("reset")}
-                  >
-                    Forgot password?
-                  </button>
+                <div className="form-row login-form-options">
+                  <label className="checkbox login-remember" title="Remember your email only, never your password">
+                    <input type="checkbox" checked={rememberEmail} disabled={disabled}
+                      onChange={(event) => {
+                        setRememberEmail(event.target.checked);
+                        if (!event.target.checked) {
+                          try { window.localStorage.removeItem("availaroom-remembered-email-v1"); } catch { /* optional preference */ }
+                        }
+                      }} />
+                    <span>Remember me <small>(email only)</small></span>
+                  </label>
+                  <div className="login-support-links">
+                    <button type="button" className="text-link login-forgot" disabled={disabled} onClick={() => openHelp("reset")}>Forgot password?</button>
+                    <button type="button" className="text-link login-help-trigger" disabled={disabled} onClick={() => openHelp("access")}>Need help signing in?</button>
+                  </div>
                 </div>
               )}
               <button type="submit" className="btn btn-primary login-submit" disabled={disabled}>
@@ -1759,12 +1785,14 @@ function Login({
             </>
           )}
 
-          <div className="login-help-bar">
-            <button type="button" className="login-help-trigger" onClick={() => openHelp("access")}>
-              <Icon name="help" size={16} />
-              <span>Need help signing in?</span>
-            </button>
-          </div>
+          {showSignIn && (
+            <p className="login-consent">
+              By continuing, you agree to AvailaRoom&apos;s{" "}
+              <button type="button" className="login-consent-link" onClick={() => setHelpDialog("terms")}>Terms of Service</button>
+              {" and "}
+              <button type="button" className="login-consent-link" onClick={() => setHelpDialog("privacy")}>Privacy Policy</button>.
+            </p>
+          )}
         </form>
       </div>
 
@@ -1820,8 +1848,9 @@ function Login({
             {helpTab === "reset" && (
               <>
                 <p>
-                  For a Google or Microsoft password, use that provider&apos;s account recovery
-                  service. This form resets an AvailaRoom email/password account.
+                  This link lets you set or reset the AvailaRoom password for your confirmed account.
+                  It does not change your Google or Microsoft password. If you already set up an
+                  authenticator, you must verify it before changing your password.
                 </p>
                 {resetSent ? (
                   <div className="help-success-box" role="status">
@@ -1879,8 +1908,10 @@ function Login({
                 <div className="help-guide-item">
                   <b>Use your approved account</b>
                   <p>
-                    Choose Google, Microsoft, or the email/password account provisioned for you.
-                    Sign-in verifies your identity; campus access still requires approval.
+                    Choose Google, Microsoft, a registered passkey, or your AvailaRoom email and
+                    password. Campus access requires approval and authenticator verification.
+                    If you first used Google or Microsoft, set your separate AvailaRoom password in
+                    Settings after signing in, or use the recovery link.
                   </p>
                 </div>
                 <div className="help-guide-item">
@@ -1915,7 +1946,34 @@ function Login({
           </div>
         </div>
       )}
-
+      {(helpDialog === "terms" || helpDialog === "privacy") && (
+        <div className="modal-backdrop" onMouseDown={() => setHelpDialog(null)}>
+          <div ref={dialogRef} tabIndex={-1} className="booking-modal login-dialog"
+            role="dialog" aria-modal="true"
+            aria-label={helpDialog === "terms" ? "Terms of Service" : "Privacy Policy"}
+            onMouseDown={event => event.stopPropagation()}>
+            <button type="button" className="modal-close" onClick={() => setHelpDialog(null)} aria-label="Close dialog"><Icon name="close" /></button>
+            <h2>{helpDialog === "terms" ? "Terms of Service" : "Privacy Policy"}</h2>
+            <div className="help-guide-list">
+              {helpDialog === "terms" ? (
+                <>
+                  <div className="help-guide-item"><b>Campus access</b><p>Use your own approved account and assigned role. Do not impersonate other users, bypass access controls, or interfere with the service.</p></div>
+                  <div className="help-guide-item"><b>Account security</b><p>Keep passwords, passkeys and authenticator codes private. Sign out on shared devices and contact the campus administrator if your account is compromised.</p></div>
+                  <div className="help-guide-item"><b>Room requests</b><p>Follow campus reservation rules and verify that a request is actually confirmed before using a room. Current operational requests are not yet sent or saved by the application.</p></div>
+                </>
+              ) : (
+                <>
+                  <div className="help-guide-item"><b>Account information</b><p>AvailaRoom uses your account identifier, email, display name, role and authentication state for sign-in and access. Supabase provides authentication; Google or Microsoft process sign-in when selected.</p></div>
+                  <div className="help-guide-item"><b>Device preferences</b><p>The app stores session and profile preferences in browser storage. Remember me optionally stores your email only. Authenticator setup keys and passwords are not stored as browser preferences.</p></div>
+                  <div className="help-guide-item"><b>Privacy questions</b><p>Contact the campus administrator through a verified institutional channel for questions about account access, data handling, retention or deletion.</p></div>
+                </>
+              )}
+              <p className="policy-review-note">These are interim service notices. The university must review and approve its official terms and privacy policy before public deployment.</p>
+            </div>
+            <button type="button" className="btn btn-primary modal-submit" onClick={() => setHelpDialog(null)}>Close</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -2992,6 +3050,7 @@ function AppShell({
               <Icon name="close" />
             </button>
             <h2>Settings</h2>
+            <AccountSecurity auth={auth} />
             <div className="settings-toggle-list">
               <label className="settings-toggle-row">
                 <span>Dark mode</span>

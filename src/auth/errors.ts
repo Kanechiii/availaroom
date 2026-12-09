@@ -69,6 +69,12 @@ export function publicAuthError(
     return "Verification failed. Enter the current six-digit authenticator code and try again.";
   }
   if (code === "mfa_existing_factor") return "An authenticator is already configured. Check your existing devices or contact your administrator.";
+  if (code === "passkey_disabled") return "Passkey sign-in is not enabled for AvailaRoom yet. Use another sign-in method.";
+  if (code === "passkey_unsupported") return "This browser or connection does not support passkeys. Use another sign-in method.";
+  if (["NotAllowedError","ERROR_CEREMONY_ABORTED","ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY","webauthn_challenge_expired","webauthn_challenge_not_found","webauthn_verification_failed","webauthn_credential_not_found","webauthn_credential_exists","too_many_passkeys"].includes(code)) {
+    return "The passkey request could not be completed. Try again or use another sign-in method.";
+  }
+  if (["reauthentication_needed","reauthentication_not_valid"].includes(code)) return "Please sign in again or use Forgot password to change your password securely.";
   if (["weak_password", "same_password"].includes(code))
     return "Choose a different password with at least 12 characters that meets the account security policy.";
   if (["TypeError", "AbortError", "TimeoutError", "AuthRetryableFetchError"].includes(code)) {

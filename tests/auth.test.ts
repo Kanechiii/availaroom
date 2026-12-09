@@ -29,7 +29,9 @@ function fixture(href = config.appUrl) {
     getMfaOptions: vi.fn<AuthGateway["getMfaOptions"]>().mockResolvedValue({ totp: [], otherVerified: false }),
     enrollTotp: vi.fn<AuthGateway["enrollTotp"]>().mockResolvedValue({ factorId: "fixture-factor", setupKey: "fictional-enrollment-key" }),
     verifyTotp: vi.fn<AuthGateway["verifyTotp"]>().mockResolvedValue(undefined),
-    exchangeCode: vi.fn<AuthGateway["exchangeCode"]>().mockResolvedValue(undefined),
+    exchangeCode: vi.fn<AuthGateway["exchangeCode"]>().mockResolvedValue("signin"),
+    signInWithPasskey: vi.fn<AuthGateway["signInWithPasskey"]>().mockResolvedValue(undefined),
+    registerPasskey: vi.fn<AuthGateway["registerPasskey"]>().mockResolvedValue(undefined),
     signIn: vi.fn<AuthGateway["signIn"]>().mockResolvedValue(undefined),
     oauthUrl: vi
       .fn<AuthGateway["oauthUrl"]>()
@@ -287,6 +289,7 @@ describe("recovery and safe errors", () => {
   });
   it("enforces the recovery minimum and signs out after a successful update", async () => {
     const { store, gateway } = fixture(`${config.callbackUrl}?code=recovery&flow=recovery`);
+    gateway.exchangeCode.mockResolvedValue("recovery");
     gateway.getUser.mockResolvedValue(user);
     await store.start();
     expect(store.getSnapshot().status).toBe("recovery");
@@ -299,6 +302,7 @@ describe("recovery and safe errors", () => {
   });
   it("reports a changed password accurately if server revocation then fails", async () => {
     const { store, gateway } = fixture(`${config.callbackUrl}?code=recovery&flow=recovery`);
+    gateway.exchangeCode.mockResolvedValue("recovery");
     gateway.getUser.mockResolvedValue(user);
     gateway.signOut.mockRejectedValue(new TypeError("offline"));
     await store.start();
@@ -416,9 +420,9 @@ describe("staff sign-in and mandatory step-up", () => {
     gateway.getMembership.mockResolvedValue({...membership,role:"instructor"});
     await store.start();
     expect(resolveAuthScreen(store.getSnapshot(),"login")).toBe("instructor");
-    expect(gateway.getAssuranceLevel).not.toHaveBeenCalled();
+    expect(gateway.getAssuranceLevel).toHaveBeenCalled();
   });
-  it.each(["security","admin"] as const)("blocks %s at first factor and unlocks only after verified assurance", async (role) => {
+  it.each(["student","instructor","security","admin"] as const)("blocks %s at first factor and unlocks only after verified assurance", async (role) => {
     const {store,gateway}=fixture(config.callbackUrl+"?code=staff");
     gateway.getUser.mockResolvedValue(user);
     gateway.getMembership.mockResolvedValue({...membership,role});
@@ -458,7 +462,7 @@ describe("staff sign-in and mandatory step-up", () => {
     expect(await store.verifyMfa("fixture-factor","123456")).toBe(false);
     expect(store.getSnapshot()).toMatchObject({status:"suspended",role:null});
   });
-  it("does not allow a non-staff session to initiate the staff challenge", async () => {
+  it("does not initiate another MFA challenge for an already verified session", async () => {
     const {store,gateway}=fixture();
     gateway.getUser.mockResolvedValue(user);
     gateway.getMembership.mockResolvedValue(membership);
@@ -492,5 +496,97 @@ describe("staff sign-in and mandatory step-up", () => {
     finish({factorId:"old-factor",setupKey:"fictional-old-key"});
     expect(await pending).toBeNull();
     expect(store.getSnapshot()).toMatchObject({status:"signed-out",role:null,user:null});
+  });
+});
+
+describe("unified sign-in and password recovery", () => {
+  it.each(["google","azure"] as const)("requires TOTP after an approved %s callback", async provider => {
+    const {store,gateway}=fixture(config.callbackUrl+"?code="+provider);
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getMembership.mockResolvedValue(membership);
+    gateway.getAssuranceLevel.mockResolvedValue("aal1");
+    await store.start();
+    expect(store.getSnapshot()).toMatchObject({status:"mfa-required",role:null});
+  });
+  it("requires TOTP for manual password and passkey sign-in",async()=>{
+    const {store,gateway}=fixture();
+    await store.start();
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getMembership.mockResolvedValue(membership);
+    gateway.getAssuranceLevel.mockResolvedValue("aal1");
+    await store.signInWithPassword(user.email,"exact password");
+    expect(store.getSnapshot().status).toBe("mfa-required");
+    expect(await store.registerPasskey()).toBe(false);
+    await store.signOut();
+    await store.signInWithPasskey();
+    expect(gateway.signInWithPasskey).toHaveBeenCalledTimes(1);
+    expect(store.getSnapshot()).toMatchObject({status:"mfa-required",role:null});
+  });
+  it("does not allow a passkey to grant an unapproved account access",async()=>{
+    const {store,gateway}=fixture();
+    await store.start();
+    gateway.getUser.mockResolvedValue(user);
+    await store.signInWithPasskey();
+    expect(store.getSnapshot()).toMatchObject({status:"pending",role:null});
+  });
+  it("registers a passkey only after fresh approved membership and TOTP assurance",async()=>{
+    const {store,gateway}=fixture();
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getMembership.mockResolvedValue(membership);
+    await store.start();
+    expect(await store.registerPasskey()).toBe(true);
+    expect(gateway.registerPasskey).toHaveBeenCalledTimes(1);
+    gateway.getAssuranceLevel.mockResolvedValue("aal1");
+    expect(await store.registerPasskey()).toBe(false);
+    expect(gateway.registerPasskey).toHaveBeenCalledTimes(1);
+    expect(store.getSnapshot().role).toBeNull();
+  });
+  it("sets a separate password on the same verified account",async()=>{
+    const {store,gateway}=fixture();
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getMembership.mockResolvedValue(membership);
+    await store.start();
+    expect(await store.changeAccountPassword("new account password")).toBe(true);
+    expect(gateway.updatePassword).toHaveBeenCalledWith("new account password");
+    expect(gateway.signOut).toHaveBeenCalled();
+    expect(store.getSnapshot().status).toBe("signed-out");
+  });
+  it("does not accept a fabricated recovery query",async()=>{
+    const {store,gateway}=fixture(config.callbackUrl+"?flow=recovery");
+    gateway.getUser.mockResolvedValue(user);
+    await store.start();
+    expect(store.getSnapshot().status).toBe("signed-out");
+    expect(await store.updatePassword("new account password")).toBe(false);
+    expect(gateway.updatePassword).not.toHaveBeenCalled();
+  });
+  it("does not accept an ordinary OAuth exchange as password recovery",async()=>{
+    const {store,gateway}=fixture(config.callbackUrl+"?code=ordinary&flow=recovery");
+    gateway.getUser.mockResolvedValue(user);
+    await store.start();
+    expect(store.getSnapshot().status).toBe("signed-out");
+    expect(gateway.updatePassword).not.toHaveBeenCalled();
+  });
+  it("requires the existing authenticator on a verified recovery callback",async()=>{
+    const {store,gateway}=fixture(config.callbackUrl+"?code=recovery&flow=recovery");
+    gateway.exchangeCode.mockResolvedValue("recovery");
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getAssuranceLevel.mockResolvedValue("aal1");
+    gateway.getMfaOptions.mockResolvedValue({totp:[{id:"existing-factor",name:"Authenticator"}],otherVerified:false});
+    await store.start();
+    expect(store.getSnapshot().status).toBe("mfa-required");
+    expect(await store.updatePassword("new account password")).toBe(false);
+    gateway.getAssuranceLevel.mockResolvedValue("aal2");
+    expect(await store.verifyMfa("existing-factor","123456")).toBe(true);
+    expect(store.getSnapshot().status).toBe("recovery");
+    expect(await store.updatePassword("new account password")).toBe(true);
+  });
+  it("allows genuine password recovery without an existing factor, but no dashboard access",async()=>{
+    const {store,gateway}=fixture(config.callbackUrl+"?code=recovery&flow=recovery");
+    gateway.exchangeCode.mockResolvedValue("recovery");
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getAssuranceLevel.mockResolvedValue("aal1");
+    await store.start();
+    expect(store.getSnapshot()).toMatchObject({status:"recovery",role:null});
+    expect(await store.updatePassword("new account password")).toBe(true);
   });
 });

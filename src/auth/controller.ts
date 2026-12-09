@@ -1,7 +1,7 @@
 import type { AuthConfig } from "./config";
 import { readCallback } from "./config";
 import { errorCode, publicAuthError } from "./errors";
-import { requiresStaffMfa, type AuthGateway, type AuthState, type Membership, type MfaOptions, type MfaEnrollment } from "./types";
+import type { AuthGateway, AuthState, Membership, MfaOptions, MfaEnrollment } from "./types";
 
 const roles = new Set(["student", "instructor", "security", "admin"]);
 function validMembership(value: Membership, userId: string) {
@@ -55,7 +55,6 @@ export class AuthController {
   private async initialize() {
     if (!this.gateway || !this.config) return;
     this.unsubscribe = this.gateway.listen((event) => {
-      if (event === "PASSWORD_RECOVERY") this.recovery = true;
       if (event === "SIGNED_OUT") {
         ++this.epoch;
         this.recovery = false;
@@ -75,12 +74,14 @@ export class AuthController {
     try {
       const callback = readCallback(this.browser.href(), this.config);
       if (callback) {
-        this.browser.replace(callback.cleanUrl);
-        this.recovery = callback.recovery;
+        // The URL is untrusted. Only the SDK's actual PKCE recovery flow may
+        // grant the password-reset screen, never a caller-supplied query flag.
+        this.browser.replace(this.config.appUrl);
         if (callback.error) throw { code: callback.error };
         if (callback.hasImplicitToken) throw { code: "bad_code_verifier" };
-        if (callback.code) await this.gateway.exchangeCode(callback.code);
-        else if (!callback.recovery) throw { code: "flow_state_not_found" };
+        if (!callback.code) throw { code: "flow_state_not_found" };
+        this.recovery = (await this.gateway.exchangeCode(callback.code)) === "recovery";
+        if (callback.recovery && !this.recovery) throw { code: "flow_state_not_found" };
       }
       await this.refreshAccess();
     } catch (error) {
@@ -117,6 +118,18 @@ export class AuthController {
           : { user, status: "checking-access", role: null },
       );
       if (this.recovery) {
+        // A recovery email can establish a first factor, but must not bypass
+        // an authenticator that was already enrolled on this account.
+        const assurance = await this.gateway.getAssuranceLevel();
+        if (version !== this.epoch) return;
+        if (assurance !== "aal2") {
+          const options = await this.gateway.getMfaOptions();
+          if (version !== this.epoch) return;
+          if (options.totp.length || options.otherVerified) {
+            this.set({ status: "mfa-required", role: null });
+            return;
+          }
+        }
         this.set({ status: "recovery", role: null });
         return;
       }
@@ -126,14 +139,13 @@ export class AuthController {
       else if (!validMembership(membership, user.id)) throw { code: "invalid_membership" };
       else if (membership.status === "suspended") this.set({ status: "suspended", role: null });
       else {
-        if (requiresStaffMfa(membership.role)) {
-          if (this.state.role !== membership.role) this.set({ status: "checking-access", role: null });
-          const assurance = await this.gateway.getAssuranceLevel();
-          if (version !== this.epoch) return;
-          if (assurance !== "aal2") {
-            this.set({ status: "mfa-required", role: null });
-            return;
-          }
+        // Mandatory TOTP for every approved role, independent of the first factor.
+        if (this.state.role !== membership.role) this.set({ status: "checking-access", role: null });
+        const assurance = await this.gateway.getAssuranceLevel();
+        if (version !== this.epoch) return;
+        if (assurance !== "aal2") {
+          this.set({ status: "mfa-required", role: null });
+          return;
         }
         this.set({ status: "active", role: membership.role });
       }
@@ -184,6 +196,52 @@ export class AuthController {
       this.set({ status: "signed-out", user: null, role: null });
       await this.gateway!.signIn(email.trim(), password);
       await this.refreshAccess();
+    });
+  };
+
+  signInWithPasskey = async (): Promise<void> => {
+    if (this.state.user || !["signed-out","error"].includes(this.state.status)) return;
+    await this.action(async () => {
+      this.locallySignedOut = false;
+      this.recovery = false;
+      ++this.epoch;
+      if (this.refreshTimer) clearTimeout(this.refreshTimer);
+      this.refreshTimer = null;
+      this.set({ status: "signed-out", user: null, role: null });
+      await this.gateway!.signInWithPasskey();
+      await this.refreshAccess();
+    });
+  };
+
+  // Fresh identity, membership and TOTP assurance are checked again before
+  // adding a credential; neither the URL nor editable profile data grants it.
+  private async verifyActiveAccount(userId: string) {
+    await this.refreshAccess();
+    if (this.state.status !== "active" || this.state.user?.id !== userId || !this.state.role) {
+      throw { code: "session_not_found" };
+    }
+  }
+
+  registerPasskey = async (): Promise<boolean> => {
+    const userId = this.state.status === "active" ? this.state.user?.id : undefined;
+    if (!userId) return false;
+    return this.action(async () => {
+      await this.verifyActiveAccount(userId);
+      await this.gateway!.registerPasskey();
+      if (this.state.user?.id === userId && this.state.status === "active") {
+        this.set({ notice: "Passkey added. You can use it on your next sign-in." });
+      }
+    });
+  };
+
+  changeAccountPassword = async (password: string): Promise<boolean> => {
+    const userId = this.state.status === "active" ? this.state.user?.id : undefined;
+    if (!userId) return false;
+    return this.action(async () => {
+      if (password.length < 12 || password.length > 128) throw { code: "weak_password" };
+      await this.verifyActiveAccount(userId);
+      await this.gateway!.updatePassword(password);
+      await this.finishPasswordChange();
     });
   };
 
@@ -238,11 +296,12 @@ export class AuthController {
       await this.refreshAccess();
       if (this.state.status === "mfa-required") throw { code: "mfa_not_verified" };
     });
-    return verified && this.state.status === "active" && this.state.user?.id === userId;
+    return verified && (this.state.status === "active" || this.state.status === "recovery") && this.state.user?.id === userId;
   };
 
   requestPasswordReset = async (email: string): Promise<boolean> =>
     this.action(async () => {
+      if (this.state.user || !["signed-out","error"].includes(this.state.status)) throw { code: "session_not_found" };
       try {
         await this.gateway!.requestReset(email.trim(), `${this.config!.callbackUrl}?flow=recovery`);
       } catch (error) {
@@ -254,19 +313,23 @@ export class AuthController {
     this.action(async () => {
       if (this.state.status !== "recovery" || !this.state.user) throw { code: "session_not_found" };
       if (password.length < 12 || password.length > 128) throw { code: "weak_password" };
+      const userId = this.state.user.id;
+      await this.refreshAccess();
+      if (this.state.status !== "recovery" || this.state.user?.id !== userId) throw { code: "session_not_found" };
       await this.gateway!.updatePassword(password);
-      try {
-        await this.performSignOut();
-      } catch {
-        // The password has already changed. A revocation error must not imply that
-        // repeating the password update is necessary or safe.
-        this.set({
-          error:
-            "Signed out in this browser. Server session revocation could not be confirmed; reconnect before signing in again.",
-        });
-      }
-      this.set({ notice: "Password updated. Please sign in with your new password." });
+      await this.finishPasswordChange();
     });
+
+  private async finishPasswordChange() {
+    try {
+      await this.performSignOut();
+    } catch {
+      this.set({
+        error: "Signed out in this browser. Server session revocation could not be confirmed; reconnect before signing in again.",
+      });
+    }
+    this.set({ notice: "Password updated. Please sign in with your new password." });
+  }
 
   private async performSignOut() {
     this.locallySignedOut = true;

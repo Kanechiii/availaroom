@@ -88,6 +88,7 @@ type IconName =
   | "help"
   | "home"
   | "list"
+  | "lock"
   | "logout"
   | "map"
   | "menu"
@@ -172,6 +173,12 @@ const paths: Record<IconName, ReactNode> = {
     <>
       <path d="m3 11 9-8 9 8" />
       <path d="M5 10v11h14V10M9 21v-7h6v7" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="5" y="10" width="14" height="11" rx="2" />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
     </>
   ),
   list: (

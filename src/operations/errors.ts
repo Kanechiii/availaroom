@@ -13,7 +13,7 @@ export function describeOperationsError(error: unknown): OperationsFailure {
   if (code === "PGRST202" || code === "PGRST204" || code === "42883") return {message:"The room operations service is not up to date. Contact campus support; no success has been confirmed.",recovery:"check-status"};
   if (code === "23P01" && message === "INSTRUCTOR_SCHEDULE_CONFLICT") return refresh("The instructor already has a scheduled class during one of these intervals. No class occurrences were published.");
   if (code === "23P01") return refresh("This time conflicts with an approved reservation. Refresh and choose another time.");
-  if (code === "40001" || code === "40P01" || code === "55P03") return refresh("Room or reservation information changed. Refresh before trying again.");
+  if (code === "PT409" || code === "40001" || code === "40P01" || code === "55P03") return refresh("Room or reservation information changed. Refresh before trying again.");
   if (code === "23505" && message === "INVENTORY_CODE_CONFLICT") return correct("That inventory code already exists in the same building or campus.");
   if (code === "23505") return message === "REQUEST_KEY_CONFLICT"
     ? correct("This request was already submitted with different details. Refresh and start a new request if needed.")

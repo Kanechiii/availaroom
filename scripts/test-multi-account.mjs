@@ -8,6 +8,10 @@ const check=(condition,label)=>{if(!condition)throw new Error(label);};
 const code=e=>/^[A-Z0-9_]{1,40}$/i.test(String(e?.code??""))?e.code:"unknown";
 const ok=(result,label)=>{if(result.error)throw new Error(label+" ["+code(result.error)+"]");return result.data;};
 const deny=(result,label,expected="42501")=>check(result.error?.code===expected,label+" (expected "+expected+", received "+code(result.error)+")");
+const stale=(result,label,message)=>{
+  deny(result,label,"PT409");
+  check(result.status===409&&result.error?.message===message,label+" did not return the expected HTTP 409 conflict");
+};
 const clients=[];
 let stage="configuration";
 function totp(secret,now=Date.now()){
@@ -155,14 +159,14 @@ async function run(){
   const approved=await snapshot(D),winner=approved.reservations.find(r=>r.status==="approved"),loser=approved.reservations.find(r=>r.status==="pending");
   check(winner&&loser&&approved.busy.length===1,"Authoritative approved interval");
   for(const a of active)check((await snapshot(a)).busy.length===1,"Approved interval not synchronized");
-  deny(await decide(D,row(sd,winner.id),"cancelled"),"Stale reservation version","40001");
+  stale(await decide(D,row(sd,winner.id),"cancelled"),"Stale reservation version","STALE_RESERVATION");
   stage="physical state and reconnect";
   deny(await condition(A,room,"vacant",0),"Unauthorized physical observation");
   ok(await condition(S,room,"vacant",0),"Security observes vacancy");
   await receive("Vacancy");
   const vacant=await snapshot(A);
   check(observe(vacant,room)?.state==="vacant"&&vacant.busy.length===1,"Vacancy must not release approved interval");
-  deny(await condition(S,room,"occupied",0),"Stale condition","40001");
+  stale(await condition(S,room,"occupied",0),"Stale condition","STALE_ROOM");
   await B.client.removeChannel(B.channel);
   ok(await condition(S,room,"flag",1,"Water leak"),"Security safety flag");
   await eventually(()=>A.version>vacant.revision,"Other client receives safety flag");

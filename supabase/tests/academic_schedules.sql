@@ -83,7 +83,7 @@ begin
   select * into r from public.reservations where academic_series_id='20000000-0000-4000-8000-000000000002';
   select version into old_version from public.room_conditions where room_id=r.room_id;
   if r.id is null or jsonb_array_length(public.operations_snapshot()->'academic_instructors')<>0 then raise exception 'FAIL: instructor scope'; end if;
-  begin perform public.confirm_academic_session(r.id,r.updated_at-interval '1 second'); raise exception 'FAIL: stale confirmation'; exception when serialization_failure then null; end;
+  begin perform public.confirm_academic_session(r.id,r.updated_at-interval '1 second'); raise exception 'FAIL: stale confirmation'; exception when sqlstate 'PT409' then null; end;
   perform public.confirm_academic_session(r.id,r.updated_at);
   if not exists(select 1 from public.reservations where id=r.id and academic_confirmed_at is not null and status='approved')
     or not exists(select 1 from public.room_conditions where room_id=r.room_id and version=old_version and state='unknown') then raise exception 'FAIL: confirmation changed physical state'; end if;

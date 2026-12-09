@@ -132,7 +132,7 @@ begin
   end;
   v:=(snap->>'revision')::bigint;
   begin perform public.change_room_condition(r,null,1); raise exception 'FAIL: null action accepted'; exception when check_violation then if sqlerrm<>'INVALID_ROOM_ACTION' then raise; end if; end;
-  begin perform public.change_room_condition(r,'occupied',0); raise exception 'FAIL: stale room version accepted'; exception when serialization_failure then null; end;
+  begin perform public.change_room_condition(r,'occupied',0); raise exception 'FAIL: stale room version accepted'; exception when sqlstate 'PT409' then null; end;
   if (public.operations_snapshot()->>'revision')::bigint<>v then raise exception 'FAIL: stale action changed revision'; end if;
   perform public.change_room_condition(r,'occupied',1);
   if (select state from public.room_conditions where room_id=r) is distinct from 'occupied' then raise exception 'FAIL: occupied update missing'; end if;
@@ -162,7 +162,7 @@ begin
   if not exists(select 1 from public.room_conditions where room_id=r and state='unknown' and observed_at is null and restriction_reason is null and version=4) then raise exception 'FAIL: clearing restriction incorrectly attested vacancy'; end if;
   select updated_at into prior_stamp from public.reservations where id=a;
   perform public.set_reservation_status(a,'approved',prior_stamp);
-  begin perform public.set_reservation_status(a,'cancelled',prior_stamp); raise exception 'FAIL: stale decision accepted'; exception when serialization_failure then null; end;
+  begin perform public.set_reservation_status(a,'cancelled',prior_stamp); raise exception 'FAIL: stale decision accepted'; exception when sqlstate 'PT409' then null; end;
   begin update public.reservations set status='cancelled' where id=a; raise exception 'FAIL: raw admin status mutation'; exception when insufficient_privilege then null; end;
   if not exists(select room_id from public.room_busy_slots where room_id=r) then raise exception 'FAIL: approval did not create busy slot'; end if;
   -- Set up a second approved booking to become active naturally. Insert as
@@ -195,7 +195,7 @@ declare a uuid:=current_setting('test.ops_active')::uuid; stamp timestamptz; sna
 begin
   select updated_at into stamp from public.reservations where id=a;
   begin perform public.set_reservation_status(a,'cancelled',stamp); raise exception 'FAIL: owner bypassed physical release'; exception when check_violation then if sqlerrm<>'ACTIVE_RELEASE_REQUIRED' then raise; end if; end;
-  begin perform public.propose_room_release(a,stamp-interval '1 second'); raise exception 'FAIL: stale release proposal accepted'; exception when serialization_failure then null; end;
+  begin perform public.propose_room_release(a,stamp-interval '1 second'); raise exception 'FAIL: stale release proposal accepted'; exception when sqlstate 'PT409' then null; end;
   perform public.propose_room_release(a,stamp);
   snap:=public.operations_snapshot();
   if not exists(select 1 from public.reservations where id=a and status='approved' and release_requested_at is not null and released_at is null)
@@ -208,7 +208,7 @@ declare r uuid:=current_setting('test.ops_room')::uuid; t uuid; stamp timestampt
 begin
   select id,updated_at into t,stamp from public.room_work_queue where room_id=r and release_requested_at is not null;
   if t is null then raise exception 'FAIL: release proposal missing from Security queue'; end if;
-  begin perform public.confirm_room_release(t,stamp,3); raise exception 'FAIL: stale release confirmation'; exception when serialization_failure then null; end;
+  begin perform public.confirm_room_release(t,stamp,3); raise exception 'FAIL: stale release confirmation'; exception when sqlstate 'PT409' then null; end;
   perform public.confirm_room_release(t,stamp,4);
   if not exists(select id from public.room_work_queue where id=t and status='cancelled' and released_at is not null)
      or (select count(room_id) from public.room_busy_slots where room_id=r)<>1

@@ -54,7 +54,7 @@ begin
   begin perform public.propose_room_relocation(p,r.id,r.updated_at,dest,false); raise exception 'FAIL: unverified proposal'; exception when check_violation then null; end;
   begin perform public.propose_room_relocation(p,r.id,r.updated_at,'aaaaaaaa-0000-0000-0000-000000000003',true); raise exception 'FAIL: undersized room'; exception when check_violation then if sqlerrm<>'RELOCATION_DESTINATION_UNSUITABLE' then raise; end if; end;
   begin perform public.propose_room_relocation(p,r.id,r.updated_at,'aaaaaaaa-0000-0000-0000-000000000004',true); raise exception 'FAIL: other campus'; exception when check_violation then null; end;
-  begin perform public.propose_room_relocation(p,r.id,r.updated_at-interval '1 second',dest,true); raise exception 'FAIL: stale proposal'; exception when serialization_failure then null; end;
+  begin perform public.propose_room_relocation(p,r.id,r.updated_at-interval '1 second',dest,true); raise exception 'FAIL: stale proposal'; exception when sqlstate 'PT409' then null; end;
   if public.propose_room_relocation(p,r.id,r.updated_at,dest,true)<>p or public.propose_room_relocation(p,r.id,r.updated_at,dest,true)<>p then raise exception 'FAIL: idempotent proposal'; end if;
   begin perform public.propose_room_relocation(gen_random_uuid(),r.id,r.updated_at,dest,true); raise exception 'FAIL: duplicate pending proposal'; exception when check_violation then null; end;
   begin perform public.confirm_room_relocation(p,1,0,true,false); raise exception 'FAIL: admin confirmed'; exception when insufficient_privilege then null; end;
@@ -85,7 +85,7 @@ select public.propose_room_relocation('40000000-0000-4000-8000-000000000003',id,
 select pg_sleep(5);
 select set_config('request.jwt.claims','{"sub":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$ begin
-  begin perform public.confirm_room_relocation('40000000-0000-4000-8000-000000000002',0,0,true,false); raise exception 'FAIL: stale source'; exception when serialization_failure then null; end;
+  begin perform public.confirm_room_relocation('40000000-0000-4000-8000-000000000002',0,0,true,false); raise exception 'FAIL: stale source'; exception when sqlstate 'PT409' then null; end;
   perform public.confirm_room_relocation('40000000-0000-4000-8000-000000000002',1,0,true,false);
   begin perform public.confirm_room_relocation('40000000-0000-4000-8000-000000000003',1,0,true,true); raise exception 'FAIL: active destination unverified'; exception when check_violation then if sqlerrm<>'RELOCATION_ACTIVE_VERIFICATION_REQUIRED' then raise; end if; end;
   perform public.change_room_condition('aaaaaaaa-0000-0000-0000-000000000002','vacant',0);

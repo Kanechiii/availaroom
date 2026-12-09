@@ -174,3 +174,13 @@ includes pin/clear events without identities. Changing the reference asset
 requires re-verifying positions and using a new reference version. The image's
 currency and usage permission must be confirmed before production publication.
 Other campuses and unpinned buildings remain accessible by list.
+
+Dashboard: all four roles have Campus map navigation. The map uses the same
+snapshot, interval filters and room action components as the directory.
+Image positions are rendered against an uncropped aspect-preserving image,
+with full-size keyboard-focusable markers and a searchable list. If image
+loading fails or a building is unpinned, list navigation remains functional.
+Admins can choose a position by clicking the image or entering percentages;
+explicit verification and a version-checked confirmation are required.
+The image is not a navigation or evacuation map; no floor plan geometry is
+invented. Browser fixtures contain fictional records and positions only.

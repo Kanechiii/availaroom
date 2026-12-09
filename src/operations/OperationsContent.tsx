@@ -5,6 +5,7 @@ import { conditionLabel, FLAG_REASONS, formatCampusTime, isActive, manilaInstant
 import { MAX_SNAPSHOT_AGE, type OperationsStore, type OperationsState } from "./store";
 import { approvedIntervals, duplicateBuilding, duplicateRoom, intervalAvailability, matchesCapacity, nextRequestWindow, parseFutureWindow } from "./availability";
 import { InventoryRegistry } from "./InventoryRegistry";
+import { CampusMap } from "./CampusMap";
 import { roomIsActive } from "./inventory";
 
 export const operationTitle:Record<AppRole,string>={student:"Student reservations",instructor:"Academic reservations",security:"Campus verification",admin:"Reservation operations"};
@@ -94,7 +95,7 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
       {c?.observed_at&&<p className="ops-muted">Last checked {formatCampusTime(c.observed_at)} PHT</p>}
       <p>{current?"Approved reservation in progress":"No active approved reservation"}{next?" · Next: "+formatCampusTime(next.starts_at)+" PHT":""}</p>
       {c?.restriction_reason&&<p className="ops-reason">{c.restriction_reason}</p>}
-      {nav==="directory"&&<div className="ops-slot-summary" data-availability={availability}>
+      {(nav==="directory"||nav==="map")&&<div className="ops-slot-summary" data-availability={availability}>
         <div className="ops-row-head"><strong>Selected interval</strong><Pill kind={availability==="clear"?"positive":availability==="conflict"?"warning":availability==="restricted"?"danger":"neutral"}>{availabilityLabel}</Pill></div>
         {conflicts.length>0&&<details><summary>{conflicts.length} approved {conflicts.length===1?"time slot":"time slots"}{!fresh?" (last known)":""}</summary><ul>{conflicts.map((slot,i)=><li key={slot.starts_at+":"+slot.ends_at+":"+i}>{formatCampusTime(slot.starts_at)} – {formatCampusTime(slot.ends_at)} PHT</li>)}</ul></details>}
         {availability==="clear"&&<p className="ops-muted">Request still requires approval and does not certify physical vacancy.</p>}
@@ -131,6 +132,15 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
       </>}
     </article>;
   };
+  const timeControls=<div className="ops-availability-controls">
+        <div className="ops-row-head"><div><h3>Check a time slot</h3><p>Philippine time (PHT). Only approved bookings block a slot; pending requests do not reserve it.</p></div><Action onClick={()=>setWindowDraft(nextRequestWindow(now))}>Next hour</Action></div>
+        <div className="ops-two">
+          <label>Start date and time<input aria-label="Availability start" type="datetime-local" value={windowDraft.start} onChange={e=>setWindowDraft(old=>({...old,start:e.target.value}))}/></label>
+          <label>End date and time<input aria-label="Availability end" type="datetime-local" value={windowDraft.end} onChange={e=>setWindowDraft(old=>({...old,end:e.target.value}))}/></label>
+        </div>
+        {!interval&&<p className="ops-reason" role="alert">Choose a future start time and a later end time to check availability.</p>}
+        {!fresh&&<p className="ops-muted">Availability cannot be confirmed until the database information is refreshed.</p>}
+      </div>;
   return <div className="ops-workspace">
     <div className="page-heading ops-heading"><div><p>{operationTitle[role]}</p><h1>{displayName}</h1><p>Campus room information and reservations</p></div><div className="heading-actions ops-heading-actions"><span className="ops-sync" data-status={state.status} role="status"><i/>{syncLabel}</span><Action onClick={()=>void store.refresh()} disabled={state.busy||state.status==="offline"}>Refresh</Action></div></div>
     {state.notice&&<AuthNoticeToast key={state.notice.id} variant={state.notice.variant} message={state.notice.message}/>}
@@ -139,16 +149,9 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
     {s&&<p className="ops-updated">Last database snapshot: {formatCampusTime(s.server_time)} PHT · Revision {s.revision}</p>}
     {!s?<Panel title={state.status==="connecting"?"Loading campus records":"Room information unavailable"}><Empty>{state.status==="connecting"?"Retrieving your authorized records.":"No verified data is available. Refresh or contact campus support; no demo records will be displayed."}</Empty></Panel>:
     <>
+    {nav==="map"&&<CampusMap snapshot={s} role={role} fresh={fresh} disabled={disable} interval={interval} renderRoom={renderRoom} timeControls={timeControls} confirm={showConfirm}/>}
     {nav==="directory"&&<Panel title="Campus directory" description="Find rooms by location, capacity and approved booking intervals. Physical observations older than 15 minutes are marked outdated.">
-      <div className="ops-availability-controls">
-        <div className="ops-row-head"><div><h3>Check a time slot</h3><p>Philippine time (PHT). Only approved bookings block a slot; pending requests do not reserve it.</p></div><Action onClick={()=>setWindowDraft(nextRequestWindow(now))}>Next hour</Action></div>
-        <div className="ops-two">
-          <label>Start date and time<input aria-label="Availability start" type="datetime-local" value={windowDraft.start} onChange={e=>setWindowDraft(old=>({...old,start:e.target.value}))}/></label>
-          <label>End date and time<input aria-label="Availability end" type="datetime-local" value={windowDraft.end} onChange={e=>setWindowDraft(old=>({...old,end:e.target.value}))}/></label>
-        </div>
-        {!interval&&<p className="ops-reason" role="alert">Choose a future start time and a later end time to check availability.</p>}
-        {!fresh&&<p className="ops-muted">Availability cannot be confirmed until the database information is refreshed.</p>}
-      </div>
+      {timeControls}
       <div className="ops-filters"><label>Search rooms<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Room or building"/></label><label>Building<select value={building} onChange={e=>{setBuilding(e.target.value);setFloor("");}}><option value="">All buildings</option>{s.buildings.filter(b=>b.active).map(b=><option key={b.id} value={b.id}>{b.name} · {b.campus_name}</option>)}</select></label>
         <label>Floor<select value={floor} onChange={e=>setFloor(e.target.value)}><option value="">All floors</option>{floors.map(f=><option key={f} value={String(f)}>{f}</option>)}</select></label>
         <label>Minimum capacity<input type="number" min={1} step={1} value={capacity} onChange={e=>setCapacity(e.target.value)} placeholder="Any capacity"/></label>

@@ -1,7 +1,7 @@
 // Browser-test-only deterministic gateway. No network, credentials or hosted data.
 import type { AppRole } from "../../src/auth/types";
 import type { OperationsGateway, Snapshot } from "../../src/operations/model";
-import { roomConflict } from "../../src/operations/model";
+import { CAMPUS_MAP_REFERENCE, isReferenceCampus, roomConflict } from "../../src/operations/model";
 import { inventoryBlockReason } from "../../src/operations/inventory";
 const building="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const room="aaaaaaaa-0000-0000-0000-000000000001";
@@ -19,6 +19,11 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
     reservations:caseId==="release"?[{id:"11111111-0000-0000-0000-000000000001",room_id:room,starts_at:start(),ends_at:end(),status:"approved",updated_at:baseTime(),release_requested_at:null,released_at:null,course:"Fixture class",purpose:"Fixture active booking"}]:[],
     tasks:[],busy:[],inventory_history:[]};
   if(caseId==="empty"){seed.rooms=[];seed.conditions=[];seed.buildings=[];}
+  if(caseId==="map"){
+    Object.assign(seed.buildings[0],{campus_name:"San Bartolome Campus",map_x:null,map_y:null,map_reference:null,map_verified_at:null});
+    seed.rooms.push({...seed.rooms[0],id:"aaaaaaaa-0000-0000-0000-000000000002",code:"FIX-201",name:"Second floor fixture",floor:2});
+    seed.conditions.push({...seed.conditions[0],room_id:"aaaaaaaa-0000-0000-0000-000000000002"});
+  }
   const read=():StoredSnapshot=>{const stored=localStorage.getItem(key);return stored?JSON.parse(stored):structuredClone(seed)};
   const write=(s:StoredSnapshot)=>{s.revision++;localStorage.setItem(key,JSON.stringify(s));for(const fn of listeners)fn();};
   const listeners=new Set<()=>void>();
@@ -68,12 +73,20 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
         const id=crypto.randomUUID();
         if(c.kind==="building")s.buildings.push({...c.input,id,active:true,created_at:stamp,inventory_version:0});
         else {s.rooms.push({...c.input,id,active:true,created_at:stamp,inventory_version:0});s.conditions.push({room_id:id,state:"unknown",version:0,observed_at:null,restriction_reason:null,updated_at:stamp});}
+      }else if(c.kind==="map-position"){
+        if(role!=="admin")error("42501","OPERATIONS_FORBIDDEN");
+        const b=s.buildings.find(x=>x.id===c.id);
+        if(!b||b.inventory_version!==c.version)error("40001","STALE_INVENTORY");
+        if(c.x!==null&&(!c.verified||!isReferenceCampus(b!.campus_name)))error("23514","INVALID_MAP_POSITION");
+        Object.assign(b!,{map_x:c.x,map_y:c.y,map_reference:c.x===null?null:CAMPUS_MAP_REFERENCE,map_verified_at:c.x===null?null:stamp,inventory_version:c.version+1});
+        s.inventory_history!.unshift({id:crypto.randomUUID(),room_id:null,building_id:c.id,action:c.x===null?"building_map_clear":"building_map_pin",reason:null,occurred_at:stamp});
       }else if(c.kind==="edit-building"||c.kind==="edit-room"){
         if(role!=="admin")error("42501","OPERATIONS_FORBIDDEN");
         if(c.kind==="edit-building"){
           const b=s.buildings.find(x=>x.id===c.id);
           if(!b||b.inventory_version!==c.version)error("40001","STALE_INVENTORY");
           Object.assign(b!,c.input,{inventory_version:c.version+1});
+          if(!isReferenceCampus(b!.campus_name))Object.assign(b!,{map_x:null,map_y:null,map_reference:null,map_verified_at:null});
           s.inventory_history!.unshift({id:crypto.randomUUID(),room_id:null,building_id:c.id,action:"building_edit",reason:null,occurred_at:stamp});
         }else{
           const r=s.rooms.find(x=>x.id===c.id);

@@ -98,9 +98,21 @@ export function createAuthGateway(config: AuthConfig): AuthGateway {
       if (error) throw error;
     },
     async exchangeCode(code) {
-      const { data, error } = await client.auth.exchangeCodeForSession(code);
-      if (error) throw error;
-      return data.redirectType === "recovery" ? "recovery" : "signin";
+      // The public SDK response type does not expose its internal redirectType.
+      // Observe the documented PASSWORD_RECOVERY event and match its exact session.
+      // Never grant recovery mode based on the URL or an unrelated auth event.
+      let recoveryToken: string | undefined;
+      const { data: { subscription } } = client.auth.onAuthStateChange((event, session) => {
+        if (event === "PASSWORD_RECOVERY") recoveryToken = session?.access_token;
+      });
+      try {
+        const { data, error } = await client.auth.exchangeCodeForSession(code);
+        if (error) throw error;
+        return recoveryToken && data.session?.access_token === recoveryToken ? "recovery" : "signin";
+      } finally {
+        subscription.unsubscribe();
+        recoveryToken = undefined;
+      }
     },
     async signInWithPasskey() {
       if (!window.isSecureContext || !window.PublicKeyCredential) throw { code: "passkey_unsupported" };

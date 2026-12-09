@@ -14435,7 +14435,8 @@ html:has(.login-page) {
 }
 .login-page.login-centered .login-card-mfa { max-width: 440px; }
 .login-centered .login-card > .brand {
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
   margin: 0 auto 10px;
   min-height: 40px;
   max-width: 100%;
@@ -14532,9 +14533,9 @@ html:has(.login-page) {
 .login-centered .login-dialog .help-guide-list { gap: 8px; }
 .login-centered .login-dialog .help-guide-item { padding: 12px; }
 @media (max-width: 560px) {
-  .login-page.login-centered .login-form-wrap { padding: 58px 12px 22px; }
+  .login-page.login-centered .login-form-wrap { padding: 58px 12px; }
   .login-page.login-centered .login-card { padding: 18px 18px 20px; border-radius: 16px; }
-  .login-centered .login-card > .brand { display: inline-flex; }
+  .login-centered .login-card > .brand { display: flex; }
   .login-centered .login-card input:not([type="checkbox"]):not(.mfa-code-input) { font-size: 16px; }
   .login-centered .login-consent { font-size: 12px; }
   .login-centered .login-dialog { padding: 22px 16px; }

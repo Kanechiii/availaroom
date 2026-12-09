@@ -68,3 +68,8 @@ export function VerificationCodeInput({ code, onChange, disabled, onConfirm, err
     </div>
   );
 }
+
+
+export function InlineAuthError({ message, id }: { message: string; id?: string }) {
+  return <span id={id} className="login-inline-error login-error-banner" role="alert">{message}</span>;
+}

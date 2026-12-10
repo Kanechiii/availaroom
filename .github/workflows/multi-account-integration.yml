@@ -31,3 +31,33 @@ jobs:
         env:
           AVAILAROOM_DISPOSABLE_E2E: '1'
         run: bash scripts/run-multi-account-e2e.sh
+
+  browser-rounds:
+    name: Playwright two-account browser rounds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: true
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm install --global --ignore-scripts pnpm@10.34.3
+      - run: pnpm install --frozen-lockfile
+      - name: Install locked browser-only test dependency
+        run: |
+          npm ci --prefix tests/playwright --ignore-scripts --no-audit
+          npm audit --prefix tests/playwright --audit-level moderate
+          command -v google-chrome
+          node --check tests/playwright/two-account.mjs
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: '2.108.0'
+      - name: Run all two-account browser rounds against disposable Supabase
+        env:
+          AVAILAROOM_DISPOSABLE_E2E: '1'
+          AVAILAROOM_DISPOSABLE_BROWSER_E2E: '1'
+        run: bash scripts/run-multi-account-e2e.sh browser

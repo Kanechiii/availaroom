@@ -111,6 +111,39 @@ behavior on nonempty records. The script is only partial evidence for
 A04/A08; browser workflows, separate identity comparisons, negative writes,
 reservation conflicts and hosted Realtime remain mandatory.
 
+## Two-account browser exploration
+
+When only two owner-authorized staging test identities are available, one
+may remain a student while the other is temporarily rotated through admin,
+security, instructor and student. Sign out before each planned privileged
+role change, verify the exact UID and current membership, and restore both
+original memberships after testing. Never rotate real campus identities or
+grant privileges to an account without authorization. Suspension testing
+may intentionally occur during an active test session. Use fictional
+inventory, retain audit history, and record the rotation and observations.
+
+The automated alternative is the **Playwright two-account browser rounds**
+job in the Multi-account integration workflow. It uses the real frontend,
+two distinct fictional users, genuine local password and TOTP sessions,
+and an empty temporary Supabase stack, with no hosted access or fixtures.
+It exercises five rounds: student/admin inventory and overlapping booking
+UI, security conditions, instructor booking, two-student privacy and
+cancellation, suspension/pending/restoration. The existing independent
+seven-account API suite remains necessary for actual concurrent overlap
+rejection and full authorization/WebSocket assertions. Browser snapshots
+may arrive over Realtime or polling; do not infer hosted WebSocket results
+from this smoke test.
+
+On an authorized disposable machine with the existing pinned toolchain and
+Chrome, install the separate locked test dependency with
+`npm ci --prefix tests/playwright --ignore-scripts`, then run
+`AVAILAROOM_DISPOSABLE_E2E=1 AVAILAROOM_DISPOSABLE_BROWSER_E2E=1 bash scripts/run-multi-account-e2e.sh browser`.
+Never use the hosted project URL or any real account credentials. The
+script emits only fixed test labels; do not export browser storage state
+or record login/TOTP interactions. Local and CI browser passes do not
+replace real Vercel SSO, OAuth, SMTP, passkey or hosted acceptance. Two
+rotating hosted accounts cannot establish simultaneous multi-role coverage.
+
 ## Ordered acceptance scenarios
 
 All cases initially PENDING. Run against the exact candidate deployment.

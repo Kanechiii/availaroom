@@ -93,4 +93,8 @@ const {compareHistory,readMigrationVersions}=await import(pathToFileURL(join(pro
 if(compareHistory(readMigrationVersions(),JSON.parse(r.stdout)).status!=="matched")throw new Error("Disposable migration ledger differs from repository");
 console.log("PASS CLI push preserved every source migration version.");
 JS
-node "$repo_dir/scripts/test-multi-account.mjs" "$work/status.json"
+case "${1:-api}" in
+  api) node "$repo_dir/scripts/test-multi-account.mjs" "$work/status.json" ;;
+  browser) node "$repo_dir/tests/playwright/two-account.mjs" "$work/status.json" ;;
+  *) echo 'Invalid disposable test suite.' >&2; exit 1 ;;
+esac

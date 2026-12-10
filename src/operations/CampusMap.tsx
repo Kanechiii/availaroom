@@ -57,7 +57,7 @@ export function CampusMap({snapshot,role,fresh,disabled,interval,renderRoom,time
             const point=pointFromImage(e.clientX,e.clientY,e.currentTarget.getBoundingClientRect());
             if(point)setDraft(old=>old?{...old,x:String(point.x),y:String(point.y),verified:false}:old);
           }}/>}
-          {pins.map(({building:b,point},i)=><button key={b.id} type="button" className="ops-map-pin" style={{left:point.x+"%",top:point.y+"%"}} aria-label={"Select mapped building "+b.name} aria-pressed={selected===b.id} title={b.name} data-label-side={point.y>75?"above":"below"} data-label-align={point.x<18?"left":point.x>82?"right":"center"} disabled={!!editing} onClick={()=>select(b.id)}><BuildingIcon/><span className="ops-map-pin-index" aria-hidden="true">{i+1}</span><span className="ops-map-pin-label" aria-hidden="true"><strong>{b.name}</strong><small>{floorSummary(buildingFloorLevels(snapshot,b))}</small></span></button>)}
+          {pins.map(({building:b,point})=><button key={b.id} type="button" className="ops-map-pin" style={{left:point.x+"%",top:point.y+"%"}} aria-label={"Select mapped building "+b.name} aria-pressed={selected===b.id} title={b.name} data-label-side={point.y>75?"above":"below"} data-label-align={point.x<18?"left":point.x>82?"right":"center"} disabled={!!editing} onClick={()=>select(b.id)}><BuildingIcon/><span className="ops-map-pin-label" aria-hidden="true"><strong>{b.name}</strong><small>{floorSummary(buildingFloorLevels(snapshot,b))}</small></span></button>)}
           {preview&&<span className="ops-map-preview" aria-hidden="true" style={{left:preview.x+"%",top:preview.y+"%"}}>+</span>}
         </div>}
       </div>

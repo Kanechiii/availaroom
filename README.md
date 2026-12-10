@@ -1,36 +1,56 @@
-# AvailaRoom
+<h1 align="center">AvailaRoom</h1>
 
 <p align="center">
   <strong>Find rooms. Plan reservations. Coordinate campus spaces.</strong>
 </p>
 <p align="center">
-  Campus room availability and reservation management for Quezon City University.
+  An independent academic project exploring campus room availability and reservation management in the context of Quezon City University.
 </p>
+
 <p align="center">
-  <a href="https://availaroom.vercel.app/"><img alt="Open AvailaRoom" src="https://img.shields.io/badge/Open-AvailaRoom-0D766E?style=for-the-badge&logo=vercel&logoColor=white"></a>
-  <a href="https://github.com/Kanechiii/availaroom/actions/workflows/pre-release-ci.yml"><img alt="View pre-release CI runs" src="https://img.shields.io/badge/View-CI%20checks-475569?style=for-the-badge&logo=githubactions&logoColor=white"></a>
+  <a href="https://availaroom.vercel.app/"><img alt="Open AvailaRoom — Vercel deployment" src="https://img.shields.io/badge/Live%20Deployment-AvailaRoom-0D766E?style=for-the-badge&amp;logo=vercel&amp;logoColor=white"></a>
+  <a href="https://github.com/Kanechiii/availaroom"><img alt="View AvailaRoom source code on GitHub" src="https://img.shields.io/badge/Source%20Code-GitHub-475569?style=for-the-badge&amp;logo=github&amp;logoColor=white"></a>
 </p>
 
-[![Main branch CI](https://github.com/Kanechiii/availaroom/actions/workflows/pre-release-ci.yml/badge.svg?branch=main&event=push)](https://github.com/Kanechiii/availaroom/actions/workflows/pre-release-ci.yml?query=branch%3Amain+event%3Apush)
-[![Multi-account integration — pull requests](https://github.com/Kanechiii/availaroom/actions/workflows/multi-account-integration.yml/badge.svg?event=pull_request)](https://github.com/Kanechiii/availaroom/actions/workflows/multi-account-integration.yml?query=event%3Apull_request)
+<p align="center">
+  <a href="package.json"><img alt="React 19" src="https://img.shields.io/badge/React-19-149ECA?logo=react&amp;logoColor=white"></a>
+  <a href="package.json"><img alt="TypeScript 5" src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&amp;logoColor=white"></a>
+  <a href="package.json"><img alt="Vite 8" src="https://img.shields.io/badge/Vite-8-646CFF?logo=vite&amp;logoColor=white"></a>
+  <a href="package.json"><img alt="Tailwind CSS 4" src="https://img.shields.io/badge/Tailwind_CSS-4-0891B2?logo=tailwindcss&amp;logoColor=white"></a>
+  <a href="supabase/migrations"><img alt="Supabase and PostgreSQL" src="https://img.shields.io/badge/Supabase-PostgreSQL-167D55?logo=supabase&amp;logoColor=white"></a>
+  <a href=".mise.toml"><img alt="Node.js 22" src="https://img.shields.io/badge/Node.js-22-3C873A?logo=nodedotjs&amp;logoColor=white"></a>
+  <a href=".mise.toml"><img alt="pnpm 10.34.3" src="https://img.shields.io/badge/pnpm-10.34.3-C17D0D?logo=pnpm&amp;logoColor=white"></a>
+</p>
 
-[![React 19](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)](package.json)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](package.json)
-[![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](package.json)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-0891B2?logo=tailwindcss&logoColor=white)](package.json)
-[![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-167D55?logo=supabase&logoColor=white)](supabase/migrations)
-[![Node.js](https://img.shields.io/badge/Node.js-22-3C873A?logo=nodedotjs&logoColor=white)](.mise.toml)
-[![pnpm](https://img.shields.io/badge/pnpm-10.34.3-C17D0D?logo=pnpm&logoColor=white)](.mise.toml)
+<p align="center">
+  <sub>Educational project · Independent of university operations · <a href="#disclaimer">Read the disclaimer</a></sub>
+</p>
 
-CI badges report their selected workflow runs, not current hosted availability or production release approval. The technology badges link to repository configuration.
+---
 
-AvailaRoom connects students, instructors, security personnel, and administrators through a shared campus directory, verified room observations, and a conflict-checked booking system. Access requires an approved account. Hosted availability and identity-provider settings are managed separately from the source code.
+AvailaRoom connects students, instructors, security personnel, and administrators within a shared campus directory, recorded room observations, and a conflict-checked booking system. Access requires an account approved within the application; it does not confer university authorization. Hosted availability and identity-provider settings are managed separately from the source code.
 
 ## Contents
 
-**Explore:** [Features and roles](#what-the-application-does) · [Architecture](#system-architecture) · [Authentication](#authentication-and-access) · [Room discovery](#room-discovery-and-availability) · [Reservations](#reservation-workflow)
-
-**Develop:** [Local development](#local-development) · [Repository structure](#repository-structure) · [Testing](#testing) · [Release workflow](#release-workflow)
+<p align="center">
+  <strong>Explore</strong><br>
+  <a href="#what-the-application-does">Features and roles</a> ·
+  <a href="#system-architecture">Architecture</a> ·
+  <a href="#authentication-and-access">Authentication</a> ·
+  <a href="#room-discovery-and-availability">Room discovery</a> ·
+  <a href="#reservation-workflow">Reservations</a>
+</p>
+<p align="center">
+  <strong>Develop</strong><br>
+  <a href="#local-development">Local development</a> ·
+  <a href="#repository-structure">Repository structure</a> ·
+  <a href="#testing">Testing</a> ·
+  <a href="#release-workflow">Release workflow</a>
+</p>
+<p align="center">
+  <a href="#contributors">Contributors</a> ·
+  <a href="#disclaimer">Disclaimer</a>
+</p>
 
 ---
 
@@ -201,7 +221,7 @@ See the [auth configuration](src/auth/config.ts) and [operations error handling]
 | [`tests/`](tests) and [`scripts/`](scripts) | Unit tests, database checks, browser tests and release verification. |
 | [`.github/workflows/`](.github/workflows) | Automated CI, integration tests and reviewed release packaging. |
 
-The campus reference is not a live availability feed. Verify the physical inventory and room capacities with the campus data owner; unknown capacities remain null. Preserve verified map anchors.
+The campus reference is not an official university inventory or a live availability feed. Any real-world use would require independent verification with authorized university personnel; unknown capacities remain null. Preserve verified map anchors.
 
 ## Testing
 
@@ -284,4 +304,36 @@ Use this as a review reference, not as evidence of completion.
 
 ---
 
-[Back to contents](#contents) · [Open AvailaRoom](https://availaroom.vercel.app/) · [View CI runs](https://github.com/Kanechiii/availaroom/actions) · [Review pull requests](https://github.com/Kanechiii/availaroom/pulls)
+<p align="center">
+  <a href="#contents">Back to contents</a> ·
+  <a href="https://availaroom.vercel.app/">Live deployment</a> ·
+  <a href="https://github.com/Kanechiii/availaroom/pulls">Pull requests</a>
+</p>
+
+## Contributors
+
+<p align="center">
+  <a href="https://github.com/Kanechiii"><img alt="Kanechiii — repository owner" src="https://img.shields.io/badge/GitHub-Kanechiii-475569?style=for-the-badge&amp;logo=github&amp;logoColor=white"></a>
+</p>
+<p align="center">
+  <strong><a href="https://github.com/Kanechiii">Kanechiii</a></strong> · Repository owner<br>
+  <a href="https://github.com/Kanechiii/availaroom/graphs/contributors">View repository contributors and contribution history</a>
+</p>
+
+Thank you to everyone who contributed to the project's development, research, design, testing, documentation and feedback. The project also builds on the work of the open-source communities behind its technology stack.
+
+---
+
+## Disclaimer
+
+> [!IMPORTANT]
+> **Educational purpose and institutional independence.** AvailaRoom was developed independently in partial fulfillment of academic project requirements. It is intended for educational exploration and evaluation, not as an official operational system of Quezon City University (QCU). The project is not an official university service and does not represent university approval, endorsement, sponsorship or authorization.
+
+- **Data accuracy:** Room inventories, capacities, schedules, availability, reservations, campus maps and other records in the application must not be treated as official university data. Information may be illustrative, incomplete, outdated or unverified.
+- **Operational use:** An approval, booking or room status recorded within AvailaRoom does not constitute an official room reservation or permission to access university facilities. Consult authorized university personnel and official channels for actual campus schedules, room assignments and safety instructions.
+- **Privacy and responsible use:** Do not submit confidential institutional information, sensitive personal data or real student records without appropriate authorization. The application should not replace official institutional procedures.
+- **Names and assets:** References to Quezon City University and its campus identify the project's academic context only. Institutional names, logos and third-party assets remain subject to their respective owners' rights; their inclusion does not imply endorsement.
+
+<p align="center">
+  <sub>AvailaRoom · Independently developed for academic purposes</sub>
+</p>

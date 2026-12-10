@@ -24,7 +24,7 @@ export function options(args,env,tty){
 export function targetAllowed(url){
   let u;
   try{u=new URL(url);}catch{return false;}
-  if(u.protocol!=="https:"&&u.protocol!=="wss:")return !["http:","ws:"].includes(u.protocol);
+  if(u.protocol!=="https:"&&u.protocol!=="wss:")return ["about:","blob:","data:"].includes(u.protocol);
   if(u.hostname.endsWith(".supabase.co"))return u.hostname===new URL(api).hostname&&u.port===""&&!u.username&&!u.password;
   if(u.hostname.endsWith(".vercel.app"))return u.origin===origin;
   // External identity providers may be visited by the operator. The runner
@@ -65,7 +65,7 @@ function record(p,title){
   return p.locator(".ops-record").filter({has:p.getByText(title,{exact:true})});
 }
 async function state(p,title,expected){
-  await until(async()=>await record(p,title).count()===1&&await record(p,title).locator(".ops-pill").getByText(expected,{exact:true}).isVisible());
+  await until(async()=>await record(p,title).count()===1&&await record(p,title).locator(".ops-pill").filter({hasText:new RegExp("^"+expected+"$")}).isVisible());
 }
 async function confirm(p,button){
   await app(p);
@@ -81,12 +81,13 @@ async function observeSignIn(p,role){
   let mfa=false,wrong=false;
   await until(async()=>{
     if(new URL(p.url()).origin!==origin)return false;
-    if(await p.locator(".staff-mfa").isVisible()){
-      check(await p.locator(".workspace[data-screen]").count()===0);
-      mfa=true;
-    }
-    if(await p.getByText("Unable to sign in with those details. Check your credentials and account confirmation, or contact your administrator.",{exact:true}).isVisible())wrong=true;
-    return await p.locator('.workspace[data-screen="'+role+'"] .ops-workspace').isVisible();
+    // Observe only fixed DOM conditions. Navigation between identity providers
+    // can detach the document; retry that transient state, not failed assertions.
+    let observed;
+    try{observed=await p.evaluate(role=>({mfa:!!document.querySelector(".staff-mfa"),workspace:!!document.querySelector(".workspace[data-screen]"),expected:!!document.querySelector('.workspace[data-screen="'+role+'"] .ops-workspace'),wrong:document.body.innerText.includes("Unable to sign in with those details. Check your credentials and account confirmation, or contact your administrator.")}),role);}catch(error){if(/execution context was destroyed|cannot find context|navigation/i.test(error?.message??""))return false;throw error;}
+    if(observed.mfa){check(!observed.workspace);mfa=true;}
+    if(observed.wrong)wrong=true;
+    return observed.expected;
   },8*60000);
   await ready(p,role);
   console.log("PASS-SUBCHECK "+role.toUpperCase()+"_DASHBOARD_AFTER_INTERACTIVE_SIGN_IN");
@@ -121,6 +122,7 @@ async function request(p,f,room,title,start,end){
 async function fixtures(admin,student,f){
   const a=admin.p,s=student.p;
   console.log("FIXTURE "+f.tag+" (synthetic inventory and audit history will be retained)");
+  console.log("STEP create fictional inventory");
   await nav(a,"Room inventory");
   const forms=a.locator(".ops-inventory form");
   const buildingForm=forms.nth(0);
@@ -143,6 +145,7 @@ async function fixtures(admin,student,f){
   await nav(s,"Campus Directory");
   for(const room of f.rooms)await s.locator(".ops-room").filter({hasText:room.code}).waitFor({state:"visible",timeout:60000});
   console.log("PASS-SUBCHECK R06_FICTIONAL_ADMIN_INVENTORY_STUDENT_DIRECTORY");
+  console.log("STEP submit and review fictional requests");
   await nav(a,"Reservation review");
   const start=Math.ceil((Date.now()+3*3600000)/60000)*60000;
   for(const title of f.titles){
@@ -156,12 +159,14 @@ async function fixtures(admin,student,f){
   console.log("PASS-SUBCHECK R01_SUBMIT_APPROVE_OVERLAP_UI_GUARD");
   console.log("PASS-SUBCHECK R04_CROSS_CONTEXT_UPDATE_WITHOUT_MANUAL_REFRESH");
   // A disabled approval button is not evidence of a concurrent RPC race.
+  console.log("STEP cancel fictional requests");
   for(const title of f.titles){
     await confirm(s,record(s,title).getByRole("button",{name:"Cancel reservation",exact:true}));
     await state(s,title,"Cancelled");
     await state(a,title,"Cancelled");
   }
   console.log("PASS-SUBCHECK R01_CANCEL_OWN_FICTIONAL_REQUESTS");
+  console.log("STEP deactivate fictional rooms");
   await nav(a,"Room inventory");
   const building=a.locator(".ops-inventory-list details").filter({has:a.getByText(f.tag+" · "+f.buildingName,{exact:true})});
   check(await building.count()===1);
@@ -214,7 +219,7 @@ async function roleOnly(p,role){
   check(await p.locator("#dashboard-sidebar nav").getByRole("button",{name:"Reservation review",exact:false}).count()===0);
   if(role==="instructor"){
     await nav(p,"My class schedule");
-    await p.locator(".ops-panel h2").getByText("My class schedule",{exact:true}).waitFor({state:"visible"});
+    await p.locator(".ops-panel h2").filter({hasText:/^My class schedule$/}).waitFor({state:"visible"});
     console.log("PASS-SUBCHECK R03_INSTRUCTOR_SCHEDULE_UI");
   }else{
     check(await p.locator(".ops-record .ops-course").count()===0);
@@ -240,6 +245,7 @@ export function selfTest(){
   assert.equal(targetAllowed("https://weensoyeliqrxsknpuqa.supabase.co/rest/v1/rooms"),false);
   assert.equal(targetAllowed("https://other.vercel.app/"),false);
   assert.equal(targetAllowed("http://localhost:1234/"),false);
+  assert.equal(targetAllowed("file:///tmp/credential"),false);
   assert.equal(targetAllowed("https://vercel.com/sso-api"),true);
   assert.equal(targetAllowed("wss://"+new URL(api).hostname+"/realtime/v1/websocket"),true);
   assert.equal(fixture("HAT-ABCDEF012345").rooms.length,2);

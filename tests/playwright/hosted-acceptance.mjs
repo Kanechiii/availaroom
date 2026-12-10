@@ -143,6 +143,7 @@ async function fixtures(admin,student,f){
     await a.locator('.ops-status[role="status"]').waitFor({state:"hidden"});
   }
   await nav(s,"Campus Directory");
+  await s.getByLabel("Search rooms",{exact:true}).fill(f.tag);
   for(const room of f.rooms)await s.locator(".ops-room").filter({hasText:room.code}).waitFor({state:"visible",timeout:60000});
   console.log("PASS-SUBCHECK R06_FICTIONAL_ADMIN_INVENTORY_STUDENT_DIRECTORY");
   console.log("STEP submit and review fictional requests");
@@ -168,6 +169,9 @@ async function fixtures(admin,student,f){
   console.log("PASS-SUBCHECK R01_CANCEL_OWN_FICTIONAL_REQUESTS");
   console.log("STEP deactivate fictional rooms");
   await nav(a,"Room inventory");
+  // New builds hide archived records by default. Keep this fixture visible for verification.
+  const inventoryView=a.locator("[data-inventory-view]");
+  if(await inventoryView.count()===1)await inventoryView.selectOption("all");
   const building=a.locator(".ops-inventory-list details").filter({has:a.getByText(f.tag+" · "+f.buildingName,{exact:true})});
   check(await building.count()===1);
   if(await building.getAttribute("open")===null)await building.locator("summary").click();
@@ -177,6 +181,7 @@ async function fixtures(admin,student,f){
     await row.getByText("Inactive",{exact:true}).waitFor({state:"visible"});
   }
   await nav(s,"Campus Directory");
+  await s.getByLabel("Search rooms",{exact:true}).fill(f.tag);
   await until(async()=>{for(const room of f.rooms)if(await s.locator(".ops-room").filter({hasText:room.code}).count()!==0)return false;return true;});
   console.log("PASS-SUBCHECK R06_DEACTIVATE_OWN_FIXTURES_AND_HIDE_FROM_STUDENT");
   console.log("FIXTURE_CLEANUP reservations cancelled and rooms deactivated; building and audit history retained");

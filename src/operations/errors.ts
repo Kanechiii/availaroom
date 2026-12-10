@@ -1,4 +1,4 @@
-// Presentation-safe errors for the shared operations gateway. Never show
+// User-facing errors for the shared operations gateway. Never show
 // untrusted database messages, constraint detail, SQL text or account IDs.
 export type OperationsRecovery = "refresh" | "reauthenticate" | "correct-input" | "check-status";
 export type OperationsFailure = { message: string; recovery: OperationsRecovery };

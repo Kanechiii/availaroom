@@ -30,7 +30,7 @@ export function mapRooms(snapshot:Snapshot,buildingId:string,floor:string){
     .sort((a,b)=>a.floor-b.floor||a.code.localeCompare(b.code));
 }
 
-// Owner-designated floor reference from docs/campus-reference.json. Only use
+// Owner-designated floor reference from reference/campus-reference.json. Only use
 // these physical levels for matching campus/building identities; actual rooms
 // and newly registered floors always come from the authorized snapshot.
 const campusLevels:ReadonlyArray<{code:string;name:string;floors:readonly number[]}>=[

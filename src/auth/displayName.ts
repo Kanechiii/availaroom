@@ -29,13 +29,13 @@ export function providerDisplayName(...sources: unknown[]): string | undefined {
   return undefined;
 }
 
-export function profileDisplayName(user: AuthUser | null, cachedName: unknown, demoName: string): string {
-  if (!user) return demoName;
+export function profileDisplayName(user: AuthUser | null, cachedName: unknown, fallbackName: string): string {
+  if (!user) return fallbackName;
   const cached = cleanDisplayName(cachedName);
   const emailAlias = cleanDisplayName(user.email?.split("@")[0]);
-  // Older builds saved the email alias or a demo name along with other profile preferences.
+  // Older builds saved the email alias or a placeholder name along with other profile preferences.
   // Ignore those defaults, but preserve deliberate local edits.
-  if (cached && cached.toLowerCase() !== emailAlias?.toLowerCase() && cached !== demoName) {
+  if (cached && cached.toLowerCase() !== emailAlias?.toLowerCase() && cached !== fallbackName) {
     return cached;
   }
   return cleanDisplayName(user.displayName) ?? "AvailaRoom user";

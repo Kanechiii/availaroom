@@ -44,7 +44,7 @@ export function AuthBackdrop() {
   const visible = loaded.includes(active) ? active : loaded[0];
   return (
     <div ref={root} className="auth-backdrop" data-paused={stopped} aria-hidden="true">
-      {photos.map((src,index) => <img key={src} src={src} alt="" className="auth-campus-photo"
+      {photos.map((src,index) => <img key={src} src={src} alt="" draggable={false} className="auth-campus-photo"
         data-active={visible === index} decoding="async"
         onLoad={() => setLoaded(old => old.includes(index) ? old : [...old,index].sort((a,b) => a-b))} />)}
       <div className="auth-gradient" />

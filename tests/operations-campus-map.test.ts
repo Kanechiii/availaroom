@@ -1,12 +1,25 @@
 import { describe,expect,it } from "vitest";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { CAMPUS_MAP_REFERENCE, parseSnapshot, type Building, type Snapshot } from "../src/operations/model";
 import { activeBuildings, buildingFloorLevels, floorLabel, floorSummary, mapRoomSelection, mapRooms, parsePoint, pointFromImage, supportsMapEditing, verifiedPoint } from "../src/operations/campusMap";
-import campusReference from "../docs/campus-reference.json";
+import campusReference from "../reference/campus-reference.json";
 const time="2026-12-09T04:00:00Z";
 const building:Building={id:"b",code:"B",name:"Building",campus_name:"San Bartolome Campus",active:true,created_at:time,inventory_version:0,map_x:null,map_y:null,map_reference:null,map_verified_at:null};
 const pinned={...building,map_x:0,map_y:100,map_reference:CAMPUS_MAP_REFERENCE,map_verified_at:time};
 const seed=():Snapshot=>({server_time:time,revision:1,buildings:[building],rooms:[],conditions:[],reservations:[],busy:[],tasks:[],inventory_history:[]});
 describe("verified campus map",()=>{
+  it("preserves the exact aerial photograph and four reviewed building anchors",()=>{
+    const bytes=readFileSync(new URL("../src/assets/qcu-campus-drone-map.jpg",import.meta.url));
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(campusReference.map.sha256);
+    expect(campusReference.map).toMatchObject({reference:CAMPUS_MAP_REFERENCE,width:1376,height:768});
+    expect(campusReference.buildings.map(b=>({code:b.code,name:b.name,pin:b.pin}))).toEqual([
+      {code:"NAB",name:"New Academic Building",pin:{x:35,y:21.5}},
+      {code:"IC",name:"Belmonte Hall",pin:{x:58.5,y:24.5}},
+      {code:"BAT",name:"Bautista Building",pin:{x:26.5,y:45.5}},
+      {code:"ADM",name:"Administration Building",pin:{x:72.5,y:50.5}},
+    ]);
+  });
   it("uses only complete, compatible verified positions and no default pins",()=>{
     expect(verifiedPoint(building)).toBeNull();
     expect(verifiedPoint(pinned)).toEqual({x:0,y:100});

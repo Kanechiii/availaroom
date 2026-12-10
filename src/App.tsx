@@ -926,7 +926,7 @@ function Landing({
     }
     return (
       <div className="poster-art poster-photo">
-        <img src={post.photo} alt={post.title} />
+        <img draggable={false} src={post.photo} alt={post.title} />
         <div className="poster-photo-scrim" />
         <div className="poster-photo-top">
           <AvailaRoomMark variant="bare-white" size={24} />
@@ -996,7 +996,7 @@ function Landing({
 
       <main>
         <section className="hero">
-          <img
+          <img draggable={false}
             className="hero-photo"
             src={qcuMainBuilding}
             alt="Quezon City University Main Building at San Bartolome Campus"
@@ -1164,7 +1164,7 @@ function Landing({
           </div>
           <figure className="campus-visual" data-reveal="">
             {campusShowcase.map((item, idx) => (
-              <img
+              <img draggable={false}
                 key={item.id}
                 src={item.image}
                 alt={item.alt}
@@ -1797,14 +1797,14 @@ function Login({ go, dark, toggleTheme }: {
                 <button type="button" className="sso-btn auth-action" data-auth-action="google"
                   data-loading={pendingAction === "google"} aria-busy={pendingAction === "google"} aria-label="Continue with Google"
                   disabled={disabled} onClick={() => handleSsoConnect("google")}>
-                  <img src={googleLogo} alt="" width={20} height={20} />
+                  <img draggable={false} src={googleLogo} alt="" width={20} height={20} />
                   <span className="auth-button-label">Continue with Google</span>
                   {pendingAction === "google" && <AuthLoadingDots />}
                 </button>
                 <button type="button" className="sso-btn auth-action" data-auth-action="azure"
                   data-loading={pendingAction === "azure"} aria-busy={pendingAction === "azure"} aria-label="Continue with Microsoft"
                   disabled={disabled} onClick={() => handleSsoConnect("azure")}>
-                  <img src={microsoftLogo} alt="" width={20} height={20} />
+                  <img draggable={false} src={microsoftLogo} alt="" width={20} height={20} />
                   <span className="auth-button-label">Continue with Microsoft</span>
                   {pendingAction === "azure" && <AuthLoadingDots />}
                 </button>
@@ -2573,11 +2573,32 @@ function AppShell({
   const [expandedNotifId, setExpandedNotifId] = useState<string | null>(null);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [profileModal, setProfileModal] = useState<"edit" | "settings" | null>(null);
+  const notificationTrigger = useRef<HTMLButtonElement>(null);
+  const notificationPanel = useRef<HTMLDivElement>(null);
   const profileTrigger = useRef<HTMLButtonElement>(null);
   const profileDialog = useRef<HTMLDialogElement>(null);
   const navigationTrigger = useRef<HTMLButtonElement>(null);
   const mainContent = useRef<HTMLElement>(null);
   const focusMain = () => mainContent.current?.focus({ preventScroll: true });
+  const closeNotifications = () => {
+    setNotifOpen(false);
+    notificationTrigger.current?.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    if (notifOpen) notificationPanel.current?.querySelector<HTMLButtonElement>(".notif-close-btn")?.focus({ preventScroll: true });
+    else setExpandedNotifId(null);
+  }, [notifOpen]);
+  useEffect(() => {
+    if (!notifOpen && !profileMenuOpen) return;
+    const outside = (event: PointerEvent) => {
+      if (!(event.target instanceof Node)) return;
+      const target = event.target;
+      if (notifOpen && !notificationPanel.current?.contains(target) && !notificationTrigger.current?.contains(target) && !(target instanceof Element && target.closest(".notif-mobile-scrim"))) setNotifOpen(false);
+      if (profileMenuOpen && !profileTrigger.current?.closest(".profile-menu-wrap")?.contains(target)) setProfileMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [notifOpen, profileMenuOpen]);
   const lastSection = useRef(activeNav);
   useEffect(() => {
     if (lastSection.current === activeNav) return;
@@ -2604,7 +2625,7 @@ function AppShell({
   const allRoles: RoleId[] = [role];
   const unreadCount = (notifications ?? []).filter((n) => !n.read).length;
   const visibleNotifs = (notifications ?? []).filter((n) =>
-    notifFilter === "unread" ? !n.read : true,
+    notifFilter === "unread" ? !n.read || n.id === expandedNotifId : true,
   );
   const settingsCopy = ROLE_SETTINGS_COPY[role];
   const initials =
@@ -2685,7 +2706,7 @@ function AppShell({
       if (event.key === "Escape" && !profileModal && !event.defaultPrevented) {
         if (profileMenuOpen) profileTrigger.current?.focus({ preventScroll: true });
         else if (sideOpen) navigationTrigger.current?.focus({ preventScroll: true });
-        else if (notifOpen) document.querySelector<HTMLButtonElement>(".notif-trigger")?.focus({ preventScroll: true });
+        else if (notifOpen) notificationTrigger.current?.focus({ preventScroll: true });
         setSideOpen(false);
         setNotifOpen(false);
         setProfileMenuOpen(false);
@@ -2735,6 +2756,8 @@ function AppShell({
               <button
                 type="button"
                 className={`icon-btn notif-trigger ${notifOpen ? "active" : ""}`}
+                ref={notificationTrigger}
+                aria-controls={notifOpen ? "dashboard-notifications" : undefined}
                 onClick={() => {
                   setNotifOpen(!notifOpen);
                   setProfileMenuOpen(false);
@@ -2765,7 +2788,7 @@ function AppShell({
             >
               <span className="profile-avatar">
                 {userProfile.photo ? (
-                  <img src={userProfile.photo} alt={userProfile.name} />
+                  <img draggable={false} src={userProfile.photo} alt={userProfile.name} />
                 ) : (
                   initials
                 )}
@@ -2781,7 +2804,7 @@ function AppShell({
                 <div className="profile-menu-head">
                   <span className="profile-avatar large">
                     {userProfile.photo ? (
-                      <img src={userProfile.photo} alt={userProfile.name} />
+                      <img draggable={false} src={userProfile.photo} alt={userProfile.name} />
                     ) : (
                       initials
                     )}
@@ -2851,6 +2874,8 @@ function AppShell({
               key={link.id}
               onClick={() => {
                 setSideOpen(false);
+                setNotifOpen(false);
+                setProfileMenuOpen(false);
                 onNav(link.id);
                 focusMain();
               }}
@@ -2886,10 +2911,11 @@ function AppShell({
         <>
           <div
             className="notif-mobile-scrim"
-            onClick={() => setNotifOpen(false)}
+            onClick={closeNotifications}
             aria-hidden="true"
           />
-          <div className="notif-panel" role="dialog" aria-label={notificationTitle}>
+          <div ref={notificationPanel} id="dashboard-notifications" className="notif-panel" role="dialog" aria-label={notificationTitle}
+            onBlur={event=>{const next=event.relatedTarget;if(next instanceof Node&&!event.currentTarget.contains(next)&&next!==notificationTrigger.current)setNotifOpen(false);}}>
             <div className="notif-sheet-handle" aria-hidden="true" />
             <div className="notif-panel-head">
               <div>
@@ -2905,7 +2931,7 @@ function AppShell({
                 <button
                   type="button"
                   className="icon-btn notif-close-btn"
-                  onClick={() => setNotifOpen(false)}
+                  onClick={closeNotifications}
                   aria-label="Close notifications"
                 >
                   <Icon name="close" size={16} />
@@ -2916,14 +2942,16 @@ function AppShell({
               <button
                 type="button"
                 className={notifFilter === "all" ? "active" : ""}
-                onClick={() => setNotifFilter("all")}
+                aria-pressed={notifFilter === "all"}
+                onClick={() => { setNotifFilter("all"); setExpandedNotifId(null); }}
               >
                 {notificationState==="ready"?"All ("+notifications.length+")":"All"}
               </button>
               <button
                 type="button"
                 className={notifFilter === "unread" ? "active" : ""}
-                onClick={() => setNotifFilter("unread")}
+                aria-pressed={notifFilter === "unread"}
+                onClick={() => { setNotifFilter("unread"); setExpandedNotifId(null); }}
               >
                 {notificationState==="ready"?"Unread ("+unreadCount+")":"Unread"}
               </button>
@@ -2943,8 +2971,14 @@ function AppShell({
                         type="button"
                         className="notif-item-toggle"
                         onClick={() => {
+                          // Keep the expanded notification visible when its
+                          // read receipt arrives. On collapse, restore focus
+                          // before the now-read item leaves the unread view.
+                          if (expanded && notifFilter === "unread" && item.read) {
+                            notificationPanel.current?.querySelector<HTMLButtonElement>('.notif-panel-tabs button[aria-pressed="true"]')?.focus({preventScroll:true});
+                          }
                           setExpandedNotifId(expanded ? null : item.id);
-                          if (!item.read) onMarkNotificationRead?.(item.id);
+                          if (!expanded && !item.read) onMarkNotificationRead?.(item.id);
                         }}
                         aria-expanded={expanded}
                       >
@@ -2981,6 +3015,7 @@ function AppShell({
                               onClick={() => {
                                 setNotifOpen(false);
                                 onOpenNotificationQueue?.(item);
+                                focusMain();
                               }}
                             >
                               {notificationActionLabel}
@@ -3040,7 +3075,7 @@ function AppShell({
             )}
             <div className="profile-photo-editor">
               <span className="profile-avatar xl">
-                {draftPhoto ? <img src={draftPhoto} alt={draftName} /> : initials}
+                {draftPhoto ? <img draggable={false} src={draftPhoto} alt={draftName} /> : initials}
               </span>
               <div className="profile-photo-controls">
                 <label className="btn btn-soft profile-upload-btn">
@@ -4787,7 +4822,7 @@ function IsometricCampusMap({
                       </span>
                       <span className="campus-pin-card" aria-hidden="true">
                         <span className="campus-pin-media">
-                          <img src={b.photo} alt="" />
+                          <img draggable={false} src={b.photo} alt="" />
                           <span className="campus-pin-floors">{b.meta}</span>
                         </span>
                         <span className="campus-pin-body">
@@ -4855,7 +4890,7 @@ function IsometricCampusMap({
                   onPointerLeave={() => clearHover(b.id)}
                   onClick={() => activateBuilding(b)}
                 >
-                  <img src={b.photo} alt="" />
+                  <img draggable={false} src={b.photo} alt="" />
                   <span>
                     <b>{b.short}</b>
                     <small>{b.floors.length}F</small>
@@ -4888,7 +4923,7 @@ function IsometricCampusMap({
             {stackFloor !== null && (
               <aside className="building-inspector">
                 <div className="inspector-photo-banner">
-                  <img src={activeBuilding.photo} alt={activeBuilding.name} />
+                  <img draggable={false} src={activeBuilding.photo} alt={activeBuilding.name} />
                   <div className="inspector-photo-overlay" />
                   <div className="inspector-photo-title">
                     <h3>{activeBuilding.name}</h3>
@@ -4989,7 +5024,7 @@ function IsometricCampusMap({
               <div className="floor-reference-gallery">
                 {referenceImages.map((image, index) => (
                   <figure className={index === 0 ? "primary" : ""} key={image.label}>
-                    <img src={image.src} alt={image.label} />
+                    <img draggable={false} src={image.src} alt={image.label} />
                     <figcaption>{image.label}</figcaption>
                   </figure>
                 ))}
@@ -6420,7 +6455,7 @@ function ProfessorAvatar2D({ name, photo }: { name: string; photo?: string | nul
   if (photo) {
     return (
       <span className="prof-avatar-2d has-photo">
-        <img src={photo} alt={name} />
+        <img draggable={false} src={photo} alt={name} />
       </span>
     );
   }
@@ -8056,7 +8091,7 @@ export default function App() {
     setRequestedScreen(next === "landing" || next === "login" ? next : auth.status === "active" && auth.role ? auth.role : "login");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
-  // Remount all prototype dashboard state when identity or approved role changes.
+  // Reset account-scoped UI state when identity or assigned role changes.
   return <AppContent key={`${auth.user?.id ?? "guest"}:${auth.role ?? "none"}`} screen={screen} go={go} notice={auth.notice} />;
 }
 
@@ -8064,7 +8099,7 @@ function AppContent({ screen, go, notice }: { screen: Screen; go: (next: Screen)
   const auth = useAuth();
   const [dark,setDark]=useState(false);
   // This is set only by the isolated browser fixture, never URL or user metadata.
-  // A missing or failed production gateway is not a reason to show mock records.
+  // A missing or failed gateway must never substitute fabricated records.
   if(auth.prototypePreview)return <PrototypeContent screen={screen} go={go} notice={notice}/>;
   return <AppErrorBoundary><div className={dark?"theme-dark":""}>
     {notice&&<AuthNoticeToast key={notice} message={notice}/>}

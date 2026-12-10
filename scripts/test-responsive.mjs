@@ -201,7 +201,7 @@ async function inspectPanel(selector){
   assert(info&&info.left>=-1&&info.right<=info.width+1&&info.top>=-1&&info.bottom<=info.height+1&&!info.overflow,selector+" must fit: "+JSON.stringify(info));
 }
 try{
-  // Independent Vite configuration, bound only to localhost. The mock is not
+  // Independent Vite configuration, bound only to localhost. The isolated fixture is not
   // referenced by src/ or the real vite.config.ts, and cannot enter normal builds.
   server=await createServer({
     configFile:false,envDir:false,
@@ -255,7 +255,7 @@ try{
       await inspectPanel("#dashboard-sidebar");
     }
     assert.equal(await present(".sidebar-campus"),false,"Redundant campus card removed");
-    assert.equal(await present(".sidebar-bottom .prototype-note"),false,"No demo label in sidebar");
+    assert.equal(await present(".sidebar-bottom .prototype-note"),false,"No obsolete status label in sidebar");
     assert(await visible(".sidebar-signout"),"Switch account remains available");
     if(width<=1100){
       await click(".side-toggle");
@@ -270,7 +270,7 @@ try{
       await waitFor(()=>visible(".booking-modal"),"room request dialog");
       await delay(350);
       await inspectPanel(".booking-modal");
-      assert.equal(await present(".booking-modal .prototype-note"),false,"No demo label in request form");
+      assert.equal(await present(".booking-modal .prototype-note"),false,"No obsolete status label in request form");
       assert(await execute(()=>document.querySelector(".booking-modal").textContent.includes("not sent to Campus Security or saved to the database yet")),"Request form accurately explains persistence");
       await click(".booking-modal .modal-close");
       await waitFor(async()=>!await present(".booking-modal"),"request dialog closes");
@@ -325,7 +325,7 @@ try{
   }
   async function navOps(index){await click("#dashboard-sidebar nav button:nth-child("+index+")");}
   // Delayed, role-scoped fixtures exercise genuine initial snapshot loading,
-  // not mock content shown after a denial. No screenshots or file writes.
+  // not fabricated content shown after a denial. No screenshots or file writes.
   for(const [role,section,width,height] of [["student","directory",1440,900],["instructor","directory",390,844],["security","queue",320,568],["admin","reviews",1440,900]]){
     await setViewport(width,height);
     await wd("/url","POST",{url:app+"/?fixtureLive=1&fixtureRole="+role+"&fixtureOpsCase=loading"});
@@ -338,7 +338,9 @@ try{
       await click(".notif-trigger");
       await waitFor(()=>visible("[data-inbox-skeleton]"),"Header inbox loads without false empty state");
       assert.equal(await hasOpsText(".notif-panel","No notifications in this view."),false);
+      await waitFor(()=>execute(()=>document.activeElement===document.querySelector(".notif-close-btn")),"Notification disclosure receives focus");
       await click(".notif-close-btn");
+      await waitFor(()=>execute(()=>document.activeElement===document.querySelector(".notif-trigger")),"Notification close restores focus");
       await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[{name:"prefers-reduced-motion",value:"reduce"}]}});
       assert.equal(await execute(()=>getComputedStyle(document.querySelector(".ops-skeleton-block")).animationName),"none","Reduced motion uses still placeholders");
       await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[]}});
@@ -348,14 +350,37 @@ try{
     if(role==="student"){
       const count=await execute(()=>document.querySelectorAll(".ops-room[data-room-id]").length);
       assert(count>0,"Actual loaded room data");
+      await waitFor(()=>execute(()=>!document.querySelector(".ops-heading-actions button").disabled),"Initial refresh completed");
       await click(".ops-heading-actions button");
+      await waitFor(()=>execute(()=>document.querySelector(".ops-heading-actions button").disabled),"Refresh action locked while request is pending");
+      assert(await hasOpsText(".ops-sync","Refreshing"),"Refresh progress is explicit");
       assert.equal(await present(".ops-skeleton-panel"),false,"Refresh keeps existing room cards");
       assert.equal(await execute(()=>document.querySelectorAll(".ops-room[data-room-id]").length),count);
+      await waitFor(()=>execute(()=>!document.querySelector(".ops-heading-actions button").disabled),"Refresh action unlocks on completion");
     }
     console.log("PASS "+role+" skeleton, real-data transition and responsive bounds");
   }
   await setViewport(1440,900);
   await openOperations("student","flow");
+  for(const [width,height] of [[1440,900],[390,844],[640,360]]){
+    await setViewport(width,height);
+    await click(".notif-trigger");
+    await waitFor(()=>visible(".notif-panel"),"Notification panel");
+    await delay(350);
+    await inspectPanel(".notif-panel");
+    assert(await execute(()=>document.activeElement===document.querySelector(".notif-close-btn")),"Notification focus at "+width);
+    await escape();
+    await waitFor(async()=>!await present(".notif-panel"),"Notification closes with Escape");
+    assert(await execute(()=>document.activeElement===document.querySelector(".notif-trigger")),"Notification focus restored");
+    await click(".profile-chip-btn");
+    await waitFor(()=>visible(".profile-menu-panel"),"Account panel");
+    await delay(350);
+    await inspectPanel(".profile-menu-panel");
+    await escape();
+    await waitFor(async()=>!await present(".profile-menu-panel"),"Account panel closes");
+    assert(await execute(()=>document.activeElement===document.querySelector(".profile-chip-btn")),"Account focus restored");
+    console.log("PASS dashboard disclosures at "+width+"x"+height);
+  }
   for(const [width,height] of [[1440,900],[820,1180],[390,844],[320,568]]){
     await setViewport(width,height);
     assert.equal(await execute(()=>document.documentElement.scrollWidth>innerWidth+1),false,"Live directory horizontal overflow "+width);
@@ -549,6 +574,22 @@ try{
   await waitFor(()=>hasOpsText(".ops-inventory-list li","Active"),"Active room restored");
   await openOperations("student","empty");
   await waitFor(()=>hasOpsText(".ops-room","New fixture room"),"New verified inventory visible to student");
+  // A server-side inventory rejection remains visible inside the native modal.
+  await openOperations("admin","inventory-write-failure");await navOps(4);
+  await waitFor(()=>visible(".ops-inventory-list summary"),"Inventory error fixture loaded");
+  await click(".ops-inventory-list summary");
+  await click(".ops-inventory-record .ops-actions button:first-child");
+  await waitFor(()=>visible("dialog.ops-inventory-editor[open]"),"Inventory error editor");
+  await typeValue("dialog.ops-inventory-editor [data-inventory-edit-name]"," revised");
+  const inventoryDraft=await execute(()=>document.querySelector("[data-inventory-edit-name]").value);
+  await click("dialog.ops-inventory-editor button[type=submit]");
+  await waitFor(()=>hasOpsText("dialog.ops-inventory-editor[open] [data-inventory-edit-error]","That inventory code already exists"),"Server rejection visible inside modal");
+  assert.equal(await execute(()=>document.querySelector("[data-inventory-edit-name]").value),inventoryDraft,"Failed save retains draft");
+  assert(await hasOpsText(".ops-inventory-list li","Fixture room"),"Rejected update leaves existing record");
+  assert.equal(await hasOpsText(".ops-inventory-list li","revised"),false);
+  await click("dialog.ops-inventory-editor button[type=button]");
+  await waitFor(async()=>!await present("dialog.ops-inventory-editor[open]"),"Inventory error dialog dismisses");
+  console.log("PASS inventory rejection feedback and draft retention inside modal");
   // Real map UI over an isolated fictional inventory. No default pins.
   await openOperations("admin","map");await navOps(5);
   await waitFor(()=>visible(".ops-campus-map"),"Admin campus map");
@@ -592,6 +633,65 @@ try{
   assert.equal(await present(".ops-map-pin"),false);
   await click(".ops-map-building");await waitFor(()=>visible(".ops-map-rooms .ops-room"),"Unpinned building retains real rooms");
   console.log("PASS verified campus map, role visibility, image-relative pins, map-to-reservation, restrictions and unpinned fallback");
+  // Four owner-designated image anchors, using only a separate fixture.
+  // Verify the rendered image and pin geometry, not just CSS percentages.
+  // Use native pointer hit testing at both narrow and wide viewports.
+  const reviewedPins=[
+    {id:"bbbbbbbb-0000-4000-8000-000000000001",code:"NAB",name:"New Academic Building",x:35,y:21.5,floors:7},
+    {id:"bbbbbbbb-0000-4000-8000-000000000002",code:"IC",name:"Belmonte Hall",x:58.5,y:24.5,floors:6},
+    {id:"bbbbbbbb-0000-4000-8000-000000000003",code:"BAT",name:"Bautista Building",x:26.5,y:45.5,floors:9},
+    {id:"bbbbbbbb-0000-4000-8000-000000000004",code:"ADM",name:"Administration Building",x:72.5,y:50.5,floors:4},
+  ];
+  for(const [role,index] of [["student",4],["instructor",4],["security",3],["admin",5]]){
+    await setViewport(1440,900);
+    await openOperations(role,"map-reference");await navOps(index);
+    await waitFor(()=>execute(()=>{const img=document.querySelector(".ops-map-stage > img");return !!img&&img.complete&&img.naturalWidth>0&&document.querySelectorAll(".ops-map-pin").length===4;}),role+" complete campus map");
+    const viewports=role==="student"?sizes:[[1440,900],[320,568]];
+    for(const [width,height] of viewports){
+      await setViewport(width,height);
+      const issues=await execute(expected=>{
+        const img=document.querySelector(".ops-map-stage > img"),r=img.getBoundingClientRect(),errors=[];
+        if(img.naturalWidth!==1376||img.naturalHeight!==768||!img.currentSrc)errors.push("Wrong aerial image dimensions");
+        if(img.draggable||getComputedStyle(img).userSelect!=="none")errors.push("Aerial image can be dragged or highlighted");
+        if(Math.abs(r.height-r.width*768/1376)>1.5)errors.push("Aerial image distorted or cropped");
+        if(r.left<0||r.right>innerWidth+1||document.documentElement.scrollWidth>innerWidth+1)errors.push("Map overflows");
+        if(document.querySelector(".ops-map-image-skeleton")||document.querySelector(".ops-map-stage").getAttribute("aria-busy")!=="false")errors.push("Loading layer remains after image load");
+        if(document.querySelectorAll(".ops-map-pin").length!==expected.length)errors.push("Wrong pin count");
+        for(const p of expected){
+          const pin=[...document.querySelectorAll(".ops-map-pin")].find(e=>e.dataset.mapPin===p.id);
+          if(!pin){errors.push("Missing "+p.code);continue;}
+          if(getComputedStyle(pin).userSelect!=="none"||getComputedStyle(pin).pointerEvents!=="auto")errors.push("Pin selection or pointer behavior "+p.code);
+          const q=pin.getBoundingClientRect(),x=q.left+q.width/2,y=q.top+q.height/2;
+          if(Math.abs(x-(r.left+r.width*p.x/100))>1.5||Math.abs(y-(r.top+r.height*p.y/100))>1.5)errors.push("Pin drift "+p.code);
+          if(pin.style.left!==p.x+"%"||pin.style.top!==p.y+"%")errors.push("Anchor changed "+p.code);
+          if(q.width<32||q.height<32||q.left<0||q.right>innerWidth+1)errors.push("Unusable pin "+p.code);
+          if(pin.getAttribute("aria-label")!=="Select mapped building "+p.name||pin.disabled)errors.push("Inaccessible pin "+p.code);
+          if(getComputedStyle(pin.querySelector(".ops-map-pin-label")).pointerEvents!=="none")errors.push("Pin label intercepts clicks "+p.code);
+        }
+        return errors;
+      },reviewedPins);
+      assert.deepEqual(issues,[],role+" map geometry "+width+"x"+height);
+      if(width===1440||width===320){
+        for(const p of reviewedPins){
+          await click('[data-map-pin="'+p.id+'"]');
+          await waitFor(()=>hasOpsText(".ops-map-details h3",p.code+" · "+p.name),"Correct selected building "+p.code);
+          assert.equal(await execute(id=>document.querySelector('[data-map-building="'+id+'"]').getAttribute("aria-pressed"),p.id),"true","Map and building list selection agree");
+          assert.equal(await execute(()=>document.querySelectorAll('.ops-map-pin[aria-pressed="true"]').length),1);
+          assert.equal(await execute(()=>document.querySelectorAll(".ops-map-details select option").length),p.floors+1,"Original physical floors retained");
+          await waitFor(()=>hasOpsText(".ops-map-rooms",p.code+"-CHECK"),"Correct building room filter");
+          assert.equal(await present("[data-map-edit]"),role==="admin","Only admin may edit map positions");
+        }
+      }
+    }
+    // Refresh must not replace the photograph, reset selection, or restore a
+    // loading overlay when authorized inventory is already present.
+    await click(".ops-heading-actions button");
+    await waitFor(()=>execute(()=>document.querySelector(".ops-heading-actions button")?.disabled===false&&document.querySelectorAll(".ops-map-pin").length===4),"Map refresh complete");
+    assert.equal(await present(".ops-skeleton-panel,.ops-map-image-skeleton"),false);
+    assert(await hasOpsText(".ops-map-details h3","ADM · Administration Building"),"Refresh retains the selected building");
+    console.log("PASS four original map anchors, responsive image, native pin clicks and refresh: "+role);
+  }
+  await setViewport(1440,900);
   // Academic schedule publication uses the same isolated role fixture.
   await openOperations("admin","academic");await navOps(6);
   await waitFor(()=>visible(".ops-academic-form"),"Academic publishing form");
@@ -710,8 +810,17 @@ try{
   await waitFor(()=>hasOpsText(".ops-notice","Fixture campus update"),"Student sees campus notice");
   assert.equal(await execute(()=>document.querySelectorAll(".ops-notice").length),1,"Student cannot see faculty announcement");
   assert.equal(await present(".ops-announcement-form"),false,"Student cannot publish");
-  await click("[data-notice-read]");
-  await waitFor(()=>execute(()=>document.querySelector(".ops-notice").dataset.unread==="false"),"Read receipt saved");
+  await click(".notif-trigger");
+  await waitFor(()=>visible(".notif-panel"),"Header notification inbox");
+  await click(".notif-panel-tabs button:nth-child(2)");
+  await click(".notif-item-toggle");
+  await waitFor(()=>hasOpsText(".notif-panel-tabs button:nth-child(2)","Unread (0)"),"Header read receipt saved");
+  assert(await hasOpsText(".notif-item-details","Fixture plain text campus notice."),"Expanded unread notice stays visible after receipt");
+  await click(".notif-item-toggle");
+  await waitFor(()=>hasOpsText(".notif-panel","No notifications in this view."),"Read item leaves unread view on collapse");
+  assert(await execute(()=>document.activeElement===document.querySelector(".notif-panel-tabs button:nth-child(2)")),"Collapse restores focus before removing read item");
+  await click(".notif-close-btn");
+  await waitFor(()=>execute(()=>document.querySelector(".ops-notice").dataset.unread==="false"),"Full inbox reflects saved read receipt");
   await openOperations("student","notifications");await navOps(6);
   await waitFor(()=>execute(()=>document.querySelector(".ops-notice")?.dataset.unread==="false"),"Read status survives reload");
   await openOperations("instructor","notifications");await navOps(7);
@@ -970,6 +1079,8 @@ try{
       if(q.width<150||Math.abs(q.width-q.height)>1||q.left<0||q.right>innerWidth+1)errors.push("QR size or bounds");
       if(key.top<q.bottom||next.top<key.bottom||key.right>innerWidth+1)errors.push("Key or continue button overlaps");
       if(document.querySelector(".mfa-code-input,.mfa-manual-key"))errors.push("Obsolete disclosure or premature code input");
+      if(getComputedStyle(document.querySelector(".staff-mfa-key")).userSelect!=="all")errors.push("Manual setup key must remain selectable");
+      if(document.querySelector(".authenticator-qr").draggable)errors.push("QR image is draggable");
       if(document.documentElement.scrollWidth>innerWidth+1)errors.push("Enrollment overflows");
       return errors;
     });
@@ -1121,6 +1232,17 @@ try{
   async function openSignedOutLogin(params){
     await wd("/url","POST",{url:app+"/?fixtureLogin=1&"+params});
     await waitFor(()=>visible(".landing-nav"),"Public landing page");
+    const landingSelection=await execute(()=>{
+      const failures=[];
+      for(const selector of [".hero",".hero-photo",".hero-overlay",".landing-nav a",".poster-art",".campus-visual img",".footer-logo-lockup"]){
+        const e=document.querySelector(selector);
+        if(!e||getComputedStyle(e).userSelect!=="none")failures.push(selector+" is selectable");
+      }
+      if([...document.querySelectorAll(".landing img")].some(img=>img.draggable))failures.push("Landing image can be dragged");
+      if(getComputedStyle(document.querySelector(".hero-content")).userSelect!=="text")failures.push("Hero information cannot be selected");
+      return failures;
+    });
+    assert.deepEqual(landingSelection,[],"Landing decorative selection policy");
     // The real app opens the public landing page for a signed-out auto route.
     // Navigate using its visible login control rather than changing routing.
     const desktop=await visible(".landing-nav .desktop-login");
@@ -1132,6 +1254,35 @@ try{
     await click(desktop?".landing-nav .desktop-login":".landing-nav .mobile-nav-login");
     await waitFor(()=>visible(".login-card"),"Login opened from public home");
     await delay(350);
+    const loginSelection=await execute(()=>{
+      const failures=[];
+      for(const selector of [".login-page",".auth-backdrop",".auth-campus-photo",".auth-gradient",".auth-pointer-glow",".login-divider",".login-submit",".login-top .brand"]){
+        const e=document.querySelector(selector);
+        if(!e)failures.push(selector+" missing");
+        else if(getComputedStyle(e).userSelect!=="none"&&getComputedStyle(e).userSelect!=="auto")failures.push(selector+" is selectable");
+      }
+      for(const selector of [".auth-backdrop",".auth-campus-photo",".login-divider",".login-submit"]){
+        if(getComputedStyle(document.querySelector(selector)).userSelect!=="none")failures.push(selector+" must explicitly prevent selection");
+      }
+      if([...document.querySelectorAll(".login-page img")].some(img=>img.draggable))failures.push("Login image can be dragged");
+      if(getComputedStyle(document.querySelector(".auth-backdrop")).pointerEvents!=="none")failures.push("Backdrop intercepts input");
+      if(getComputedStyle(document.querySelector(".login-card")).userSelect!=="text")failures.push("Login information cannot be selected");
+      for(const input of document.querySelectorAll(".login-card input:not([type=checkbox])"))if(getComputedStyle(input).userSelect!=="text")failures.push("Form field cannot be selected");
+      return failures;
+    });
+    assert.deepEqual(loginSelection,[],"Login decorative selection policy");
+    // Native pointer drag across a decorative label must not highlight text.
+    if(await execute(()=>innerWidth>=1024)){
+      const point=await execute(()=>{
+        const label=document.querySelector(".login-divider span");
+        label.scrollIntoView({block:"center",behavior:"instant"});
+        getSelection()?.removeAllRanges();
+        const r=label.getBoundingClientRect();
+        return {x:Math.round(r.left+2),end:Math.round(r.right-2),y:Math.round(r.top+r.height/2)};
+      });
+      await wd("/actions","POST",{actions:[{type:"pointer",id:"mouse",parameters:{pointerType:"mouse"},actions:[{type:"pointerMove",duration:0,origin:"viewport",x:point.x,y:point.y},{type:"pointerDown",button:0},{type:"pointerMove",duration:250,origin:"viewport",x:point.end,y:point.y},{type:"pointerUp",button:0}]}]});
+      assert.equal(await execute(()=>getSelection()?.toString()??""),"","Decorative login text does not highlight on drag");
+    }
   }
   for(const [width,height] of [[1440,900],[390,844],[320,568]]){
     await setViewport(width,height);

@@ -172,7 +172,7 @@ export function StaffMfa({ busy, getOptions, enroll, verify, error }: Props) {
         <div className="mfa-enrollment mfa-stage" key="connect">
           <h2 tabIndex={-1} data-mfa-stage-heading>Connect your authenticator</h2>
           <p className="mfa-instruction">{showQr ? "Scan the QR code or enter the setup key." : "Enter the setup key in your authenticator app."}</p>
-          {showQr && <img className="authenticator-qr" src={setup.qrCode} alt="Authenticator setup QR code" onError={()=>setQrFailed(true)} />}
+          {showQr && <img className="authenticator-qr" draggable={false} src={setup.qrCode} alt="Authenticator setup QR code" onError={()=>setQrFailed(true)} />}
           <div className="mfa-key-block">
             <p className="mfa-key-label">Setup key</p>
             <div className="mfa-key-row">

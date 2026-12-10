@@ -6,11 +6,11 @@ import {parseAdminReport,type ReportInput,type AdminReport} from "./reports";
 
 export type SyncStatus="connecting"|"live"|"polling"|"offline"|"error";
 export type OperationNotice={id:number;variant:"success"|"error";message:string;recovery?:OperationsFailure["recovery"]};
-export type OperationsState={snapshot:Snapshot|null;status:SyncStatus;receivedAt:number;busy:boolean;failure:OperationsFailure|null;notice:OperationNotice|null};
+export type OperationsState={snapshot:Snapshot|null;status:SyncStatus;receivedAt:number;busy:boolean;refreshing:boolean;failure:OperationsFailure|null;notice:OperationNotice|null};
 type SyncMetrics={snapshotAttempts:number;snapshotSuccesses:number;snapshotFailures:number;discardedSnapshots:number;consecutiveFailures:number;lastSnapshotDurationMs:number|null;networkTransitions:number;subscriptionDisconnects:number;subscriptionErrors:number;writeFailures:number};
 const initialMetrics=():SyncMetrics=>({snapshotAttempts:0,snapshotSuccesses:0,snapshotFailures:0,discardedSnapshots:0,consecutiveFailures:0,lastSnapshotDurationMs:null,networkTransitions:0,subscriptionDisconnects:0,subscriptionErrors:0,writeFailures:0});
 type Run={online:boolean;networkEpoch:number;accessEpoch:number;connected:boolean;dirty:boolean;flight:Promise<void>|null;invalidationTimer:ReturnType<typeof setTimeout>|null;unsubscribe:()=>void;metrics:SyncMetrics};
-const initial=():OperationsState=>({snapshot:null,status:"connecting",receivedAt:0,busy:false,failure:null,notice:null});
+const initial=():OperationsState=>({snapshot:null,status:"connecting",receivedAt:0,busy:false,refreshing:false,failure:null,notice:null});
 export const MAX_SNAPSHOT_AGE=45_000;
 // Fixed window, not a trailing debounce: continuous updates cannot postpone the first fetch.
 export const INVALIDATION_WINDOW_MS=150;
@@ -77,7 +77,7 @@ export class OperationsStore {
   setOnline(online:boolean){
     const run=this.run;if(!run||run.online===online)return;
     run.online=online;run.networkEpoch++;run.metrics.networkTransitions++;
-    if(!online){run.connected=false;this.clearInvalidation(run);this.patch({status:"offline"});return;}
+    if(!online){run.connected=false;this.clearInvalidation(run);this.patch({status:"offline",refreshing:false});return;}
     this.patch({status:"connecting"});void this.refresh();
   }
   refresh=():Promise<void>=>{
@@ -85,7 +85,7 @@ export class OperationsStore {
     // Manual/focus/reconnect/post-write refreshes never wait for the coalescing window.
     this.clearInvalidation(run);
     run.dirty=true;
-    if(run.flight)return run.flight;
+    if(run.flight){if(!this.state.refreshing)this.patch({refreshing:true});return run.flight;}
     const gateway=this.gateway;
     const fetchLoop=async()=>{
       while(this.run===run&&run.online&&run.dirty){
@@ -113,7 +113,13 @@ export class OperationsStore {
       }
     };
     // Set flight before executing so synchronous invalidations cannot overlap.
-    run.flight=Promise.resolve().then(fetchLoop).finally(()=>{run.flight=null;if(this.run===run&&run.dirty&&run.online)void this.refresh();});
+    run.flight=Promise.resolve().then(fetchLoop).finally(()=>{
+      run.flight=null;
+      if(this.run!==run)return;
+      if(run.dirty&&run.online)void this.refresh();
+      else this.patch({refreshing:false});
+    });
+    this.patch({refreshing:true});
     return run.flight;
   };
   canWrite=()=>!!this.run?.online&&!!this.state.snapshot&&!this.state.busy&&(this.state.status==="live"||this.state.status==="polling")&&this.now()-this.state.receivedAt<=MAX_SNAPSHOT_AGE;

@@ -9,6 +9,7 @@ import digitalLibraryPhoto from "../assets/map-detail/digital-library.jpg";
 import auditoriumPhoto from "../assets/map-detail/auditorium.jpg";
 import korPhilPhoto from "../assets/qcu-ic-building.jpg";
 import type { Room, Snapshot } from "./model";
+import "./campusReference.css";
 import { intervalAvailability, type Availability, type Interval } from "./availability";
 import { campusReference, floorCode, floorName, linkedBuilding, referenceFloorLabel, referenceFloors, referenceRooms, type ReferenceBuilding, type ReferenceId } from "./campusReference";
 type StackBuilding=Omit<ReferenceBuilding,"floors">&{floors:number[]};
@@ -356,7 +357,7 @@ function IsometricBuilding({
           "--floor-step": `${metrics.step}px`,
           "--floor-h": `${metrics.floorHeight}px`,
           "--stack-h": `${metrics.stackHeight}px`,
-        } as React.CSSProperties
+        } as CSSProperties
       }
     >
       <div className="iso-stack">
@@ -368,7 +369,7 @@ function IsometricBuilding({
               {
                 "--floor": floors.indexOf(floor),
                 "--floor-reverse": floors.length - floors.indexOf(floor) - 1,
-              } as React.CSSProperties
+              } as CSSProperties
             }
             onClick={(event) => {
               event.stopPropagation();
@@ -472,6 +473,7 @@ export function CampusReferenceExplorer({snapshot,fresh,interval,renderRoom,onLi
   const [hover,setHover]=useState<ReferenceId|null>(null),[hoverFloor,setHoverFloor]=useState<number|null>(null);
   const [selectedRoom,setSelectedRoom]=useState<string|null>(null),[query,setQuery]=useState(""),[onlyClear,setOnlyClear]=useState(false);
   const items=useRef<Record<string,HTMLDivElement|null>>({});
+  const listRef=useRef<HTMLDivElement>(null);
   const b=campusReference.find(r=>r.id===id),floors=b?referenceFloors(snapshot,b):[],linked=b?linkedBuilding(snapshot,b):undefined;
   const activeFloor=b&&planFloor!==null&&floors.includes(planFloor)?planFloor:null;
   const focusFloor=b&&stackFloor!==null&&floors.includes(stackFloor)?stackFloor:floors[0];
@@ -479,14 +481,14 @@ export function CampusReferenceExplorer({snapshot,fresh,interval,renderRoom,onLi
   const availability=(r:Room)=>intervalAvailability(snapshot,r,interval,fresh);
   const matches=(r:Room)=>!onlyClear||availability(r)==="clear";
   const q=query.trim().toLowerCase();
-  const filtered=(r:Room)=>matches(r)&&(!q||[r.code,r.name,r.floor].join(" ").toLowerCase().includes(q));
+  const filtered=(r:Room)=>matches(r)&&(!q||[r.code,r.name,r.floor,b?.name,b?.short].join(" ").toLowerCase().includes(q));
   const rooms=b&&activeFloor!==null?referenceRooms(snapshot,b,activeFloor).filter(filtered):[];
   const count=(ref:ReferenceBuilding,f?:number)=>referenceRooms(snapshot,ref,f).filter(filtered).length;
   const clear=()=>{setId(null);setPlanFloor(null);setStackFloor(null);setSelectedRoom(null);setHover(null);};
   const openBuilding=(r:ReferenceBuilding)=>{setId(r.id);setStackFloor(r.floors[Math.min(1,r.floors.length-1)]);setPlanFloor(null);setSelectedRoom(null);setHover(null);setHoverFloor(null);const live=linkedBuilding(snapshot,r);if(live)onRegisteredSelect(live.id);};
   const openFloor=(f:number)=>{setStackFloor(f);setPlanFloor(f);setSelectedRoom(null);};
-  const selectRoom=(roomId:string)=>{setSelectedRoom(roomId);requestAnimationFrame(()=>items.current[roomId]?.scrollIntoView({block:"nearest",inline:"nearest",behavior:"auto"}));};
-  const results=q?campusReference.flatMap(r=>{const matchedBuilding=[r.name,r.short,r.buildingType].join(" ").toLowerCase().includes(q);return referenceRooms(snapshot,r).filter(x=>matches(x)&&(matchedBuilding||filtered(x))).map(room=>({r,room}));}):[];
+  const selectRoom=(roomId:string)=>{setSelectedRoom(roomId);requestAnimationFrame(()=>{const list=listRef.current,item=items.current[roomId];if(!list||!item)return;const top=item.getBoundingClientRect().top-list.getBoundingClientRect().top+list.scrollTop;list.scrollTo({top:Math.max(0,top-(list.clientHeight-item.clientHeight)/2),behavior:"auto"});});};
+  const results=q?campusReference.flatMap(r=>{const matchedBuilding=[r.name,r.short,r.buildingType].join(" ").toLowerCase().includes(q);return referenceRooms(snapshot,r).filter(x=>matches(x)&&(matchedBuilding||[x.code,x.name,x.floor].join(" ").toLowerCase().includes(q))).map(room=>({r,room}));}):[];
   return <div className={"isometric-map refined-map campus-reference-explorer "+(b?"has-active-building ":"")+(plan?"is-plan-mode":b?"stack-mode":"")}>
     <div className="map-topbar"><div className="map-topbar-left">{b?<button type="button" className="map-back-btn icon-only" aria-label={plan?"Back to building":"Back to campus map"} onClick={()=>{if(plan){setPlanFloor(null);setSelectedRoom(null);}else clear();}}>←</button>:<span className="map-campus-title">QCU San Bartolome</span>}</div>
       <div className="map-topbar-controls"><label className="map-search-box"><span aria-hidden="true">⌕</span><input aria-label="Search campus rooms and buildings" placeholder="Search room or building..." value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button type="button" className="map-search-clear" aria-label="Clear search" onClick={()=>setQuery("")}>×</button>}</label>
@@ -506,7 +508,7 @@ export function CampusReferenceExplorer({snapshot,fresh,interval,renderRoom,onLi
             <span className="campus-pin-card" aria-hidden="true"><span className="campus-pin-media"><img src={photos[r.id]} alt=""/><span className="campus-pin-floors">{r.floors.length} levels</span></span><span className="campus-pin-body"><small>{r.buildingType}</small><b>{r.name}</b><span className="campus-pin-stats"><span>{referenceRooms(snapshot,r).length} registered rooms</span></span><span className="campus-pin-cta">Explore floors →</span></span></span>
           </button>)}</div>}
         </div>
-        {b&&<div className="campus-ground real-satellite-ground"><IsometricBuilding building={{...b,floors:[...b.floors]}} active selectedFloor={focusFloor??null} hoveredFloor={hoverFloor} isFloorDimmed={f=>Boolean(q||onlyClear)&&count(b,f)===0} roomsAtFloor={f=>referenceRooms(snapshot,b,f).map(r=>({name:r.code}))} onActivate={()=>{}} onFloor={f=>focusFloor===f?openFloor(f):setStackFloor(f)} onFloorHover={setHoverFloor}/></div>}
+        {b&&<div className="campus-ground real-satellite-ground"><IsometricBuilding building={{...b,floors:[...b.floors]}} active selectedFloor={focusFloor??null} hoveredFloor={hoverFloor} isFloorDimmed={f=>Boolean(q||onlyClear)&&count(b,f)===0} roomsAtFloor={f=>referenceRooms(snapshot,b,f).map(r=>({name:r.code}))} onActivate={clear} onFloor={f=>focusFloor===f?openFloor(f):setStackFloor(f)} onFloorHover={setHoverFloor}/></div>}
       </div>}
       {!b&&<div className="map-building-dock" role="navigation" aria-label="Reference campus buildings">{campusReference.map(r=><button type="button" key={r.id} className={hover===r.id?"is-hovered":""} onPointerEnter={()=>setHover(r.id)} onPointerLeave={()=>setHover(null)} onClick={()=>openBuilding(r)} aria-label={"Open "+r.name}><img src={photos[r.id]} alt=""/><span><b>{r.short}</b><small>{r.floors.length} levels</small></span></button>)}</div>}
       {b&&!plan&&<><nav className="stack-floor-rail" aria-label={b.name+" floor selector"}><span className="rail-line" aria-hidden="true"/>{[...floors].reverse().map(f=><button key={f} type="button" className={focusFloor===f?"active":""} aria-pressed={focusFloor===f} onClick={()=>setStackFloor(f)}><i/>{floorName(f)}</button>)}</nav>
@@ -517,7 +519,7 @@ export function CampusReferenceExplorer({snapshot,fresh,interval,renderRoom,onLi
           <ReferencePlan key={b.id+"-"+activeFloor} rooms={rooms} availability={availability} selected={selectedRoom} onSelect={selectRoom}/><p className="reference-map-note">Room arrangement is schematic, not an architectural or evacuation plan.</p>
         </section><aside className="floor-room-panel"><div className="floor-panel-head"><h3>Rooms on {floorCode(activeFloor)}</h3><button type="button" aria-label="Back to building" onClick={()=>{setPlanFloor(null);setSelectedRoom(null);}}>×</button></div>
           <div className="floor-reference-gallery">{floorPhotos(b,activeFloor).map((photo,i)=><figure className={i===0?"primary":""} key={photo.label}><img src={photo.src} alt={photo.label}/><figcaption>{photo.label}</figcaption></figure>)}</div>
-          <div className="floor-room-list reference-live-rooms">{rooms.length?rooms.map(room=><div key={room.id} ref={el=>{items.current[room.id]=el;}} data-reference-room-card={room.id} className={selectedRoom===room.id?"reference-room-selected":""}><button type="button" className="btn btn-ghost ops-action reference-locate" aria-pressed={selectedRoom===room.id} onClick={()=>setSelectedRoom(room.id)}>Locate {room.code} on plan</button>{renderRoom(room)}</div>):<p className="no-map-results">{linked?(q||onlyClear?"No registered rooms match these filters.":"No active registered rooms on this floor."):"This reference building has no uniquely matched active inventory record. An administrator can register the building and its actual rooms."}</p>}</div>
+          <div className="floor-room-list reference-live-rooms" ref={listRef}>{rooms.length?rooms.map(room=><div key={room.id} ref={el=>{items.current[room.id]=el;}} data-reference-room-card={room.id} className={selectedRoom===room.id?"reference-room-selected":""}><button type="button" className="btn btn-ghost ops-action reference-locate" aria-pressed={selectedRoom===room.id} onClick={()=>setSelectedRoom(room.id)}>Locate {room.code} on plan</button>{renderRoom(room)}</div>):<p className="no-map-results">{linked?(q||onlyClear?"No registered rooms match these filters.":"No active registered rooms on this floor."):"This reference building has no uniquely matched active inventory record. An administrator can register the building and its actual rooms."}</p>}</div>
         </aside></div>}
     </div>
   </div>;

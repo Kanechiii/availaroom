@@ -42,3 +42,19 @@
 .ops-class-card .ops-class-confirm:not(:disabled):hover { background:#0d6230; }
 .ops-class-card .ops-class-release:not(:disabled):hover { background:#193da6; }
 @media(max-width:600px) { .ops-class-top { align-items:flex-start; flex-direction:column; } .ops-class-card > .ops-actions:last-child { justify-content:stretch; } .ops-class-card .ops-actions > .ops-action { flex:1 1 140px; } }
+
+/* Compact, data-driven directory and administrative inventory controls. */
+.ops-directory-overview { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:0; }
+.ops-directory-overview > div { background:var(--bg); border:1px solid var(--line); border-radius:var(--radius-md); padding:13px 15px; min-width:0; display:flex; flex-direction:column; gap:6px; }
+.ops-directory-overview dt { font-size:12px; font-weight:650; line-height:1.4; color:var(--muted); overflow-wrap:anywhere; }
+.ops-directory-overview dd { font-size:clamp(23px,2.8vw,32px); font-weight:750; letter-spacing:-.035em; color:var(--ink); line-height:1.15; margin:0; font-variant-numeric:tabular-nums; }
+.ops-directory-pages { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 12px; }
+.ops-directory-pages p,.ops-directory-pages span { color:var(--muted); font-size:13px; }
+.ops-directory-pages > div { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.ops-inventory-filters { padding-top:8px; }
+.ops-campus-building-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); }
+.ops-room-grid > .ops-room { grid-template-rows:auto; align-content:start; }
+.ops-room .ops-row-head h3 { font-size:17px; }
+.ops-room .ops-slot-summary { border-color:var(--line); }
+@media(max-width:820px) { .ops-directory-overview { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:390px) { .ops-directory-overview > div { padding:10px; } .ops-directory-pages>div { width:100%; justify-content:space-between; } }

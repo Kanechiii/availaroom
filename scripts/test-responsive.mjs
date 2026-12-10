@@ -332,6 +332,21 @@ try{
     assert(await visible(".ops-room"));
   }
   await setViewport(1440,900);
+  await openOperations("student","directory-large");
+  await waitFor(()=>hasOpsText(".ops-directory-pages","Showing 1–12 of 14 rooms"),"Large inventory first page");
+  assert.equal(await execute(()=>document.querySelectorAll(".ops-room").length),12,"Bounded room-card rendering");
+  await click("[data-directory-next]");
+  await waitFor(()=>hasOpsText(".ops-directory-pages","Showing 13–14 of 14 rooms"),"Next directory page");
+  assert.equal(await execute(()=>document.querySelectorAll(".ops-room").length),2);
+  await typeValue(".ops-filters input[placeholder=\"Room code, name or building\"]","lab213");
+  await waitFor(()=>hasOpsText(".ops-room","LAB 213"),"Compact room-code search");
+  assert.equal(await execute(()=>document.querySelectorAll(".ops-room").length),1);
+  await click(".ops-filter-footer button");
+  await waitFor(()=>hasOpsText(".ops-directory-pages","Showing 1–12 of 14 rooms"),"Clear filters resets page");
+  await setViewport(390,844);
+  assert.equal(await execute(()=>document.documentElement.scrollWidth>innerWidth+1),false,"Large directory mobile overflow");
+  await setViewport(1440,900);
+  await openOperations("student","flow");
   assert(await hasOpsText(".ops-slot-summary","No approved conflict"),"Future interval has no approved conflict");
   const chosenInterval=await execute(()=>[document.querySelector('[aria-label="Availability start"]').value,document.querySelector('[aria-label="Availability end"]').value]);
   await typeValue('.ops-filters input[type="number"]',"31");
@@ -445,18 +460,29 @@ try{
   await waitFor(async()=>!await present("dialog.ops-inventory-editor[open]"),"Room edit saved");
   await waitFor(()=>hasOpsText(".ops-inventory-list li","New fixture room updated"),"Room correction persisted");
   await confirmOps(".ops-inventory-record .ops-actions button:nth-child(2)");
-  await waitFor(()=>hasOpsText(".ops-inventory-list li","Inactive"),"Deactivation visible to admin");
+  await waitFor(async()=>!await present(".ops-inventory-list li"),"Archived room hidden from default active inventory");
+  async function chooseInventoryArchive(){
+    const el=await wd("/element","POST",{using:"css selector",value:"[data-inventory-view]"});
+    await wd("/element/"+el["element-6066-11e4-a52e-4f735466cecf"]+"/value","POST",{text:"\uE015",value:["\uE015"]});
+    await waitFor(()=>execute(()=>document.querySelector("[data-inventory-view]").value==="archived"),"Archived inventory selected");
+    await waitFor(()=>visible(".ops-inventory-list summary"),"Archived inventory retained");
+    if(!await visible(".ops-inventory-list li"))await click(".ops-inventory-list summary");
+    await waitFor(()=>hasOpsText(".ops-inventory-list li","Inactive"),"Deactivation visible in archive");
+  }
+  await chooseInventoryArchive();
   await waitFor(()=>hasOpsText(".ops-history-list","Room deactivated"),"Deactivation history visible");
   await openOperations("student","empty");
   await waitFor(()=>hasOpsText(".ops-panel","No active rooms are registered."),"Inactive room absent from student directory");
   assert.equal(await present(".ops-room"),false);
   assert.equal(await present(".ops-maintenance"),false);
   await openOperations("admin","empty");await navOps(4);
-  await waitFor(()=>visible(".ops-inventory-list summary"),"Inactive inventory retained");
-  await click(".ops-inventory-list summary");
+  await chooseInventoryArchive();
   await confirmOps(".ops-inventory-record .ops-actions button:nth-child(2)");
   await waitFor(()=>hasOpsText(".ops-history-list","Room reactivated"),"Reactivation history visible");
-  await waitFor(()=>hasOpsText(".ops-inventory-list li","Active"),"Active inventory restored");
+  await openOperations("admin","empty");await navOps(4);
+  await waitFor(()=>visible(".ops-inventory-list summary"),"Active inventory restored");
+  await click(".ops-inventory-list summary");
+  await waitFor(()=>hasOpsText(".ops-inventory-list li","Active"),"Active room restored");
   await openOperations("student","empty");
   await waitFor(()=>hasOpsText(".ops-room","New fixture room"),"New verified inventory visible to student");
   // Real map UI over an isolated fictional inventory. No default pins.

@@ -30,6 +30,13 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
     seed.owners[id]="student";
   }
   if(caseId==="empty"){seed.rooms=[];seed.conditions=[];seed.buildings=[];}
+  if(caseId==="directory-large"){
+    for(let i=1;i<=13;i++){
+      const id="aaaaaaaa-0000-0000-0001-"+String(i).padStart(12,"0");
+      seed.rooms.push({...seed.rooms[0],id,code:"LAB "+(200+i),name:"Laboratory",floor:2,capacity:null});
+      seed.conditions.push({...seed.conditions[0],room_id:id});
+    }
+  }
   if(caseId==="academic-active"){
     const id="11111111-0000-0000-0000-000000000008";
     seed.reservations.push({id,room_id:room,starts_at:start(),ends_at:end(),status:"approved",updated_at:baseTime(),release_requested_at:null,released_at:null,course:"Active fixture class",purpose:"Scheduled academic class",academic_series_id:"30000000-0000-4000-8000-000000000001",academic_occurrence_no:1,academic_section:"TEST-2",academic_instructor_id:instructorId,academic_confirmed_at:null});

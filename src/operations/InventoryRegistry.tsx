@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { formatCampusTime, type Building, type BuildingInput, type Command, type Room, type RoomEdit, type Snapshot } from "./model";
 import { inventoryActionLabel, inventoryBlockReason, parseInventoryNumbers } from "./inventory";
+import { inventoryGroups, type InventoryView } from "./browse";
+import { floorLabel } from "./campusMap";
 import type { OperationsStore } from "./store";
 
 type Edit={kind:"building";record:Building}|{kind:"room";record:Room};
@@ -12,6 +14,9 @@ const roomInput=(r:Room):RoomEdit=>({code:r.code,name:r.name,floor:r.floor,capac
 export function InventoryRegistry({snapshot,disabled,store,now,confirm}:Props){
   const [editing,setEditing]=useState<Edit|null>(null);
   const [historyRoom,setHistoryRoom]=useState("");
+  const [query,setQuery]=useState("");
+  const [view,setView]=useState<InventoryView>("active");
+  const groups=inventoryGroups(snapshot,query,view);
   const dialogRef=useRef<HTMLDialogElement>(null);
   const history=snapshot.inventory_history;
   const ready=Array.isArray(history);
@@ -29,20 +34,22 @@ export function InventoryRegistry({snapshot,disabled,store,now,confirm}:Props){
   const selectedHistory=history?.filter(e=>!historyRoom||e.room_id===historyRoom)??[];
   return <>
     {!ready&&<p className="ops-status ops-warning" role="status">Inventory editing and maintenance history require the new database migration. Registration and existing records remain available.</p>}
+    <div className="ops-filters ops-inventory-filters"><label>Find inventory<input data-inventory-search value={query} onChange={e=>setQuery(e.target.value)} placeholder="Building, room code or name"/></label><label>Inventory view<select data-inventory-view value={view} onChange={e=>setView(e.target.value as InventoryView)}><option value="active">Active inventory</option><option value="archived">Archived inventory</option><option value="all">All records</option></select></label></div>
+    <p className="ops-muted" role="status">{groups.reduce((n,g)=>n+g.rooms.length,0)} matching rooms · {groups.length} buildings</p>
     <div className="ops-inventory-list" aria-label="Registered inventory">
-      {snapshot.buildings.map(b=><details key={b.id}><summary><strong>{b.code} · {b.name}</strong><span>{b.campus_name} · {snapshot.rooms.filter(r=>r.building_id===b.id).length} rooms{b.active?"":" · Inactive building"}</span></summary>
+      {groups.map(({building:b,rooms})=><details key={b.id} open={query.trim()?true:undefined}><summary><strong>{b.code} · {b.name}</strong><span>{b.campus_name} · {rooms.length} rooms{b.active?"":" · Inactive building"}</span></summary>
         <div className="ops-actions ops-building-actions"><button type="button" className={button} disabled={disabled||!ready||!supported(b.inventory_version)} onClick={()=>setEditing({kind:"building",record:{...b}})}>Edit building</button></div>
-        {snapshot.rooms.some(r=>r.building_id===b.id)?<ul>{snapshot.rooms.filter(r=>r.building_id===b.id).sort((a,b)=>a.floor-b.floor||a.code.localeCompare(b.code)).map(room=>{
+        {rooms.length?<ul>{rooms.map(room=>{
           const blocked=inventoryBlockReason(snapshot,room,now);
           const noEdit=disabled||!ready||!supported(room.inventory_version)||!!blocked;
           const restricted=snapshot.conditions.some(c=>c.room_id===room.id&&c.state==="restricted");
-          return <li key={room.id} data-inventory-room={room.id}><div className="ops-inventory-record"><div className="ops-row-head"><strong>{room.code} · {room.name}</strong><span className="ops-pill" data-kind={!room.active?"neutral":restricted?"danger":"positive"}>{!room.active?"Inactive":restricted?"Safety restricted":"Active"}</span></div><p className="ops-muted">Floor {room.floor} · {room.capacity===null?"Capacity unlisted":room.capacity+" seats"}{!room.active&&restricted?" · Safety restriction retained":""}</p>
+          return <li key={room.id} data-inventory-room={room.id}><div className="ops-inventory-record"><div className="ops-row-head"><strong>{room.code} · {room.name}</strong><span className="ops-pill" data-kind={!room.active?"neutral":restricted?"danger":"positive"}>{!room.active?"Inactive":restricted?"Safety restricted":"Active"}</span></div><p className="ops-muted">{floorLabel(room.floor)} · {room.capacity===null?"Capacity unlisted":room.capacity+" seats"}{!room.active&&restricted?" · Safety restriction retained":""}</p>
             {blocked&&<p className="ops-muted">{blocked}</p>}
             <div className="ops-actions"><button type="button" className={button} disabled={noEdit} onClick={()=>setEditing({kind:"room",record:{...room}})}>Edit room</button><button type="button" className={button} disabled={noEdit||(!room.active&&!b.active)} onClick={()=>toggle(room)}>{room.active?"Deactivate room":"Reactivate room"}</button></div>
           </div></li>;
-        })}</ul>:<p className="ops-muted">No rooms registered in this building.</p>}
+        })}</ul>:<p className="ops-muted">No matching rooms in this building.</p>}
       </details>)}
-      {!snapshot.buildings.length&&<p className="ops-empty">No verified buildings have been registered.</p>}
+      {!groups.length&&<p className="ops-empty">{snapshot.buildings.length?"No inventory matches this view.":"No buildings have been registered."}</p>}
     </div>
     {ready&&<section className="ops-maintenance" aria-label="Inventory and maintenance history"><header><h3>Inventory and maintenance history</h3><p className="ops-muted">Latest 100 inventory changes, safety reports and restriction clearances. Staff identities and private audit records are not shown.</p></header>
       <label>Filter history by room<select value={historyRoom} onChange={e=>setHistoryRoom(e.target.value)}><option value="">All inventory</option>{snapshot.rooms.map(r=><option key={r.id} value={r.id}>{r.code} · {r.name}</option>)}</select></label>

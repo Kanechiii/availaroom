@@ -158,7 +158,7 @@ begin
   if (select count(*) from public.buildings where active)<>4
     or (select count(*) from public.rooms where active)<>86
     or (select count(*) from public.buildings where active and map_reference='qcu-san-bartolome-aerial-v1' and map_verified_at is not null)<>4
-    or (select count(*) from public.rooms r join public.room_conditions c on c.room_id=r.id where r.active and c.state='unknown')<>86
+    or (select count(*) from public.rooms rr join public.room_conditions c on c.room_id=rr.id where rr.active and c.state='unknown')<>86
     or exists(select 1 from public.room_busy_slots where reservation_id='7add05e8-82d2-498e-9226-f5fab58f98b0')
     or exists(select 1 from public.reservations where id='7add05e8-82d2-498e-9226-f5fab58f98b0' and status<>'cancelled')
   then raise exception 'Post-import verification failed; roll back entire restoration'; end if;

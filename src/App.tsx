@@ -13,7 +13,7 @@ import gsap from "gsap";
 import { useAuth } from "./auth/AuthProvider";
 import type { AuthUser } from "./auth/types";
 import { cleanDisplayName, profileDisplayName } from "./auth/displayName";
-import { resolveAuthScreen, type RequestedScreen } from "./auth/screen";
+import { initialAuthScreen, resolveAuthScreen, type RequestedScreen } from "./auth/screen";
 import { StaffMfa } from "./auth/StaffMfa";
 import { AccountSecurity } from "./auth/AccountSecurity";
 import { AuthNoticeToast } from "./auth/AuthNoticeToast";
@@ -732,6 +732,9 @@ function Landing({
   dark: boolean;
   toggleTheme: () => void;
 }) {
+  const auth = useAuth();
+  const signedIn = auth.status === "active" && !!auth.user && !!auth.role;
+  const openDashboard = () => go(signedIn ? auth.role! : "login");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeShowcase, setActiveShowcase] = useState(0);
   const [scrollProgress, setScrollProgress] = useState(0);
@@ -971,16 +974,16 @@ function Landing({
             Community
           </a>
           <button className="mobile-nav-login" onClick={() => go("login")}>
-            Log in
+            {signedIn ? "Switch account" : "Log in"}
           </button>
         </nav>
         <div className="nav-actions">
           <ThemeButton dark={dark} toggle={toggleTheme} />
           <button className="btn btn-ghost desktop-login" onClick={() => go("login")}>
-            Log in
+            {signedIn ? "Switch account" : "Log in"}
           </button>
-          <button className="btn btn-primary" onClick={() => go("student")}>
-            Find a room <Icon name="arrow" size={17} />
+          <button className="btn btn-primary" onClick={openDashboard}>
+            {signedIn ? "Open dashboard" : "Find a room"} <Icon name="arrow" size={17} />
           </button>
           <button
             className="icon-btn mobile-menu"
@@ -1019,11 +1022,11 @@ function Landing({
               the right space without the hallway guesswork.
             </p>
             <div className="hero-actions hero-enter">
-              <button className="btn btn-white" onClick={() => go("student")}>
-                Find a room <Icon name="arrow" size={18} />
+              <button className="btn btn-white" onClick={openDashboard}>
+                {signedIn ? "Open dashboard" : "Find a room"} <Icon name="arrow" size={18} />
               </button>
               <button className="btn btn-glass" onClick={() => go("login")}>
-                Log in
+                {signedIn ? "Switch account" : "Log in"}
               </button>
             </div>
             <p className="hero-status hero-enter">
@@ -1158,7 +1161,7 @@ function Landing({
                 );
               })}
             </ul>
-            <button className="btn btn-primary" onClick={() => go("student")}>
+            <button className="btn btn-primary" onClick={openDashboard}>
               Open room directory <Icon name="arrow" size={17} />
             </button>
           </div>
@@ -1249,11 +1252,11 @@ function Landing({
               <p>Jump straight into the interactive QCU room directory or sign in to book.</p>
             </div>
             <div className="landing-cta-actions">
-              <button className="btn btn-white" onClick={() => go("student")}>
-                Find a room <Icon name="arrow" size={17} />
+              <button className="btn btn-white" onClick={openDashboard}>
+                {signedIn ? "Open dashboard" : "Find a room"} <Icon name="arrow" size={17} />
               </button>
               <button className="btn btn-glass" onClick={() => go("login")}>
-                Log in
+                {signedIn ? "Switch account" : "Log in"}
               </button>
             </div>
           </div>
@@ -1275,10 +1278,10 @@ function Landing({
         </div>
         <nav aria-label="Footer">
           <b>AvailaRoom</b>
-          <button onClick={() => go("student")}>Find a room</button>
+          <button onClick={openDashboard}>{signedIn ? "Open dashboard" : "Find a room"}</button>
           <a href="#how-it-works">How it works</a>
           <a href="#campus">Campus</a>
-          <button onClick={() => go("login")}>Log in</button>
+          <button onClick={() => go("login")}>{signedIn ? "Switch account" : "Log in"}</button>
         </nav>
         <div>
           <b>Quezon City University</b>
@@ -8074,19 +8077,25 @@ function AuthTransition({ signingIn }: { signingIn: boolean }) {
 
 export default function App() {
   const auth = useAuth();
-  // "auto" is different from an explicit visit to the public home page.
+  // A new visit opens Home. Refreshing an already-open dashboard preserves
+  // its requested view, never its authorization; the verified role still wins.
   const [requestedScreen, setRequestedScreen] = useState<RequestedScreen>(
-    () => window.location.pathname.endsWith("/auth/callback") ? "login" : "auto",
+    () => initialAuthScreen(window.location.pathname, window.history.state?.availaroomView),
   );
-  useEffect(() => {
-    if (auth.status === "active" && auth.role) setRequestedScreen(auth.role);
-  }, [auth.status, auth.role, auth.user?.id]);
-
   const screen = resolveAuthScreen(auth, requestedScreen);
+  useEffect(() => {
+    if (screen === "transition") return;
+    const view = screen === "landing" || screen === "login" ? screen : "dashboard";
+    if (window.history.state?.availaroomView !== view) {
+      window.history.replaceState({ ...window.history.state, availaroomView: view }, "");
+    }
+  }, [screen]);
   if (screen === "transition") {
     return <AuthTransition signingIn={requestedScreen === "login" || !!auth.user} />;
   }
   const go = (next: Screen) => {
+    // Only explicit account switching requests sign-out. Opening Home or the
+    // dashboard retains the server-verified session.
     if (next === "login" && auth.user) void auth.signOut();
     setRequestedScreen(next === "landing" || next === "login" ? next : auth.status === "active" && auth.role ? auth.role : "login");
     window.scrollTo({ top: 0, behavior: "smooth" });

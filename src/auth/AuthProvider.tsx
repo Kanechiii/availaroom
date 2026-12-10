@@ -11,6 +11,7 @@ const store = new AuthController(gateway, config, {
   href: () => window.location.href,
   replace: (url) => window.history.replaceState(null, "", url),
   navigate: (url) => window.location.assign(url),
+  online: () => navigator.onLine,
 });
 
 type AuthContextValue = AuthState & {operations:OperationsGateway|null; prototypePreview:boolean} &
@@ -36,11 +37,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void store.start();
     let lastCheck = 0;
-    const recheck = () => {
+    const recheck = (event?: Event) => {
+      const reconnect = event?.type === "online";
       const current = store.getSnapshot();
       if (
-        document.visibilityState !== "visible" ||
-        !current.user ||
+        !navigator.onLine ||
+        (!reconnect && document.visibilityState !== "visible") ||
+        (!current.user && current.status !== "error") ||
         current.busy ||
         current.status === "recovery" ||
         current.status === "mfa-required" ||
@@ -48,14 +51,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         current.status === "checking-access"
       )
         return;
-      if (Date.now() - lastCheck < 30_000) return;
+      if (!reconnect && Date.now() - lastCheck < 30_000) return;
       lastCheck = Date.now();
       void store.refreshAccess();
     };
     window.addEventListener("focus", recheck);
+    window.addEventListener("online", recheck);
     document.addEventListener("visibilitychange", recheck);
     return () => {
       window.removeEventListener("focus", recheck);
+      window.removeEventListener("online", recheck);
       document.removeEventListener("visibilitychange", recheck);
     };
   }, []);

@@ -42,7 +42,7 @@ export function AcademicSchedule({snapshot,role,now,disabled,store,renderRecord}
     .sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at));
   return <section className="ops-panel ops-academic">
     <header><h2>{role==="admin"?"Academic schedules":"My class schedule"}</h2><p>{role==="admin"?"Publish verified academic classes using the same conflict-checked reservation ledger.":"Review your assigned class occurrences, confirm active sessions and propose early release."} All times are Philippine time.</p></header>
-    {!supported?<p className="ops-status ops-warning">Academic scheduling requires the new database migration. Existing room reservations remain available.</p>:<>
+    {!supported?<p className="ops-status ops-warning">Academic schedules are unavailable. Refresh campus records or contact campus support. Existing room reservations remain available.</p>:<>
       {role==="admin"&&<form className="ops-form ops-academic-form" onSubmit={e=>void publish(e)}>
         <h3>Publish class occurrences</h3>
         {!snapshot.academic_instructors?.length&&<p className="ops-empty">No active instructor accounts are available. Provision approved instructor accounts before assigning classes.</p>}

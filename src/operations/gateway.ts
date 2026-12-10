@@ -4,7 +4,7 @@ import { parseSnapshot, type OperationsGateway } from "./model";
 import { parseAdminReport } from "./reports";
 
 // Use the SAME authenticated client as the AuthController. No second session,
-// service key, local demo data or raw reservation status writes.
+// service key, fabricated records or raw reservation status writes.
 export function createOperationsGateway(client:SupabaseClient<Database>):OperationsGateway {
   return {
     async snapshot() {

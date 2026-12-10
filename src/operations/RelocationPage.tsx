@@ -38,7 +38,7 @@ export function RelocationPage({snapshot,role,now,disabled,store,confirm}:Props)
   const records=(proposals??[]).filter(x=>filter==="all"||x.status===filter).sort((a,b)=>Number(b.status==="pending")-Number(a.status==="pending")||Date.parse(b.created_at)-Date.parse(a.created_at));
   return <section className="ops-panel ops-relocation">
     <header><h2>{role==="admin"?"Emergency room relocation":role==="security"?"Relocation verification":"My room relocations"}</h2><p>Manage approved reservations affected by a safety restriction. For immediate hazards, follow official campus emergency procedures; this page only manages room assignments.</p></header>
-    {!proposals?<p className="ops-status ops-warning">Relocation requires the new database migration. Existing reservation workflows remain available.</p>:<>
+    {!proposals?<p className="ops-status ops-warning">Room relocation is unavailable. Refresh campus records or contact campus support. Existing reservations remain available.</p>:<>
       {role==="admin"&&<form className="ops-form ops-relocation-form" onSubmit={e=>void publish(e)}>
         <h3>Propose a replacement room</h3>
         {!eligible.length&&<p className="ops-empty">No approved bookings in restricted rooms are eligible for a new proposal.</p>}

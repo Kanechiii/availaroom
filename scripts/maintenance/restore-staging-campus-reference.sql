@@ -1,6 +1,6 @@
 -- One-time, owner-authorized staging inventory restoration.
 -- Target: rtljrgqwszfaoooawtld ONLY. Never execute in production or automatically.
--- Source: docs/campus-reference.json. A changed baseline must abort, not overwrite.
+-- Source: reference/campus-reference.json. A changed baseline must abort, not overwrite.
 -- No Auth impersonation, credential changes, schema changes, or hard deletes.
 -- Privileged maintenance connection has no auth.uid(); audit actor is deliberately NULL.
 do $campus_reference$
@@ -70,7 +70,7 @@ begin
     insert into private.inventory_events(building_id,actor_id,action,before_data,after_data)
       values(new_building.id,null,'building_map_pin',to_jsonb(old_building),to_jsonb(new_building)||jsonb_build_object('maintenance_source','Owner-designated AvailaRoom ZIP aerial asset d9b8c2132aa2c89739ae20cbf09dad4410b486eea831e7f9031105f222241b0e'));
   end loop;
-  -- Codes, names and floor numbers come from the designated ZIP, not live demo states.
+  -- Codes, names and floor numbers come from the designated ZIP, not simulated occupancy or reservations.
   -- Unknown and synthetic seating capacities stay NULL. Retired IK604 is not bookable.
   for r in select * from (values
       ('NAB','IL301A','Lecture Room',3::smallint),

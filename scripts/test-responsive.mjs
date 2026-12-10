@@ -201,7 +201,7 @@ async function inspectPanel(selector){
   assert(info&&info.left>=-1&&info.right<=info.width+1&&info.top>=-1&&info.bottom<=info.height+1&&!info.overflow,selector+" must fit: "+JSON.stringify(info));
 }
 try{
-  // Independent Vite configuration, bound only to localhost. The mock is not
+  // Independent Vite configuration, bound only to localhost. The isolated fixture is not
   // referenced by src/ or the real vite.config.ts, and cannot enter normal builds.
   server=await createServer({
     configFile:false,envDir:false,
@@ -255,7 +255,7 @@ try{
       await inspectPanel("#dashboard-sidebar");
     }
     assert.equal(await present(".sidebar-campus"),false,"Redundant campus card removed");
-    assert.equal(await present(".sidebar-bottom .prototype-note"),false,"No demo label in sidebar");
+    assert.equal(await present(".sidebar-bottom .prototype-note"),false,"No obsolete status label in sidebar");
     assert(await visible(".sidebar-signout"),"Switch account remains available");
     if(width<=1100){
       await click(".side-toggle");
@@ -270,7 +270,7 @@ try{
       await waitFor(()=>visible(".booking-modal"),"room request dialog");
       await delay(350);
       await inspectPanel(".booking-modal");
-      assert.equal(await present(".booking-modal .prototype-note"),false,"No demo label in request form");
+      assert.equal(await present(".booking-modal .prototype-note"),false,"No obsolete status label in request form");
       assert(await execute(()=>document.querySelector(".booking-modal").textContent.includes("not sent to Campus Security or saved to the database yet")),"Request form accurately explains persistence");
       await click(".booking-modal .modal-close");
       await waitFor(async()=>!await present(".booking-modal"),"request dialog closes");
@@ -325,7 +325,7 @@ try{
   }
   async function navOps(index){await click("#dashboard-sidebar nav button:nth-child("+index+")");}
   // Delayed, role-scoped fixtures exercise genuine initial snapshot loading,
-  // not mock content shown after a denial. No screenshots or file writes.
+  // not fabricated content shown after a denial. No screenshots or file writes.
   for(const [role,section,width,height] of [["student","directory",1440,900],["instructor","directory",390,844],["security","queue",320,568],["admin","reviews",1440,900]]){
     await setViewport(width,height);
     await wd("/url","POST",{url:app+"/?fixtureLive=1&fixtureRole="+role+"&fixtureOpsCase=loading"});
@@ -338,7 +338,9 @@ try{
       await click(".notif-trigger");
       await waitFor(()=>visible("[data-inbox-skeleton]"),"Header inbox loads without false empty state");
       assert.equal(await hasOpsText(".notif-panel","No notifications in this view."),false);
+      await waitFor(()=>execute(()=>document.activeElement===document.querySelector(".notif-close-btn")),"Notification disclosure receives focus");
       await click(".notif-close-btn");
+      await waitFor(()=>execute(()=>document.activeElement===document.querySelector(".notif-trigger")),"Notification close restores focus");
       await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[{name:"prefers-reduced-motion",value:"reduce"}]}});
       assert.equal(await execute(()=>getComputedStyle(document.querySelector(".ops-skeleton-block")).animationName),"none","Reduced motion uses still placeholders");
       await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[]}});
@@ -348,14 +350,37 @@ try{
     if(role==="student"){
       const count=await execute(()=>document.querySelectorAll(".ops-room[data-room-id]").length);
       assert(count>0,"Actual loaded room data");
+      await waitFor(()=>execute(()=>!document.querySelector(".ops-heading-actions button").disabled),"Initial refresh completed");
       await click(".ops-heading-actions button");
+      await waitFor(()=>execute(()=>document.querySelector(".ops-heading-actions button").disabled),"Refresh action locked while request is pending");
+      assert(await hasOpsText(".ops-sync","Refreshing"),"Refresh progress is explicit");
       assert.equal(await present(".ops-skeleton-panel"),false,"Refresh keeps existing room cards");
       assert.equal(await execute(()=>document.querySelectorAll(".ops-room[data-room-id]").length),count);
+      await waitFor(()=>execute(()=>!document.querySelector(".ops-heading-actions button").disabled),"Refresh action unlocks on completion");
     }
     console.log("PASS "+role+" skeleton, real-data transition and responsive bounds");
   }
   await setViewport(1440,900);
   await openOperations("student","flow");
+  for(const [width,height] of [[1440,900],[390,844],[640,360]]){
+    await setViewport(width,height);
+    await click(".notif-trigger");
+    await waitFor(()=>visible(".notif-panel"),"Notification panel");
+    await delay(350);
+    await inspectPanel(".notif-panel");
+    assert(await execute(()=>document.activeElement===document.querySelector(".notif-close-btn")),"Notification focus at "+width);
+    await escape();
+    await waitFor(async()=>!await present(".notif-panel"),"Notification closes with Escape");
+    assert(await execute(()=>document.activeElement===document.querySelector(".notif-trigger")),"Notification focus restored");
+    await click(".profile-chip-btn");
+    await waitFor(()=>visible(".profile-menu-panel"),"Account panel");
+    await delay(350);
+    await inspectPanel(".profile-menu-panel");
+    await escape();
+    await waitFor(async()=>!await present(".profile-menu-panel"),"Account panel closes");
+    assert(await execute(()=>document.activeElement===document.querySelector(".profile-chip-btn")),"Account focus restored");
+    console.log("PASS dashboard disclosures at "+width+"x"+height);
+  }
   for(const [width,height] of [[1440,900],[820,1180],[390,844],[320,568]]){
     await setViewport(width,height);
     assert.equal(await execute(()=>document.documentElement.scrollWidth>innerWidth+1),false,"Live directory horizontal overflow "+width);

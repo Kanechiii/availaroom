@@ -33,13 +33,29 @@ describe("role-scoped realtime operations store",()=>{
     const f=fake(),first=deferred<Snapshot>(),store=new OperationsStore(f.gateway,"student");
     vi.mocked(f.gateway.snapshot).mockReturnValueOnce(first.promise);
     store.start();
-    expect(store.getSnapshot()).toMatchObject({status:"connecting",snapshot:null});
+    expect(store.getSnapshot()).toMatchObject({status:"connecting",snapshot:null,refreshing:true});
     const initial=store.refresh();first.resolve(makeSnapshot());await initial;
     const previous=store.getSnapshot().snapshot;
     const next=deferred<Snapshot>();vi.mocked(f.gateway.snapshot).mockReturnValueOnce(next.promise);
     const refresh=store.refresh();expect(store.getSnapshot().snapshot).toBe(previous);
+    expect(store.getSnapshot().refreshing).toBe(true);
     next.resolve(makeSnapshot(2));await refresh;expect(store.getSnapshot().snapshot?.revision).toBe(2);
+    expect(store.getSnapshot().refreshing).toBe(false);
     store.stop();expect(store.getSnapshot().snapshot).toBeNull();
+  });
+  it("clears refresh progress on failure, disconnection and stop without exposing another session",async()=>{
+    const f=fake(),store=new OperationsStore(f.gateway,"student");await ready(store);
+    vi.mocked(f.gateway.snapshot).mockRejectedValueOnce(new Error("Network request failed"));
+    await store.refresh();
+    expect(store.getSnapshot()).toMatchObject({status:"error",refreshing:false});
+    const pending=deferred<Snapshot>();
+    vi.mocked(f.gateway.snapshot).mockReturnValueOnce(pending.promise);
+    const old=store.refresh();
+    expect(store.getSnapshot().refreshing).toBe(true);
+    await Promise.resolve();store.setOnline(false);
+    expect(store.getSnapshot()).toMatchObject({status:"offline",refreshing:false});
+    store.stop();pending.resolve(makeSnapshot(3));await old;
+    expect(store.getSnapshot()).toMatchObject({snapshot:null,refreshing:false});
   });
   it("coalesces invalidations and rejects older snapshots",async()=>{
     const f=fake(),pending=deferred<Snapshot>();
@@ -263,7 +279,7 @@ describe("role-scoped realtime operations store",()=>{
     expect(store.getSnapshot().snapshot).toBeNull();
     expect(store.diagnostics().snapshotAttempts).toBe(0);
   });
-  it("never substitutes prototype data if the gateway is missing",()=>{
+  it("never substitutes fabricated data if the gateway is missing",()=>{
     const store=new OperationsStore(null,"admin");store.start();
     expect(store.getSnapshot().status).toBe("error");expect(store.getSnapshot().snapshot).toBeNull();expect(store.canWrite()).toBe(false);store.stop();
   });

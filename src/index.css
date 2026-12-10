@@ -15012,3 +15012,17 @@ html:has(.login-page) {
   .login-centered .auth-loading-dots > i:nth-child(2) { animation-delay:.13s; }
   .login-centered .auth-loading-dots > i:nth-child(3) { animation-delay:.26s; }
 }
+
+/* Keep disclosure panels reachable in short landscape windows and at zoom. */
+.profile-menu-panel {
+  max-height: calc(100dvh - 90px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.notif-panel-list { overscroll-behavior: contain; }
+.notif-panel-head > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.notif-head-right { flex-shrink: 0; }
+.notif-close-btn { width: 44px; height: 44px; flex: 0 0 44px; }
+@media (max-height: 480px) {
+  .notif-panel { max-height: calc(100dvh - 92px) !important; }
+}

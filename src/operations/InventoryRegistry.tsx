@@ -33,7 +33,7 @@ export function InventoryRegistry({snapshot,disabled,store,now,confirm}:Props){
   };
   const selectedHistory=history?.filter(e=>!historyRoom||e.room_id===historyRoom)??[];
   return <>
-    {!ready&&<p className="ops-status ops-warning" role="status">Inventory editing and maintenance history require the new database migration. Registration and existing records remain available.</p>}
+    {!ready&&<p className="ops-status ops-warning" role="status">Inventory editing and maintenance history are unavailable. Refresh campus records or contact campus support. Registration and existing records remain available.</p>}
     <div className="ops-filters ops-inventory-filters"><label>Find inventory<input data-inventory-search value={query} onChange={e=>setQuery(e.target.value)} placeholder="Building, room code or name"/></label><label>Inventory view<select data-inventory-view value={view} onChange={e=>setView(e.target.value as InventoryView)}><option value="active">Active inventory</option><option value="archived">Archived inventory</option><option value="all">All records</option></select></label></div>
     <p className="ops-muted" role="status">{groups.reduce((n,g)=>n+g.rooms.length,0)} matching rooms · {groups.length} buildings</p>
     <div className="ops-inventory-list" aria-label="Registered inventory">

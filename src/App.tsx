@@ -2573,11 +2573,31 @@ function AppShell({
   const [expandedNotifId, setExpandedNotifId] = useState<string | null>(null);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [profileModal, setProfileModal] = useState<"edit" | "settings" | null>(null);
+  const notificationTrigger = useRef<HTMLButtonElement>(null);
+  const notificationPanel = useRef<HTMLDivElement>(null);
   const profileTrigger = useRef<HTMLButtonElement>(null);
   const profileDialog = useRef<HTMLDialogElement>(null);
   const navigationTrigger = useRef<HTMLButtonElement>(null);
   const mainContent = useRef<HTMLElement>(null);
   const focusMain = () => mainContent.current?.focus({ preventScroll: true });
+  const closeNotifications = () => {
+    setNotifOpen(false);
+    notificationTrigger.current?.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    if (notifOpen) notificationPanel.current?.querySelector<HTMLButtonElement>(".notif-close-btn")?.focus({ preventScroll: true });
+  }, [notifOpen]);
+  useEffect(() => {
+    if (!notifOpen && !profileMenuOpen) return;
+    const outside = (event: PointerEvent) => {
+      if (!(event.target instanceof Node)) return;
+      const target = event.target;
+      if (notifOpen && !notificationPanel.current?.contains(target) && !notificationTrigger.current?.contains(target) && !(target instanceof Element && target.closest(".notif-mobile-scrim"))) setNotifOpen(false);
+      if (profileMenuOpen && !profileTrigger.current?.closest(".profile-menu-wrap")?.contains(target)) setProfileMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [notifOpen, profileMenuOpen]);
   const lastSection = useRef(activeNav);
   useEffect(() => {
     if (lastSection.current === activeNav) return;
@@ -2685,7 +2705,7 @@ function AppShell({
       if (event.key === "Escape" && !profileModal && !event.defaultPrevented) {
         if (profileMenuOpen) profileTrigger.current?.focus({ preventScroll: true });
         else if (sideOpen) navigationTrigger.current?.focus({ preventScroll: true });
-        else if (notifOpen) document.querySelector<HTMLButtonElement>(".notif-trigger")?.focus({ preventScroll: true });
+        else if (notifOpen) notificationTrigger.current?.focus({ preventScroll: true });
         setSideOpen(false);
         setNotifOpen(false);
         setProfileMenuOpen(false);
@@ -2735,6 +2755,8 @@ function AppShell({
               <button
                 type="button"
                 className={`icon-btn notif-trigger ${notifOpen ? "active" : ""}`}
+                ref={notificationTrigger}
+                aria-controls={notifOpen ? "dashboard-notifications" : undefined}
                 onClick={() => {
                   setNotifOpen(!notifOpen);
                   setProfileMenuOpen(false);
@@ -2851,6 +2873,8 @@ function AppShell({
               key={link.id}
               onClick={() => {
                 setSideOpen(false);
+                setNotifOpen(false);
+                setProfileMenuOpen(false);
                 onNav(link.id);
                 focusMain();
               }}
@@ -2886,10 +2910,11 @@ function AppShell({
         <>
           <div
             className="notif-mobile-scrim"
-            onClick={() => setNotifOpen(false)}
+            onClick={closeNotifications}
             aria-hidden="true"
           />
-          <div className="notif-panel" role="dialog" aria-label={notificationTitle}>
+          <div ref={notificationPanel} id="dashboard-notifications" className="notif-panel" role="dialog" aria-label={notificationTitle}
+            onBlur={event=>{const next=event.relatedTarget;if(next instanceof Node&&!event.currentTarget.contains(next)&&next!==notificationTrigger.current)setNotifOpen(false);}}>
             <div className="notif-sheet-handle" aria-hidden="true" />
             <div className="notif-panel-head">
               <div>
@@ -2905,7 +2930,7 @@ function AppShell({
                 <button
                   type="button"
                   className="icon-btn notif-close-btn"
-                  onClick={() => setNotifOpen(false)}
+                  onClick={closeNotifications}
                   aria-label="Close notifications"
                 >
                   <Icon name="close" size={16} />
@@ -2981,6 +3006,7 @@ function AppShell({
                               onClick={() => {
                                 setNotifOpen(false);
                                 onOpenNotificationQueue?.(item);
+                                focusMain();
                               }}
                             >
                               {notificationActionLabel}
@@ -8056,7 +8082,7 @@ export default function App() {
     setRequestedScreen(next === "landing" || next === "login" ? next : auth.status === "active" && auth.role ? auth.role : "login");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
-  // Remount all prototype dashboard state when identity or approved role changes.
+  // Reset account-scoped UI state when identity or assigned role changes.
   return <AppContent key={`${auth.user?.id ?? "guest"}:${auth.role ?? "none"}`} screen={screen} go={go} notice={auth.notice} />;
 }
 
@@ -8064,7 +8090,7 @@ function AppContent({ screen, go, notice }: { screen: Screen; go: (next: Screen)
   const auth = useAuth();
   const [dark,setDark]=useState(false);
   // This is set only by the isolated browser fixture, never URL or user metadata.
-  // A missing or failed production gateway is not a reason to show mock records.
+  // A missing or failed gateway must never substitute fabricated records.
   if(auth.prototypePreview)return <PrototypeContent screen={screen} go={go} notice={notice}/>;
   return <AppErrorBoundary><div className={dark?"theme-dark":""}>
     {notice&&<AuthNoticeToast key={notice} message={notice}/>}

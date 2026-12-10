@@ -448,7 +448,7 @@ try{
   await waitFor(()=>hasOpsText(".ops-inventory-list li","Inactive"),"Deactivation visible to admin");
   await waitFor(()=>hasOpsText(".ops-history-list","Room deactivated"),"Deactivation history visible");
   await openOperations("student","empty");
-  await waitFor(()=>hasOpsText(".ops-panel","No active verified rooms"),"Inactive room absent from student directory");
+  await waitFor(()=>hasOpsText(".ops-panel","No active rooms are registered."),"Inactive room absent from student directory");
   assert.equal(await present(".ops-room"),false);
   assert.equal(await present(".ops-maintenance"),false);
   await openOperations("admin","empty");await navOps(4);

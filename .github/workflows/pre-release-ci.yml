@@ -85,6 +85,7 @@ jobs:
           grep -Fq 'Staging build blocked: Supabase API URL' "$RUNNER_TEMP/staging-rejected.log"
           pnpm run build:staging
           test -s dist-staging/index.html
+          test ! -e dist-staging/.gitattributes
           grep -Fq 'noindex, nofollow' dist-staging/index.html
           grep -Fq 'Disallow: /' dist-staging/robots.txt
           grep -RFl -- 'https://ssssssssssssssssssss.supabase.co' dist-staging/assets >/dev/null

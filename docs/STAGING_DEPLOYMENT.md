@@ -153,7 +153,9 @@ validation job queries GitHub for successful push CI at that SHA. The
 protected package job requires the same source migration digest, runs
 the build guard, builds with pinned Node/pnpm and locked dependencies,
 rejects unapproved project references, known private-credential patterns,
-unexpected files and missing static assets, and verifies a manifest of
+unexpected files and missing static assets (the staging build excludes the
+known source-only public/.gitattributes file without relaxing hidden-file
+rejection), and verifies a manifest of
 every packaged file's size and SHA-256. These checks do not substitute for
 review of actual hosted schema or proof of API key association.
 

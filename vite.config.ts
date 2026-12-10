@@ -34,6 +34,9 @@ export default defineConfig(({ mode }) => {
       minify: !emitSourcemaps,
     },
     plugins: [
+      // Vite copies public/ verbatim, including source-only Git metadata.
+      // Keep the packaging guard strict and omit only the known metadata file.
+      ...(staging ? [stripStagingGitMetadata()] : []),
       react(),
       tailwindcss(),
       figmaSiteConfiguration(staging ? { ...siteConfiguration, robots: { index: false } } : siteConfiguration),
@@ -61,6 +64,21 @@ export default defineConfig(({ mode }) => {
     },
   };
 });
+
+function stripStagingGitMetadata(): Plugin {
+  return {
+    name: "strip-staging-git-metadata",
+    apply: "build",
+    writeBundle(output) {
+      // This hook must never delete files outside the isolated staging build.
+      const expected = path.resolve(process.cwd(), "dist-staging");
+      if (!output.dir || path.resolve(output.dir) !== expected) {
+        throw new Error("Unexpected staging output directory.");
+      }
+      fs.rmSync(path.join(expected, ".gitattributes"), { force: true });
+    },
+  };
+}
 
 type FigmaSiteConfiguration = {
   title?: string;

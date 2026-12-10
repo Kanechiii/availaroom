@@ -14964,3 +14964,51 @@ html:has(.login-page) {
 @media (max-width: 560px) {
   .app-shell dialog.accessible-profile-dialog { width: min(440px, calc(100vw - 24px)); }
 }
+
+/* Authentication polish: no rectangular outline on text-only links.
+   Underlines preserve a clear keyboard-focus indicator. */
+.login-centered :is(.login-form-options .text-link,.login-consent-link,.mfa-back-key,.mfa-reconnect):focus { outline:none; box-shadow:none; }
+.login-centered :is(.login-form-options .text-link,.login-consent-link,.mfa-back-key,.mfa-reconnect):focus-visible { text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:4px; }
+@media (forced-colors: active) {
+  .login-centered :is(.login-form-options .text-link,.login-consent-link,.mfa-back-key,.mfa-reconnect):focus-visible { color:LinkText; }
+}
+.login-page.login-centered .login-card-recovery > .login-submit { width:100%; margin:0; }
+.login-centered .login-card-recovery > label { margin-bottom:12px; }
+.login-centered .mfa-steps { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.login-centered .staff-mfa .mfa-stage { display:grid; grid-template-columns:minmax(0,1fr); gap:9px; min-width:0; }
+.login-centered .mfa-stage h2[data-mfa-stage-heading] { font-size:15px; font-weight:700; line-height:1.4; margin:0; }
+.login-centered .mfa-stage h2[data-mfa-stage-heading]:focus { outline:none; }
+.login-centered .mfa-enrollment .authenticator-qr { display:block; width:min(100%,174px); height:auto; aspect-ratio:1; object-fit:contain; background:#fff; padding:6px; border-radius:8px; margin:0 auto; }
+.login-centered .mfa-key-block { min-width:0; display:grid; gap:5px; text-align:left; }
+.login-centered .mfa-key-label { color:var(--ink); font-size:12px; font-weight:700; margin:0; }
+.login-centered .mfa-key-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:stretch; gap:8px; }
+.login-centered .mfa-key-row .staff-mfa-key { display:grid; align-items:center; min-width:0; min-height:44px; font-size:12px; line-height:1.45; padding:8px 10px; text-align:center; overflow-wrap:anywhere; }
+.login-centered .staff-mfa .mfa-copy-key { padding:8px 13px; min-width:62px; font-size:12px; border-radius:10px; }
+.login-centered .mfa-key-note,.login-centered .mfa-copy-error { font-size:12px; line-height:1.4; text-align:center; margin:0; color:var(--muted); }
+.login-centered .mfa-copy-error { color:#b42318; }
+.theme-dark .login-centered .mfa-copy-error { color:#fca5a5; }
+.login-centered .mfa-stage .login-submit { width:100%; margin:0; }
+.login-centered .mfa-back-key { justify-self:center; font-size:12px; min-height:44px; padding:8px 4px; }
+.login-centered .mfa-verify-stage .mfa-code-label { min-width:0; }
+@media (max-width:360px) {
+  .login-centered .mfa-steps { gap:7px; }
+  .login-centered .mfa-steps li { font-size:11px; }
+  .login-centered .mfa-key-row .staff-mfa-key { padding-inline:6px; font-size:11px; }
+  .login-centered .staff-mfa .mfa-copy-key { min-width:54px; padding-inline:9px; }
+}
+@media (max-height:620px) {
+  .login-centered .mfa-enrollment .authenticator-qr { width:min(100%,160px); }
+  .login-centered .staff-mfa .mfa-stage { gap:7px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .login-centered .mfa-stage { animation:authContentIn 180ms ease-out both; }
+  .login-centered .mfa-steps li::before { transition:background-color 180ms ease; }
+}
+/* Essential loading feedback stays animated with opacity only when the
+   user requests reduced decorative motion; never move the controls. */
+@keyframes authDotFade { 0%,70%,100% { opacity:.48; } 35% { opacity:1; } }
+@media (prefers-reduced-motion: reduce) {
+  .login-centered .auth-loading-dots > i { animation:authDotFade 1s ease-in-out infinite; transform:none; }
+  .login-centered .auth-loading-dots > i:nth-child(2) { animation-delay:.13s; }
+  .login-centered .auth-loading-dots > i:nth-child(3) { animation-delay:.26s; }
+}

@@ -1574,7 +1574,7 @@ function Login({ go, dark, toggleTheme }: {
     if (disabled) return;
     // Leaving an unfinished authentication screen cancels its session.
     // Do not expose a protected view or strand the user on a failed challenge.
-    if (needsMfa) await auth.signOut();
+    if (needsMfa || isRecovery) await auth.signOut();
     go("landing");
   };
 
@@ -1590,7 +1590,7 @@ function Login({ go, dark, toggleTheme }: {
       </header>
       <div className="login-form-wrap">
         <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{pendingMessage}</span>
-        <form ref={cardRef} className={`login-card${needsMfa ? " login-card-mfa" : showSignIn ? " login-card-signin" : ""}`} onSubmit={submit} noValidate aria-busy={auth.busy || checking || pendingAction !== null}>
+        <form ref={cardRef} className={`login-card${needsMfa ? " login-card-mfa" : isRecovery ? " login-card-recovery" : showSignIn ? " login-card-signin" : ""}`} onSubmit={submit} noValidate aria-busy={auth.busy || checking || pendingAction !== null}>
           <div className="login-heading" key={heading}>
             <h1>{heading}</h1>
             {isRecovery && <p>Choose a password with at least 12 characters.</p>}
@@ -1780,22 +1780,12 @@ function Login({ go, dark, toggleTheme }: {
                 </div>
               )}
               <button type="submit" className="btn btn-primary login-submit auth-action"
-                data-auth-action="password" data-loading={primaryLoading}
+                data-auth-action={isRecovery ? "recovery" : "password"} data-loading={primaryLoading}
                 aria-busy={primaryLoading} aria-label={isRecovery ? "Update password" : "LOGIN"}
                 disabled={disabled}>
                 <span className="auth-button-label">{isRecovery ? "Update password" : "LOGIN"}</span>
                 {primaryLoading && <AuthLoadingDots />}
               </button>
-              {isRecovery ? (
-                <button
-                  type="button"
-                  className="btn btn-soft"
-                  disabled={auth.busy}
-                  onClick={() => void auth.signOut()}
-                >
-                  Cancel and sign out
-                </button>
-              ) : null}
             </>
           )}
 

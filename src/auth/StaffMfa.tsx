@@ -16,11 +16,15 @@ export function StaffMfa({ busy, getOptions, enroll, verify, error }: Props) {
   const [options, setOptions] = useState<MfaOptions | null>(null);
   const [factorId, setFactorId] = useState("");
   const [setup, setSetup] = useState<MfaEnrollment | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [qrFailed, setQrFailed] = useState(false);
+  const [copyError, setCopyError] = useState(false);
+  const sectionRef = useRef<HTMLElement>(null);
   const [code, setCode] = useState("");
   const [dismissedError, setDismissedError] = useState<string | null>(null);
   const visibleError = error === dismissedError ? null : error;
   const [loading, setLoading] = useState(true);
-  const [pending, setPending] = useState<"enroll" | "verify" | null>(null);
+  const [pending, setPending] = useState<"enroll" | "verify" | "copy" | null>(null);
   const requested = useRef(false);
   const mounted = useRef(false);
   const lookupInFlight = useRef(false);
@@ -28,6 +32,13 @@ export function StaffMfa({ busy, getOptions, enroll, verify, error }: Props) {
   const inFlight = useRef(false);
   const blocked = busy || loading || pending !== null;
   const isNew = options && !options.totp.length && !options.otherVerified;
+  const step = !setup ? 1 : connected ? 3 : 2;
+  const showCode = (!options || !!factorId) && (!setup || connected);
+  const showQr = !!setup?.qrCode && !qrFailed;
+  useEffect(() => {
+    // Do not automatically open a phone keyboard while changing stages.
+    if (setup) sectionRef.current?.querySelector<HTMLElement>("[data-mfa-stage-heading]")?.focus({preventScroll:true});
+  }, [step, setup]);
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
@@ -49,6 +60,7 @@ export function StaffMfa({ busy, getOptions, enroll, verify, error }: Props) {
           setFactorId(result.totp[0]?.id ?? "");
           if (!result.totp.length) setCode("");
           setSetup(null);
+          setConnected(false);
           return;
         }
         if (attempt < 2) await new Promise<void>(resolve => window.setTimeout(resolve, 600 * (attempt + 1)));
@@ -68,20 +80,48 @@ export function StaffMfa({ busy, getOptions, enroll, verify, error }: Props) {
   }, [busy, getOptions]);
 
   const beginSetup = async () => {
-    if (blocked || inFlight.current) return;
+    if (blocked || inFlight.current || !isNew) return;
     inFlight.current = true;
     setPending("enroll");
     setDismissedError(null);
     try {
       const result = await enroll();
-      if (!result) return;
+      if (!result || !mounted.current) return;
+      setConnected(false);
+      setQrFailed(false);
+      setCopyError(false);
       setSetup(result);
       setFactorId(result.factorId);
       setCode("");
-    } finally { inFlight.current = false; setPending(null); }
+    } finally { inFlight.current = false; if (mounted.current) setPending(null); }
+  };
+  const advance = () => {
+    if (!setup || blocked || inFlight.current) return;
+    setCode("");
+    setDismissedError(error);
+    setConnected(true);
+  };
+  const copyKey = async () => {
+    if (!setup || blocked || inFlight.current) return;
+    inFlight.current = true;
+    setPending("copy");
+    setCopyError(false);
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(setup.setupKey);
+      if (!mounted.current) return;
+      setCode("");
+      setDismissedError(error);
+      setConnected(true);
+    } catch {
+      if (mounted.current) setCopyError(true);
+    } finally {
+      inFlight.current = false;
+      if (mounted.current) setPending(null);
+    }
   };
   const confirm = async () => {
-    if (blocked || inFlight.current || !factorId || !/^\d{6}$/.test(code)) return;
+    if (blocked || inFlight.current || !showCode || !factorId || !/^\d{6}$/.test(code)) return;
     inFlight.current = true;
     setPending("verify");
     setDismissedError(null);
@@ -89,18 +129,17 @@ export function StaffMfa({ busy, getOptions, enroll, verify, error }: Props) {
     try {
       // Preserve the digits during the request; clear on completion/failure.
       await verify(factorId, value);
-    } finally { setCode(""); inFlight.current = false; setPending(null); }
+    } finally { inFlight.current = false; if (mounted.current) { setCode(""); setPending(null); } }
   };
 
   return (
-    <section className="staff-mfa" aria-label="Authenticator verification">
+    <section ref={sectionRef} className="staff-mfa" data-enrollment-step={isNew?step:undefined} aria-label="Authenticator verification">
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-        {pending === "verify" ? "Verifying code" : pending === "enroll" ? "Preparing authenticator setup" : loading ? "Checking your authenticator" : ""}
+        {pending === "verify" ? "Verifying code" : pending === "enroll" ? "Preparing authenticator setup" : pending === "copy" ? "Copying setup key" : loading ? "Checking your authenticator" : ""}
       </span>
       {isNew && (
         <ol className="mfa-steps" aria-label="Authenticator setup progress">
-          <li data-state={setup ? "done" : "current"} aria-current={!setup ? "step" : undefined}>1. Set up</li>
-          <li data-state={setup ? "current" : "next"} aria-current={setup ? "step" : undefined}>2. Verify</li>
+          {["Set up","Connect","Verify"].map((label,index)=><li key={label} data-state={step===index+1?"current":step>index+1?"done":"next"} aria-current={step===index+1?"step":undefined}>{index+1}. {label}</li>)}
         </ol>
       )}
       {lookupFailed && !options && (
@@ -129,16 +168,22 @@ export function StaffMfa({ busy, getOptions, enroll, verify, error }: Props) {
       {options && !factorId && options.otherVerified && (
         <p className="mfa-instruction" role="status">Contact your campus administrator to recover access to your existing verification method.</p>
       )}
-      {setup && (
-        <div className="mfa-enrollment">
-          <h2>Set up your authenticator app</h2>
-          {setup.qrCode && <img className="authenticator-qr" src={setup.qrCode} alt="Authenticator setup QR code" />}
-          <p className="mfa-instruction">{setup.qrCode ? "Scan this code in your authenticator app." : "Enter the setup key in your authenticator app."}</p>
-          <details className="mfa-manual-key" open={!setup.qrCode ? true : undefined}>
-            <summary>Enter setup key manually</summary>
-            <code className="staff-mfa-key">{setup.setupKey}</code>
-            <p>Keep this key private.</p>
-          </details>
+      {setup && !connected && (
+        <div className="mfa-enrollment mfa-stage" key="connect">
+          <h2 tabIndex={-1} data-mfa-stage-heading>Connect your authenticator</h2>
+          <p className="mfa-instruction">{showQr ? "Scan the QR code or enter the setup key." : "Enter the setup key in your authenticator app."}</p>
+          {showQr && <img className="authenticator-qr" src={setup.qrCode} alt="Authenticator setup QR code" onError={()=>setQrFailed(true)} />}
+          <div className="mfa-key-block">
+            <p className="mfa-key-label">Setup key</p>
+            <div className="mfa-key-row">
+              <code className="staff-mfa-key">{setup.setupKey}</code>
+              <button type="button" className="btn btn-soft mfa-copy-key" disabled={blocked} onClick={()=>void copyKey()} aria-label="Copy setup key" aria-busy={pending==="copy"}>{pending==="copy"?"Copying…":"Copy"}</button>
+            </div>
+            <p className="mfa-key-note">Keep this key private.</p>
+            {copyError&&<p className="mfa-copy-error" role="alert">Could not copy automatically. Select and copy the key, then continue.</p>}
+          </div>
+          {visibleError&&<InlineAuthError message={visibleError}/>}
+          <button type="button" className="btn btn-primary login-submit auth-action" data-mfa-continue disabled={blocked} onClick={advance}>Continue</button>
         </div>
       )}
       {!setup && options && options.totp.length > 1 && (
@@ -149,11 +194,12 @@ export function StaffMfa({ busy, getOptions, enroll, verify, error }: Props) {
         </label>
       )}
       {options && !factorId && visibleError && <InlineAuthError message={visibleError} />}
-      {(!options || factorId) && (
-        <>
-          {!setup && <div className="mfa-return-icon" aria-hidden="true">
+      {showCode && (
+        <div className="mfa-verify-stage mfa-stage" key={setup?"verify-new":"verify-existing"}>
+          <div className="mfa-return-icon" aria-hidden="true">
             <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2 3.5 6v5c0 5.6 4 9.1 8.5 11 4.5-1.9 8.5-5.4 8.5-11V6L12 2Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
-          </div>}
+          </div>
+          {setup&&<h2 className="mfa-verify-heading" tabIndex={-1} data-mfa-stage-heading>Verify your authenticator</h2>}
           <VerificationCodeInput code={code} onChange={value => { setCode(value); setDismissedError(error); }} disabled={pending !== null || (!!options && busy)} onConfirm={() => void confirm()} error={options ? visibleError : null} />
           <button type="button" className="btn btn-primary login-submit auth-action"
             data-loading={pending === "verify"} aria-busy={pending === "verify"} aria-label="Verify and continue"
@@ -161,7 +207,8 @@ export function StaffMfa({ busy, getOptions, enroll, verify, error }: Props) {
             <span className="auth-button-label">Verify and continue</span>
             {pending === "verify" && <AuthLoadingDots />}
           </button>
-        </>
+          {setup&&<button type="button" className="text-link mfa-back-key" disabled={blocked} onClick={()=>{setCode("");setDismissedError(error);setConnected(false);}}>Back to setup key</button>}
+        </div>
       )}
      </section>
   );

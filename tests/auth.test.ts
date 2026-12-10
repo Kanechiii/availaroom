@@ -287,6 +287,35 @@ describe("recovery and safe errors", () => {
     expect(await store.updatePassword("a long new password")).toBe(false);
     expect(gateway.updatePassword).not.toHaveBeenCalled();
   });
+  it("keeps the recovery panel blocked and mounted during a password update recheck",async()=>{
+    const {store,gateway}=fixture(config.callbackUrl+"?code=recovery&flow=recovery");
+    gateway.exchangeCode.mockResolvedValue("recovery");
+    gateway.getUser.mockResolvedValue(user);
+    await store.start();
+    let finish!:(value:typeof user)=>void;
+    gateway.getUser.mockReturnValueOnce(new Promise(resolve=>{finish=resolve;}));
+    const pending=store.updatePassword("fictional-password-123");
+    expect(store.getSnapshot()).toMatchObject({status:"recovery",role:null,busy:true});
+    expect(gateway.updatePassword).not.toHaveBeenCalled();
+    finish(user);
+    expect(await pending).toBe(true);
+    expect(store.getSnapshot().status).toBe("signed-out");
+  });
+  it("keeps the challenge mounted while verifying without unlocking an unverified session",async()=>{
+    const {store,gateway}=fixture();
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getMembership.mockResolvedValue(membership);
+    gateway.getAssuranceLevel.mockResolvedValue("aal1");
+    await store.start();
+    let finish!:(value:typeof user)=>void;
+    gateway.getUser.mockReturnValueOnce(new Promise(resolve=>{finish=resolve;}));
+    const pending=store.verifyMfa("fixture-factor","123456");
+    await vi.waitFor(()=>expect(gateway.getUser).toHaveBeenCalledTimes(2));
+    expect(store.getSnapshot()).toMatchObject({status:"mfa-required",role:null,busy:true});
+    finish(user);
+    expect(await pending).toBe(false);
+    expect(store.getSnapshot()).toMatchObject({status:"mfa-required",role:null,busy:false});
+  });
   it("enforces the recovery minimum and signs out after a successful update", async () => {
     const { store, gateway } = fixture(`${config.callbackUrl}?code=recovery&flow=recovery`);
     gateway.exchangeCode.mockResolvedValue("recovery");

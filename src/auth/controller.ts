@@ -98,11 +98,15 @@ export class AuthController {
     const version = ++this.epoch;
     const previousUserId = this.state.user?.id;
     const keepActiveUi = this.state.status === "active" && !!previousUserId && !!this.state.role;
+    // During a user-initiated verification/update, keep the existing blocked
+    // panel mounted while rechecking the same identity. No role is granted.
+    const keepChallengeUi = this.state.busy && !!previousUserId && (this.state.status === "mfa-required" || (this.state.status === "recovery" && this.recovery));
+    const keepUi = keepActiveUi || keepChallengeUi;
     // A background check preserves the current screen while it verifies the same
     // user. This is UI continuity, not authorization: RLS checks every data request.
     // Initial load and account changes stay blocked until membership is verified.
     this.set(
-      keepActiveUi ? { error: null } : { status: "checking-access", role: null, error: null },
+      keepUi ? { error: null } : { status: "checking-access", role: null, error: null },
     );
     try {
       // getUser verifies the current identity with Auth; RLS independently checks the API token.
@@ -113,7 +117,7 @@ export class AuthController {
         return;
       }
       this.set(
-        keepActiveUi && user.id === previousUserId
+        keepUi && user.id === previousUserId
           ? { user }
           : { user, status: "checking-access", role: null },
       );
@@ -140,7 +144,7 @@ export class AuthController {
       else if (membership.status === "suspended") this.set({ status: "suspended", role: null });
       else {
         // Mandatory TOTP for every approved role, independent of the first factor.
-        if (this.state.role !== membership.role) this.set({ status: "checking-access", role: null });
+        if (this.state.role !== membership.role && !(keepChallengeUi && user.id === previousUserId)) this.set({ status: "checking-access", role: null });
         const assurance = await this.gateway.getAssuranceLevel();
         if (version !== this.epoch) return;
         if (assurance !== "aal2") {

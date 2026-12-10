@@ -5,11 +5,11 @@ import { assertSnapshotScope, type Command, type OperationsGateway, type Snapsho
 import {parseAdminReport,type ReportInput,type AdminReport} from "./reports";
 
 export type SyncStatus="connecting"|"live"|"polling"|"offline"|"error";
-export type OperationNotice={id:number;variant:"success"|"error";message:string};
+export type OperationNotice={id:number;variant:"success"|"error";message:string;recovery?:OperationsFailure["recovery"]};
 export type OperationsState={snapshot:Snapshot|null;status:SyncStatus;receivedAt:number;busy:boolean;failure:OperationsFailure|null;notice:OperationNotice|null};
 type SyncMetrics={snapshotAttempts:number;snapshotSuccesses:number;snapshotFailures:number;discardedSnapshots:number;consecutiveFailures:number;lastSnapshotDurationMs:number|null;networkTransitions:number;subscriptionDisconnects:number;subscriptionErrors:number;writeFailures:number};
 const initialMetrics=():SyncMetrics=>({snapshotAttempts:0,snapshotSuccesses:0,snapshotFailures:0,discardedSnapshots:0,consecutiveFailures:0,lastSnapshotDurationMs:null,networkTransitions:0,subscriptionDisconnects:0,subscriptionErrors:0,writeFailures:0});
-type Run={online:boolean;networkEpoch:number;connected:boolean;dirty:boolean;flight:Promise<void>|null;invalidationTimer:ReturnType<typeof setTimeout>|null;unsubscribe:()=>void;metrics:SyncMetrics};
+type Run={online:boolean;networkEpoch:number;accessEpoch:number;connected:boolean;dirty:boolean;flight:Promise<void>|null;invalidationTimer:ReturnType<typeof setTimeout>|null;unsubscribe:()=>void;metrics:SyncMetrics};
 const initial=():OperationsState=>({snapshot:null,status:"connecting",receivedAt:0,busy:false,failure:null,notice:null});
 export const MAX_SNAPSHOT_AGE=45_000;
 // Fixed window, not a trailing debounce: continuous updates cannot postpone the first fetch.
@@ -31,9 +31,14 @@ export class OperationsStore {
   };
   subscribe=(listener:()=>void)=>{this.listeners.add(listener);return()=>{this.listeners.delete(listener)}};
   private patch(patch:Partial<OperationsState>){this.state={...this.state,...patch};for(const fn of this.listeners)fn();}
+  private invalidateAccess(run:Run,failure:OperationsFailure){
+    // A read started before a server denial must not restore private records.
+    run.accessEpoch++;
+    this.patch({snapshot:null,receivedAt:0,status:"error",failure});
+  }
   start(online=true){
     this.stop();
-    const run:Run={online,networkEpoch:0,connected:false,dirty:false,flight:null,invalidationTimer:null,unsubscribe:()=>{},metrics:initialMetrics()};
+    const run:Run={online,networkEpoch:0,accessEpoch:0,connected:false,dirty:false,flight:null,invalidationTimer:null,unsubscribe:()=>{},metrics:initialMetrics()};
     this.run=run;
     this.patch(initial());
     if(!this.gateway){this.patch({status:"error",failure:{message:"Room operations are not configured. Contact campus support.",recovery:"check-status"}});return;}
@@ -85,12 +90,12 @@ export class OperationsStore {
     const fetchLoop=async()=>{
       while(this.run===run&&run.online&&run.dirty){
         run.dirty=false;
-        const networkEpoch=run.networkEpoch,started=this.now();
+        const networkEpoch=run.networkEpoch,accessEpoch=run.accessEpoch,started=this.now();
         run.metrics.snapshotAttempts++;
         try{
           const response=await gateway.snapshot();
           if(this.run!==run)return;
-          if(!run.online||networkEpoch!==run.networkEpoch){run.metrics.discardedSnapshots++;continue;}
+          if(!run.online||networkEpoch!==run.networkEpoch||accessEpoch!==run.accessEpoch){run.metrics.discardedSnapshots++;continue;}
           const next=assertSnapshotScope(response,this.role);
           if(this.state.snapshot&&next.revision<this.state.snapshot.revision)throw new Error("Outdated operations snapshot");
           run.metrics.snapshotSuccesses++;run.metrics.consecutiveFailures=0;
@@ -98,11 +103,12 @@ export class OperationsStore {
           this.patch({snapshot:next,receivedAt:this.now(),status:run.connected?"live":"polling",failure:null});
         }catch(error){
           if(this.run!==run)return;
-          if(!run.online||networkEpoch!==run.networkEpoch){run.metrics.discardedSnapshots++;continue;}
+          if(!run.online||networkEpoch!==run.networkEpoch||accessEpoch!==run.accessEpoch){run.metrics.discardedSnapshots++;continue;}
           run.metrics.snapshotFailures++;run.metrics.consecutiveFailures++;
           run.metrics.lastSnapshotDurationMs=Math.max(0,this.now()-started);
           const failure=describeOperationsError(error);
-          this.patch({status:"error",failure,...(failure.recovery==="reauthenticate"?{snapshot:null,receivedAt:0}:{})});
+          if(failure.recovery==="reauthenticate")this.invalidateAccess(run,failure);
+          else this.patch({status:"error",failure});
         }
       }
     };
@@ -115,12 +121,17 @@ export class OperationsStore {
     const run=this.run;
     if(this.role!=="admin"||!run||!run.online||!this.canWrite())throw {code:"42501",message:"OPERATIONS_FORBIDDEN"};
     if(!this.gateway?.report)throw {code:"PGRST202",message:"Reporting unavailable"};
+    const networkEpoch=run.networkEpoch,accessEpoch=run.accessEpoch;
+    const current=()=>this.run===run&&run.online&&run.networkEpoch===networkEpoch&&run.accessEpoch===accessEpoch;
     try{
       const result=await this.gateway.report(input);
-      if(this.run!==run||!run.online||!this.state.snapshot||this.state.failure?.recovery==="reauthenticate")throw {code:"42501",message:"OPERATIONS_FORBIDDEN"};
+      if(!current())throw new Error("Obsolete report response");
+      if(!this.state.snapshot||this.state.failure?.recovery==="reauthenticate")throw {code:"42501",message:"OPERATIONS_FORBIDDEN"};
       return parseAdminReport(result,input);
     }catch(error){
-      if(this.run===run&&describeOperationsError(error).recovery==="reauthenticate")this.patch({snapshot:null,receivedAt:0,status:"error",failure:describeOperationsError(error)});
+      if(!current())throw new Error("Obsolete report response");
+      const failure=describeOperationsError(error);
+      if(failure.recovery==="reauthenticate")this.invalidateAccess(run,failure);
       throw error;
     }
   }
@@ -134,18 +145,46 @@ export class OperationsStore {
       await this.gateway.execute(command);
       if(this.run!==run)return false;
       confirmed=true;
-      if(command.kind!=="read-notifications")this.patch({notice:{id:++this.noticeId,variant:"success",message:command.kind==="submit"?"Reservation request submitted. Await administrator review.":command.kind==="publish-academic"?"Class occurrences published.":command.kind==="confirm-academic"?"Class session confirmed.":command.kind==="propose-relocation"?"Relocation proposed. Await Security confirmation.":command.kind==="confirm-relocation"?"Relocation confirmed. The booking has been reassigned.":command.kind==="withdraw-relocation"?"Relocation proposal withdrawn.":command.kind==="publish-announcement"?"Announcement published.":command.kind==="withdraw-announcement"?"Announcement withdrawn.":"Saved to the database."}});
+      // The command is confirmed, but wait for the follow-up read before announcing the result.
     }catch(error){
       if(this.run!==run)return false;
       run.metrics.writeFailures++;
       const failure=describeOperationsError(error);
-      this.patch({notice:{id:++this.noticeId,variant:"error",message:failure.message},...(failure.recovery==="reauthenticate"?{snapshot:null,receivedAt:0,status:"error",failure}:{})});
+      if(failure.recovery==="reauthenticate")this.invalidateAccess(run,failure);
+      this.patch({notice:{id:++this.noticeId,variant:"error",message:failure.message,recovery:failure.recovery}});
     }finally{
       if(this.run===run){
         await this.refresh();
-        if(this.run===run)this.patch({busy:false});
+        if(this.run===run){
+          const refreshed=!!this.state.snapshot&&(this.state.status==="live"||this.state.status==="polling")&&this.now()-this.state.receivedAt<=MAX_SNAPSHOT_AGE;
+          const message=refreshed?successMessage(command):"Saved to the database, but the latest records could not be loaded. Refresh before continuing.";
+          this.patch({busy:false,...(confirmed&&(command.kind!=="read-notifications"||!refreshed)?{notice:{id:++this.noticeId,variant:"success" as const,message}}:{})});
+        }
       }
     }
     return confirmed&&this.run===run;
+  }
+}
+
+function successMessage(command:Command):string {
+  switch(command.kind){
+    case "submit":return "Reservation request submitted. Await administrator review.";
+    case "decide":return command.status==="approved"?"Reservation approved.":command.status==="rejected"?"Reservation rejected.":"Reservation cancelled.";
+    case "building":return "Building registered.";
+    case "room":return "Room registered.";
+    case "edit-building":return "Building details saved.";
+    case "edit-room":return command.input.active?"Room details saved.":"Room archived.";
+    case "condition":return command.action==="flag"?"Safety restriction recorded.":command.action==="clear"?"Safety restriction cleared.":"Room observation recorded.";
+    case "propose":return "Early release proposed. Await Security confirmation.";
+    case "confirm":return "Room release confirmed.";
+    case "map-position":return command.verified?"Campus map position saved.":"Campus map position removed.";
+    case "publish-academic":return "Class occurrences published.";
+    case "confirm-academic":return "Class session confirmed.";
+    case "propose-relocation":return "Relocation proposed. Await Security confirmation.";
+    case "confirm-relocation":return "Relocation confirmed. The booking has been reassigned.";
+    case "withdraw-relocation":return "Relocation proposal withdrawn.";
+    case "publish-announcement":return "Announcement published.";
+    case "withdraw-announcement":return "Announcement withdrawn.";
+    case "read-notifications":return "Notifications marked as read.";
   }
 }

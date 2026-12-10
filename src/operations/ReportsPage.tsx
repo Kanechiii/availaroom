@@ -43,7 +43,7 @@ export function ReportsPage({snapshot,now,fresh,store}:Props){
     </form>
     {loading&&<p className="ops-status" role="status">Retrieving authorized aggregate records…</p>}
     {error&&<p className="ops-status ops-warning" role="alert">{error}</p>}
-    {!report&&!loading&&!error&&<p className="ops-empty">Generate a report for the selected period. No sample statistics are displayed.</p>}
+    {!report&&!loading&&!error&&<p className="ops-empty">Choose a date range and generate a report.</p>}
     {report&&<>
       <div className="ops-report-meta" role="status"><strong>{buildingLabel} · {report.start} to {report.end}</strong><p>Generated {formatCampusTime(report.generated_at)} PHT · Revision {report.revision}</p>{(stale||changed)&&<p className="ops-reason">This report is not current for the selected filters or database revision. Generate again before exporting.</p>}</div>
       <div className="ops-report-kpis">

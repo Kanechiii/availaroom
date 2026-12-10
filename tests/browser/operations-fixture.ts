@@ -117,6 +117,7 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
     },
     async execute(c){
       if(caseId==="write-failure"&&c.kind==="submit")throw new Error("Private fixture gateway detail");
+      if(caseId==="inventory-write-failure"&&c.kind==="edit-room")error("23505","INVENTORY_CODE_CONFLICT");
       const s=read();
       const stamp=baseTime();
       const owner=role==="student"||role==="instructor";

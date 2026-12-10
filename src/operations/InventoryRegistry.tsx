@@ -92,7 +92,12 @@ function InventoryEdit({editing,snapshot,now,disabled,store,close}:{editing:Edit
       if(snapshot.rooms.some(r=>r.id!==editing.record.id&&r.building_id===buildingId&&r.code===code.trim())){setError("This room code already exists in the building.");return;}
       command={kind:"edit-room",id:editing.record.id,version,input:{code:code.trim(),name:name.trim(),...numbers,active:editing.record.active}};
     }
-    if(await store.mutate(command))close();
+    const previousNotice=store.getSnapshot().notice?.id;
+    if(await store.mutate(command)){close();return;}
+    // Native dialogs are above the page-level feedback. Surface the new,
+    // sanitized outcome in the editor without discarding the user's draft.
+    const notice=store.getSnapshot().notice;
+    setError(notice?.variant==="error"&&notice.id!==previousNotice?notice.message:"The save could not be confirmed. Close the editor and refresh campus records before trying again.");
   };
   return <form className="ops-form" onSubmit={e=>void submit(e)}>
     <h2>{editing.kind==="building"?"Edit building":"Edit room"}</h2><p className="ops-muted">Correct verified details only. Records keep the same database identity; this does not relocate bookings.</p>
@@ -100,7 +105,8 @@ function InventoryEdit({editing,snapshot,now,disabled,store,close}:{editing:Edit
     <label>{editing.kind==="building"?"Building code":"Room code"}<input value={code} onChange={e=>setCode(e.target.value)} required maxLength={editing.kind==="building"?32:40}/></label>
     <label>{editing.kind==="building"?"Building name":"Room name"}<input data-inventory-edit-name value={name} onChange={e=>setName(e.target.value)} required maxLength={120}/></label>
     {editing.kind==="room"&&<div className="ops-two"><label>Floor<input type="number" min={-32768} max={32767} step={1} required value={floor} onChange={e=>setFloor(e.target.value)}/></label><label>Capacity (optional)<input type="number" min={1} max={2147483647} step={1} value={capacity} onChange={e=>setCapacity(e.target.value)}/></label></div>}
-    {(error||stale||blocked)&&<p className="ops-reason" role="alert">{stale?"The record has changed. Close and reopen the editor to review the latest information.":blocked??error}</p>}
+    {(stale||blocked)&&<p className="ops-reason" role="alert">{stale?"The record has changed. Close and reopen the editor to review the latest information.":blocked}</p>}
+    {error&&<p className="ops-reason" data-inventory-edit-error role="alert">{error}</p>}
     <div className="ops-actions"><button type="button" className={button} onClick={close}>Cancel</button><button type="submit" className="btn btn-primary ops-action" disabled={disabled||stale||!!blocked}>Save changes</button></div>
   </form>;
 }

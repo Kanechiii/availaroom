@@ -574,6 +574,22 @@ try{
   await waitFor(()=>hasOpsText(".ops-inventory-list li","Active"),"Active room restored");
   await openOperations("student","empty");
   await waitFor(()=>hasOpsText(".ops-room","New fixture room"),"New verified inventory visible to student");
+  // A server-side inventory rejection remains visible inside the native modal.
+  await openOperations("admin","inventory-write-failure");await navOps(4);
+  await waitFor(()=>visible(".ops-inventory-list summary"),"Inventory error fixture loaded");
+  await click(".ops-inventory-list summary");
+  await click(".ops-inventory-record .ops-actions button:first-child");
+  await waitFor(()=>visible("dialog.ops-inventory-editor[open]"),"Inventory error editor");
+  await typeValue("dialog.ops-inventory-editor [data-inventory-edit-name]"," revised");
+  const inventoryDraft=await execute(()=>document.querySelector("[data-inventory-edit-name]").value);
+  await click("dialog.ops-inventory-editor button[type=submit]");
+  await waitFor(()=>hasOpsText("dialog.ops-inventory-editor[open] [data-inventory-edit-error]","That inventory code already exists"),"Server rejection visible inside modal");
+  assert.equal(await execute(()=>document.querySelector("[data-inventory-edit-name]").value),inventoryDraft,"Failed save retains draft");
+  assert(await hasOpsText(".ops-inventory-list li","Fixture room"),"Rejected update leaves existing record");
+  assert.equal(await hasOpsText(".ops-inventory-list li","revised"),false);
+  await click("dialog.ops-inventory-editor button[type=button]");
+  await waitFor(async()=>!await present("dialog.ops-inventory-editor[open]"),"Inventory error dialog dismisses");
+  console.log("PASS inventory rejection feedback and draft retention inside modal");
   // Real map UI over an isolated fictional inventory. No default pins.
   await openOperations("admin","map");await navOps(5);
   await waitFor(()=>visible(".ops-campus-map"),"Admin campus map");
@@ -792,8 +808,17 @@ try{
   await waitFor(()=>hasOpsText(".ops-notice","Fixture campus update"),"Student sees campus notice");
   assert.equal(await execute(()=>document.querySelectorAll(".ops-notice").length),1,"Student cannot see faculty announcement");
   assert.equal(await present(".ops-announcement-form"),false,"Student cannot publish");
-  await click("[data-notice-read]");
-  await waitFor(()=>execute(()=>document.querySelector(".ops-notice").dataset.unread==="false"),"Read receipt saved");
+  await click(".notif-trigger");
+  await waitFor(()=>visible(".notif-panel"),"Header notification inbox");
+  await click(".notif-panel-tabs button:nth-child(2)");
+  await click(".notif-item-toggle");
+  await waitFor(()=>hasOpsText(".notif-panel-tabs button:nth-child(2)","Unread (0)"),"Header read receipt saved");
+  assert(await hasOpsText(".notif-item-details","Fixture plain text campus notice."),"Expanded unread notice stays visible after receipt");
+  await click(".notif-item-toggle");
+  await waitFor(()=>hasOpsText(".notif-panel","No notifications in this view."),"Read item leaves unread view on collapse");
+  assert(await execute(()=>document.activeElement===document.querySelector(".notif-panel-tabs button:nth-child(2)")),"Collapse restores focus before removing read item");
+  await click(".notif-close-btn");
+  await waitFor(()=>execute(()=>document.querySelector(".ops-notice").dataset.unread==="false"),"Full inbox reflects saved read receipt");
   await openOperations("student","notifications");await navOps(6);
   await waitFor(()=>execute(()=>document.querySelector(".ops-notice")?.dataset.unread==="false"),"Read status survives reload");
   await openOperations("instructor","notifications");await navOps(7);

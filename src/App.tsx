@@ -2586,6 +2586,7 @@ function AppShell({
   };
   useEffect(() => {
     if (notifOpen) notificationPanel.current?.querySelector<HTMLButtonElement>(".notif-close-btn")?.focus({ preventScroll: true });
+    else setExpandedNotifId(null);
   }, [notifOpen]);
   useEffect(() => {
     if (!notifOpen && !profileMenuOpen) return;
@@ -2624,7 +2625,7 @@ function AppShell({
   const allRoles: RoleId[] = [role];
   const unreadCount = (notifications ?? []).filter((n) => !n.read).length;
   const visibleNotifs = (notifications ?? []).filter((n) =>
-    notifFilter === "unread" ? !n.read : true,
+    notifFilter === "unread" ? !n.read || n.id === expandedNotifId : true,
   );
   const settingsCopy = ROLE_SETTINGS_COPY[role];
   const initials =
@@ -2941,14 +2942,16 @@ function AppShell({
               <button
                 type="button"
                 className={notifFilter === "all" ? "active" : ""}
-                onClick={() => setNotifFilter("all")}
+                aria-pressed={notifFilter === "all"}
+                onClick={() => { setNotifFilter("all"); setExpandedNotifId(null); }}
               >
                 {notificationState==="ready"?"All ("+notifications.length+")":"All"}
               </button>
               <button
                 type="button"
                 className={notifFilter === "unread" ? "active" : ""}
-                onClick={() => setNotifFilter("unread")}
+                aria-pressed={notifFilter === "unread"}
+                onClick={() => { setNotifFilter("unread"); setExpandedNotifId(null); }}
               >
                 {notificationState==="ready"?"Unread ("+unreadCount+")":"Unread"}
               </button>
@@ -2968,8 +2971,14 @@ function AppShell({
                         type="button"
                         className="notif-item-toggle"
                         onClick={() => {
+                          // Keep the expanded notification visible when its
+                          // read receipt arrives. On collapse, restore focus
+                          // before the now-read item leaves the unread view.
+                          if (expanded && notifFilter === "unread" && item.read) {
+                            notificationPanel.current?.querySelector<HTMLButtonElement>('.notif-panel-tabs button[aria-pressed="true"]')?.focus({preventScroll:true});
+                          }
                           setExpandedNotifId(expanded ? null : item.id);
-                          if (!item.read) onMarkNotificationRead?.(item.id);
+                          if (!expanded && !item.read) onMarkNotificationRead?.(item.id);
                         }}
                         aria-expanded={expanded}
                       >

@@ -1,22 +1,93 @@
-/* Campus reference restoration: retain the application's existing theme tokens
-   and responsive workspace. Pins keep their verified image-relative anchors. */
-.ops-campus-map .ops-map-frame { padding:24px; }
-.ops-campus-map .ops-map-stage { container-type:inline-size; }
-.ops-campus-map .ops-map-pin { background:#201b39; border:3px solid #fff; box-shadow:0 0 0 4px #22203c55,0 4px 12px #0006; }
-.ops-campus-map .ops-map-pin:hover,.ops-campus-map .ops-map-pin[aria-pressed=true] { background:#174f79; box-shadow:0 0 0 4px #fff9,0 4px 12px #0008; }
-.ops-map-pin-index { display:none; }
-.ops-map-pin-label { display:grid; gap:2px; position:absolute; left:50%; top:calc(100% + 9px); transform:translateX(-50%); background:#201b39; color:#fff; padding:8px 12px; border-radius:18px; min-width:90px; width:max-content; max-width:184px; text-align:center; line-height:1.25; box-shadow:0 2px 6px #0004; pointer-events:none; }
-.ops-map-pin-label strong { font-size:12px; font-weight:750; overflow-wrap:anywhere; }
-.ops-map-pin-label small { font-size:11px; font-weight:500; color:#f0ecf5; }
-.ops-map-pin[data-label-side=above] .ops-map-pin-label { top:auto; bottom:calc(100% + 9px); }
-.ops-map-pin[data-label-align=left] .ops-map-pin-label { left:0; transform:none; }
-.ops-map-pin[data-label-align=right] .ops-map-pin-label { left:auto; right:0; transform:none; }
-@container (max-width:720px) {
-  .ops-map-pin-label { display:none; }
+/* The aerial and the edit surface share the original image rectangle. */
+.ops-campus-map .ops-map-frame {
+  position: relative;
+  container-type: inline-size;
+  padding: 24px;
 }
-@container (max-width:420px) {
-  .ops-campus-map .ops-map-pin { width:32px; height:32px; border-width:2px; box-shadow:0 0 0 2px #22203c55; }
-  .ops-map-pin svg { width:15px; height:15px; }
+.ops-campus-map .ops-map-stage { container-type: inline-size; }
+.ops-campus-map .map-spotlight { border-radius: var(--radius-sm); }
+.ops-campus-map .map-spotlight[data-active="true"] { opacity: 1; }
+.ops-campus-map .ops-map-pins { z-index: 2; }
+
+.ops-campus-map .ops-map-pin {
+  width: 50px;
+  height: 50px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.ops-campus-map .ops-map-pin:not(:disabled) { pointer-events: auto; }
+.ops-campus-map .ops-map-pin.is-hovered { z-index: 7; }
+.ops-campus-map .ops-map-pin[aria-pressed="true"] .campus-pin-beacon {
+  border-color: #e0b85c;
+}
+.ops-pin-origin { position: absolute; left: 50%; top: 50%; }
+.ops-campus-map .ops-map-pin-label {
+  pointer-events: auto;
+  width: max-content;
+  max-width: min(192px, 30cqw);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ops-map-pin-label[data-align="left"] { translate: 0 0; }
+.ops-map-pin-label[data-align="right"] { translate: -100% 0; }
+.ops-map-pin-label[data-above="true"] { top: auto; bottom: 34px; }
+.ops-campus-map .ops-map-pin:disabled * { pointer-events: none; }
+
+/* Keep the pointer on the same button while crossing the label/card gap. */
+.ops-pin-origin::after {
+  content: "";
+  position: absolute;
+  width: 36px;
+  height: 82px;
+  left: -18px;
+  top: -41px;
+}
+.ops-campus-map .campus-pin-card {
+  --card-width: 344px;
+  width: var(--card-width);
+  left: clamp(calc(10px - var(--anchor-x)), calc(-1 * var(--card-width) * var(--card-offset)),
+    calc(100cqw - var(--anchor-x) - var(--card-width) - 10px));
+  translate: 0 0;
+  overflow-wrap: anywhere;
+}
+.ops-campus-map .place-below:not(.is-hovered) .campus-pin-card { translate: 0 -10px; }
+.ops-campus-map .place-above:not(.is-hovered) .campus-pin-card { translate: 0 10px; }
+.ops-campus-map .campus-pin-media img { height: 100%; border-radius: 0; }
+.ops-campus-map .ops-map-details { scroll-margin-top: 90px; }
+.ops-campus-map .ops-map-dock {
+  inset: auto auto 38px 38px;
+  max-width: calc(100% - 76px);
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 4px;
+}
+.ops-map-dock button { flex: none; }
+.ops-map-frame[data-dock-below="true"] .ops-map-dock { position: static; max-width: 100%; }
+/* A large touch-first device can also receive a mouse or keyboard. The
+   input handlers already distinguish preview from direct touch activation. */
+@container (min-width: 741px) {
+  .ops-campus-map .campus-pin-card { display: grid !important; }
+  .ops-campus-map .campus-pin.is-hovered .campus-pin-label { opacity: 0; scale: 1; }
+}
+@container (max-width: 740px) {
+  .ops-campus-map .ops-map-dock { position: static; max-width: 100%; flex-wrap: wrap; }
+  .ops-campus-map .ops-map-pin-label, .ops-campus-map .campus-pin-card { display: none; }
+  .ops-campus-map .ops-map-pin, .ops-campus-map .campus-pin-beacon { width: 40px; height: 40px; }
+  .ops-campus-map .campus-pin-beacon svg, .ops-pin-origin::after { display: none; }
+  .ops-campus-map .campus-pin-beacon em { display: block; max-width: 100%; overflow: hidden; }
+}
+@container (max-width: 420px) {
+  .ops-campus-map .ops-map-pin, .ops-campus-map .campus-pin-beacon { width: 32px; height: 32px; }
+  .ops-campus-map .campus-pin-beacon { border-width: 2px; }
+  .ops-campus-map .campus-pin-beacon em { font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ops-campus-map :is(.map-spotlight, .campus-pin, .campus-pin *, .ops-map-dock button) {
+    transition: none;
+    animation: none;
+  }
 }
 .ops-campus-map .ops-map-body { grid-template-columns:minmax(0,1fr); }
 .ops-campus-building-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; min-width:0; }

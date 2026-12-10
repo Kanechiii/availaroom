@@ -1,3 +1,5 @@
+import { campusBuildings, type CampusBuilding } from "./campusBuildings";
+import { CampusPinCard } from "./CampusPinCard";
 import {
   Component,
   ErrorInfo,
@@ -3207,69 +3209,6 @@ function StatusPill({ status }: { status: string }) {
   );
 }
 
-type CampusBuilding = {
-  id: "nab" | "ic" | "bautista" | "admin";
-  short: string;
-  name: string;
-  mapName?: string;
-  buildingType: string;
-  summary: string;
-  photo: string;
-  floors: number[];
-  tone: string;
-  meta: string;
-};
-
-const campusBuildings: CampusBuilding[] = [
-  {
-    id: "nab",
-    short: "NAB",
-    name: "New Academic Building",
-    mapName: "New Academic Building",
-    buildingType: "Academic & Library",
-    summary: "Classrooms, Main Library, Digital Library & Student Services",
-    photo: nabExterior,
-    floors: [1, 2, 3, 4, 5, 6, 7],
-    tone: "yellow",
-    meta: "7 floors",
-  },
-  {
-    id: "ic",
-    short: "IC",
-    name: "Belmonte Hall",
-    buildingType: "IT Training & Academic",
-    summary: "Belmonte Hall & Korea-Philippines IT Training Center",
-    photo: qcuBelmonteHall,
-    floors: [1, 2, 3, 4, 5, 6],
-    tone: "slate",
-    meta: "6 floors",
-  },
-  {
-    id: "bautista",
-    short: "BAT",
-    name: "Bautista Building",
-    mapName: "Bautista Building",
-    buildingType: "Laboratories & Auditorium",
-    summary: "Computer & Science Labs, Underground Canteen & Auditorium",
-    photo: bautistaExterior,
-    floors: [0, 1, 2, 3, 4, 5, 6, 7, 8],
-    tone: "blue",
-    meta: "9 levels",
-  },
-  {
-    id: "admin",
-    short: "ADM",
-    name: "Administration Building",
-    mapName: "Administration Building",
-    buildingType: "Administration & Services",
-    summary: "Registrar, Faculty Offices & Student Services",
-    photo: qcuAdminBuilding,
-    floors: [1, 2, 3, 4],
-    tone: "slate",
-    meta: "4 floors",
-  },
-];
-
 function getFloorLabel(building: CampusBuilding, floor: number) {
   if (building.id === "bautista" && floor === 0) return "Underground Canteen";
   if (building.id === "nab" && floor === 1) return "Open Space";
@@ -4823,26 +4762,16 @@ function IsometricCampusMap({
                         <b>{b.mapName ?? b.name}</b>
                         <small>{b.meta}</small>
                       </span>
-                      <span className="campus-pin-card" aria-hidden="true">
-                        <span className="campus-pin-media">
-                          <img draggable={false} src={b.photo} alt="" />
-                          <span className="campus-pin-floors">{b.meta}</span>
-                        </span>
-                        <span className="campus-pin-body">
-                          <small>{b.buildingType}</small>
-                          <b>{b.name}</b>
-                          <span className="campus-pin-summary">{b.summary}</span>
-                          <span className="campus-pin-stats">
-                            <span>
-                              <i /> {stats.available} available
-                            </span>
-                            <span>{stats.rooms} rooms</span>
-                          </span>
-                          <span className="campus-pin-cta">
-                            Explore floors <Icon name="arrow" size={14} />
-                          </span>
-                        </span>
-                      </span>
+                      <CampusPinCard
+                        name={b.name}
+                        category={b.buildingType}
+                        summary={b.summary}
+                        photo={b.photo}
+                        floors={b.meta}
+                        available={stats.available}
+                        rooms={stats.rooms}
+                        arrow={<Icon name="arrow" size={14} />}
+                      />
                     </button>
                   );
                 })}

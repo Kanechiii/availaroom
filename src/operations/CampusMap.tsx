@@ -1,4 +1,6 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { campusBuildings } from "../campusBuildings";
+import { BuildingPhoto, CampusPinCard } from "../CampusPinCard";
+import { useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { AppRole } from "../auth/types";
 import aerial from "../assets/qcu-campus-drone-map.jpg";
 import { formatCampusTime, isReferenceCampus, type Building, type Command, type Room, type Snapshot } from "./model";
@@ -13,6 +15,8 @@ export function CampusMap({snapshot,role,fresh,disabled,interval,renderRoom,time
   const [initial]=useState(()=>mapRoomSelection(snapshot,initialRoomId));
   const [selected,setSelected]=useState(initial?.building??"");
   const [floor,setFloor]=useState(initial?.floor??"");
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const detailsRef = useRef<HTMLElement>(null);
   const [query,setQuery]=useState("");
   const [draft,setDraft]=useState<Draft|null>(null);
   const [imageReady,setImageReady]=useState(false);
@@ -20,20 +24,56 @@ export function CampusMap({snapshot,role,fresh,disabled,interval,renderRoom,time
   const [error,setError]=useState("");
   const buildings=activeBuildings(snapshot);
   const referenceBuildings=buildings.filter(b=>isReferenceCampus(b.campus_name));
-  const pins=referenceBuildings.flatMap(b=>{const point=verifiedPoint(b);return point?[{building:b,point}]:[]});
+  const pins = referenceBuildings.flatMap(building => {
+    const point = verifiedPoint(building);
+    if (!point) return [];
+    const reference = campusBuildings.find(b => b.short === building.code && b.name === building.name);
+    const levels = buildingFloorLevels(snapshot, building);
+    const buildingRooms = mapRooms(snapshot, building.id, "");
+    const statuses = buildingRooms.map(room => intervalAvailability(snapshot, room, interval, fresh));
+    const available = fresh && interval && !statuses.includes("unconfirmed")
+      ? statuses.filter(status => status === "clear").length : null;
+    return [{ building, point, reference, levels, roomCount: buildingRooms.length, available }];
+  }).sort((a, b) => {
+    const order = (pin: typeof a) => pin.reference ? campusBuildings.indexOf(pin.reference) : campusBuildings.length;
+    return order(a) - order(b);
+  });
   const current=buildings.find(b=>b.id===selected);
   const currentPoint=current?verifiedPoint(current):null;
   const rooms=current?mapRooms(snapshot,current.id,floor):[];
   const allRooms=current?mapRooms(snapshot,current.id,""):[];
   const floors=current?buildingFloorLevels(snapshot,current):[];
   const availableCount=(id:string)=>mapRooms(snapshot,id,"").filter(r=>intervalAvailability(snapshot,r,interval,fresh)==="clear").length;
-  const select=(id:string)=>{setSelected(id);setFloor("");setDraft(null);setError("");};
+  const select=(id:string)=>{setPreviewId(null);setSelected(id);setFloor("");setDraft(null);setError("");};
+  const explore = (id: string) => {
+    select(id);
+    requestAnimationFrame(() => {
+      const details = detailsRef.current;
+      details?.focus({ preventScroll: true });
+      details?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    });
+  };
+  const previewEvents = (id: string) => ({
+    onPointerEnter: (event: React.PointerEvent<HTMLButtonElement>) => {
+      if (event.pointerType !== "touch") setPreviewId(id);
+    },
+    onPointerLeave: () => setPreviewId(active => active === id ? null : active),
+    onFocus: (event: React.FocusEvent<HTMLButtonElement>) => {
+      if (event.currentTarget.matches(":focus-visible")) setPreviewId(id);
+    },
+    onBlur: () => setPreviewId(active => active === id ? null : active),
+    onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (event.key === "Escape") setPreviewId(null);
+    },
+  });
   const edit=(b:Building)=>{
     if(disabled||!fresh||!supportsMapEditing(b)||!imageReady)return;
+    setPreviewId(null);
     const point=verifiedPoint(b);
     setDraft({id:b.id,version:b.inventory_version!,x:point?String(point.x):"",y:point?String(point.y):"",verified:false});setError("");
   };
   const editing=draft&&current&&draft.id===current.id;
+  const activePin = !editing && imageReady ? pins.find(p => p.building.id === previewId) : undefined;
   const stale=!!draft&&(!current||current.inventory_version!==draft.version||!supportsMapEditing(current));
   const preview=editing?parsePoint(draft.x,draft.y):null;
   const save=(e:FormEvent)=>{
@@ -49,19 +89,69 @@ export function CampusMap({snapshot,role,fresh,disabled,interval,renderRoom,time
     <header><h2>Campus map</h2><p>Explore campus buildings and floors. Select a building to browse rooms and check availability for your chosen time.</p></header>
     {!fresh&&<p className="ops-status ops-warning">Showing last known locations. Availability cannot be confirmed until the database is refreshed.</p>}
     <div className="ops-map-heading"><div><h3>QCU San Bartolome Campus</h3><p className="ops-muted">Building locations only · not a walking, floor-plan or evacuation map.</p></div><span className="ops-pill">{pins.length} mapped {pins.length===1?"building":"buildings"}</span></div>
-    {referenceBuildings.length>0?<div className="ops-map-frame">
+    {referenceBuildings.length>0?<div className="ops-map-frame" data-dock-below={pins.some(p => p.point.y > 78)}>
       <div className="ops-map-stage" data-image-loading={!imageReady&&!imageError} aria-busy={!imageReady&&!imageError}>
         {!imageReady&&!imageError&&<span className="ops-skeleton-block ops-map-image-skeleton" aria-hidden="true"/>}
         {imageError?<p className="ops-empty">The aerial reference could not be loaded. Use the building list below.</p>:<img src={aerial} width={1376} height={768} draggable={false} alt="Aerial view of QCU San Bartolome Campus" onLoad={()=>setImageReady(true)} onError={()=>{setImageReady(false);setImageError(true);}}/>}
+        {imageReady && <span className="map-spotlight" aria-hidden="true" data-active={!!activePin}
+          style={{ "--spot-x": (activePin?.point.x ?? 50) + "%", "--spot-y": (activePin?.point.y ?? 50) + "%" } as CSSProperties} />}
         {imageReady&&<div className="ops-map-pins" aria-label="Verified building positions">
           {editing&&!stale&&!disabled&&<div className="ops-map-pick" aria-hidden="true" onClick={e=>{
             const point=pointFromImage(e.clientX,e.clientY,e.currentTarget.getBoundingClientRect());
             if(point)setDraft(old=>old?{...old,x:String(point.x),y:String(point.y),verified:false}:old);
           }}/>}
-          {pins.map(({building:b,point})=><button key={b.id} type="button" className="ops-map-pin" data-map-pin={b.id} style={{left:point.x+"%",top:point.y+"%"}} aria-label={"Select mapped building "+b.name} aria-pressed={selected===b.id} title={b.name} data-label-side={point.y>75?"above":"below"} data-label-align={point.x<18?"left":point.x>82?"right":"center"} disabled={!!editing} onClick={()=>select(b.id)}><BuildingIcon/><span className="ops-map-pin-label" aria-hidden="true"><strong>{b.name}</strong><small>{floorSummary(buildingFloorLevels(snapshot,b))}</small></span></button>)}
+          {pins.map(({ building, point, reference, levels, roomCount, available }, index) => {
+            const active = activePin?.building.id === building.id;
+            const floorsText = floorSummary(levels);
+            const above = point.y >= 42;
+            const offset = point.x < 32 ? 22 : point.x > 68 ? 78 : 50;
+            return (
+              <button key={building.id} type="button" data-map-pin={building.id}
+                className={`ops-map-pin campus-pin place-${above ? "above" : "below"} ${active ? "is-hovered" : activePin ? "is-dimmed" : ""}`}
+                style={{ left: point.x + "%", top: point.y + "%", "--i": index,
+                  "--anchor-x": point.x + "cqw", "--card-offset": offset / 100 } as CSSProperties}
+                aria-label={"Select mapped building " + building.name} aria-pressed={selected === building.id}
+                aria-describedby={active ? "campus-preview-description" : undefined}
+                disabled={!!editing} {...previewEvents(building.id)} onClick={() => explore(building.id)}>
+                <span className="ops-pin-origin">
+                  <span className="campus-pin-beacon">
+                    <span className="campus-pin-pulse" aria-hidden="true" />
+                    <BuildingIcon /><em>{building.code}</em>
+                  </span>
+                  <span className="campus-pin-label ops-map-pin-label" aria-hidden="true" data-above={point.y > 75}
+                    data-align={point.x < 15 ? "left" : point.x > 85 ? "right" : "center"}>
+                    <b>{building.name}</b><small>{floorsText}</small>
+                  </span>
+                  <CampusPinCard name={building.name} category={reference?.buildingType ?? building.campus_name}
+                    photo={reference?.photo} summary={reference?.summary} floors={floorsText}
+                    rooms={roomCount} available={available}
+                    arrow={<span aria-hidden="true">→</span>} />
+                </span>
+              </button>
+            );
+          })}
           {preview&&<span className="ops-map-preview" aria-hidden="true" style={{left:preview.x+"%",top:preview.y+"%"}}>+</span>}
         </div>}
       </div>
+      {imageReady && !editing && pins.length > 0 && (
+        <nav className="map-building-dock ops-map-dock" aria-label="Mapped buildings">
+          {pins.map(({ building, reference, levels }, index) => (
+            <button key={building.id} type="button" data-map-shortcut={building.id}
+              style={{ "--i": index } as CSSProperties}
+              className={activePin?.building.id === building.id ? "is-hovered" : ""}
+              aria-label={"Explore floors in " + building.name} aria-pressed={selected === building.id}
+              {...previewEvents(building.id)} onClick={() => explore(building.id)}>
+              <BuildingPhoto src={reference?.photo} />
+              <span><b>{building.code}</b>{levels.length > 0 && <small>{levels.length}F</small>}</span>
+            </button>
+          ))}
+        </nav>
+      )}
+      {activePin && <span id="campus-preview-description" className="sr-only">
+        {floorSummary(activePin.levels)}. {activePin.roomCount} registered rooms.
+        {activePin.available !== null ? activePin.available + " available for the selected time." : "Availability unconfirmed."}
+        Activate to explore floors.
+      </span>}
       {!pins.length&&<p className="ops-muted">No verified positions yet. Select a registered building from the list.</p>}
     </div>:<p className="ops-empty">No active buildings are registered under San Bartolome Campus. Other campus records remain in the directory below.</p>}
     <div className="ops-map-body">
@@ -74,7 +164,7 @@ export function CampusMap({snapshot,role,fresh,disabled,interval,renderRoom,time
           </button>;
         }):<p className="ops-empty">{buildings.length?"No matching buildings.":"No active campus inventory."}</p>}</div>
       </section>
-      <section className="ops-map-details" aria-label="Selected building">
+      <section ref={detailsRef} tabIndex={-1} className="ops-map-details" aria-label="Selected building">
         {current?<><header><h3>{current.code} · {current.name}</h3><p className="ops-muted">{current.campus_name}{role==="admin"?(currentPoint&&current.map_verified_at?" · Position verified "+formatCampusTime(current.map_verified_at)+" PHT":" · No map pin"):""}</p></header>
           {role==="admin"&&isReferenceCampus(current.campus_name)&&<div className="ops-actions">
             <button type="button" className={button} data-map-edit disabled={disabled||!fresh||!supportsMapEditing(current)||!imageReady} onClick={()=>edit(current)}>{currentPoint?"Correct or re-verify position":"Verify map position"}</button>

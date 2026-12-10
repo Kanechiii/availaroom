@@ -668,6 +668,38 @@ try{
     await setViewport(1440,900);
     await openOperations(role,"map-reference");await navOps(index);
     await waitFor(()=>execute(()=>{const img=document.querySelector(".ops-map-stage > img");return !!img&&img.complete&&img.naturalWidth>0&&document.querySelectorAll(".ops-map-pin").length===4;}),role+" complete campus map");
+    if (role === "student") {
+      const pin = '[data-map-pin="' + reviewedPins[0].id + '"]';
+      const shortcut = '[data-map-shortcut="' + reviewedPins[1].id + '"]';
+      await execute(() => document.querySelector(".ops-map-stage").scrollIntoView({block:"center",behavior:"instant"}));
+      async function moveOver(selector, x = 0, y = 0) {
+        const element = await wd("/element", "POST", {using:"css selector", value:selector});
+        await wd("/actions", "POST", {actions:[{type:"pointer", id:"map-mouse", parameters:{pointerType:"mouse"},
+          actions:[{type:"pointerMove", origin:element, x, y, duration:100}]}]});
+      }
+      await moveOver(pin + " .ops-map-pin-label");
+      await waitFor(() => execute(s => {
+        const card = document.querySelector(s + " .campus-pin-card");
+        return card.getBoundingClientRect().width > 0 && getComputedStyle(card).opacity === "1" && card.textContent.includes("New Academic Building");
+      }, pin), "Building label opens its photo preview");
+      assert.equal(await present('.map-spotlight[data-active="true"]'), true);
+      assert.equal(await execute(() => document.querySelectorAll(".ops-map-pin.is-dimmed").length), 3);
+      await moveOver(pin + " .campus-pin-cta");
+      assert.equal(await present(pin + ".is-hovered"), true, "Preview stays open across the gap");
+      await click(pin + " .campus-pin-cta");
+      await waitFor(() => hasOpsText(".ops-map-details h3", "New Academic Building"), "Preview opens registered floors");
+      await waitFor(() => execute(() => document.activeElement.matches(".ops-map-details")), "Floor control panel receives focus");
+      await execute(() => document.querySelector(".ops-map-stage").scrollIntoView({block:"center",behavior:"instant"}));
+      await moveOver(shortcut);
+      await waitFor(() => hasOpsText(".ops-map-pin.is-hovered .campus-pin-card", "Belmonte Hall"), "Shortcut previews the matching building");
+      await moveOver(".ops-map-stage > img", 0, -Math.floor(await execute(() => document.querySelector(".ops-map-stage").clientHeight * .4)));
+      await waitFor(async () => !await present(".ops-map-pin.is-hovered"), "Leaving the map restores all labels");
+      await execute(s => document.querySelector(s).focus(), pin);
+      await key("\uE004");
+      await waitFor(() => present(".ops-map-pin:focus-visible.is-hovered"), "Keyboard focus opens preview");
+      await escape();
+      assert.equal(await present(".ops-map-pin.is-hovered"), false, "Escape dismisses preview");
+    }
     const viewports=role==="student"?sizes:[[1440,900],[320,568]];
     for(const [width,height] of viewports){
       await setViewport(width,height);
@@ -688,7 +720,7 @@ try{
           if(pin.style.left!==p.x+"%"||pin.style.top!==p.y+"%")errors.push("Anchor changed "+p.code);
           if(q.width<32||q.height<32||q.left<0||q.right>innerWidth+1)errors.push("Unusable pin "+p.code);
           if(pin.getAttribute("aria-label")!=="Select mapped building "+p.name||pin.disabled)errors.push("Inaccessible pin "+p.code);
-          if(getComputedStyle(pin.querySelector(".ops-map-pin-label")).pointerEvents!=="none")errors.push("Pin label intercepts clicks "+p.code);
+          if(getComputedStyle(pin.querySelector(".ops-map-pin-label")).pointerEvents!=="auto")errors.push("Pin label cannot open preview "+p.code);
         }
         return errors;
       },reviewedPins);

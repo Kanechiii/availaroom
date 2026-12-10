@@ -1,5 +1,6 @@
 // One-time setup: npm install --no-save --package-lock=false playwright
-//                 npx playwright install chromium
+// On macOS or Linux: npx playwright install chromium
+// On Windows: uses the installed Microsoft Edge.
 // Run: node scripts/test-staging-round-one.mjs [YYYY-MM-DD]
 // This writes fictional reservations to the staging test room.
 import assert from "node:assert/strict";
@@ -46,6 +47,7 @@ const status = (article, label) => article.getByText(label, { exact: true });
 async function signIn(chromium, profile, label, account) {
   const context = await chromium.launchPersistentContext(join(profileRoot, profile), {
     headless: false,
+    channel: process.platform === "win32" ? "msedge" : undefined,
   });
   contexts.push(context);
   context.setDefaultTimeout(12_000);

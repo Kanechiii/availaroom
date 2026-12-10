@@ -97,6 +97,7 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
       return result;
     },
     async execute(c){
+      if(caseId==="write-failure"&&c.kind==="submit")throw new Error("Private fixture gateway detail");
       const s=read();
       const stamp=baseTime();
       const owner=role==="student"||role==="instructor";

@@ -71,9 +71,11 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
     if(disable||!s)return;
     const start=manilaInstant(draft.start),end=manilaInstant(draft.end);
     const room=s.rooms.find(r=>r.id===draft.room);
-    if(!room||!roomIsActive(s,room)||!start||!end||Date.parse(start)<=now||Date.parse(end)<=Date.parse(start)||!draft.purpose.trim()){
-      setFormError("Select a room, future start time, later end time and purpose.");return;
-    }
+    if(!room||!roomIsActive(s,room)){setFormError("Choose an active room from the list.");return;}
+    if(!start||Date.parse(start)<=now){setFormError("Choose a future start time in Philippine time.");return;}
+    if(!end||Date.parse(end)<=Date.parse(start)){setFormError("Choose an end time after the start time.");return;}
+    if(!draft.purpose.trim()||draft.purpose.trim().length>500){setFormError("Enter a purpose of 1 to 500 characters.");return;}
+    if(draft.course.trim().length>120){setFormError("Course must be 120 characters or fewer.");return;}
     const payload={p_room_id:room.id,p_starts_at:start,p_ends_at:end,p_course:draft.course.trim(),p_purpose:draft.purpose.trim()};
     const fingerprint=JSON.stringify(payload);
     // A repeat of the same payload keeps the request key even after a
@@ -90,6 +92,9 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
     }
   };
   const activeRooms=useMemo(()=>s?activeRoomList(s):[],[s]);
+  const requestRoom=s?.rooms.find(r=>r.id===draft.room);
+  const requestInterval=parseFutureWindow(draft,now);
+  const requestAvailability=s&&requestRoom&&requestInterval?intervalAvailability(s,requestRoom,requestInterval,fresh):null;
   const filtered=useMemo(()=>s?filterDirectory(s,activeRooms,{query,building,floor,capacity,onlyClear},interval,fresh):[],[s,activeRooms,building,floor,capacity,query,onlyClear,interval?.start,interval?.end,fresh]);
   const page=roomPage(filtered,directoryPage);
   const overview=useMemo(()=>s?directorySummary(s,activeRooms,interval,fresh):null,[s,activeRooms,interval?.start,interval?.end,fresh]);
@@ -172,11 +177,12 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
       </div>;
   return <div className="ops-workspace">
     <div className="page-heading ops-heading"><div><p>{operationTitle[role]}</p><h1>{displayName}</h1><p>Campus rooms and reservations</p></div><div className="heading-actions ops-heading-actions"><span className="ops-sync" data-status={state.status} role="status"><i/>{syncLabel}</span><Action onClick={()=>void store.refresh()} disabled={state.busy||state.status==="offline"}>Refresh</Action></div></div>
-    {state.notice&&<AuthNoticeToast key={state.notice.id} variant={state.notice.variant} message={state.notice.message}/>}
+    {state.notice?.variant==="success"&&<AuthNoticeToast key={state.notice.id} variant="success" message={state.notice.message}/>}
+    {state.notice?.variant==="error"&&<div className="ops-status ops-warning ops-write-feedback"><div role="alert" aria-atomic="true"><strong>{state.notice.recovery==="check-status"?"Check action status":"Action needs attention"}</strong><p>{state.notice.message}</p></div><div className="ops-actions">{(state.notice.recovery==="refresh"||state.notice.recovery==="check-status")&&<Action onClick={()=>void store.refresh()} disabled={state.busy||state.status==="offline"}>Refresh records</Action>}<Action onClick={()=>store.clearNotice()}>Dismiss</Action></div></div>}
     {state.busy&&<p className="ops-status" role="status">Saving and refreshing records…</p>}
     {(state.failure||stale||state.status==="offline")&&<div className="ops-status ops-warning" role="alert">{state.status==="offline"?"You are offline. Changes are disabled.":stale?"The last information is outdated. Refresh before making changes.":errorText(state)}{s?" Last successful snapshot: "+formatCampusTime(s.server_time)+" PHT.":""}</div>}
-    {(state.failure||stale||state.status==="offline"||state.status==="polling")&&<details className="ops-status"><summary>Connection diagnostics</summary><p className="ops-muted">Share these session-only counters with campus support if needed. They contain no account or reservation details.</p><pre className="ops-muted" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(store.diagnostics(),null,2)}</pre></details>}
-    {s&&<p className="ops-updated">Last database snapshot: {formatCampusTime(s.server_time)} PHT · Revision {s.revision}</p>}
+    {(state.failure||stale||state.status==="offline"||state.status==="polling")&&<details className="ops-status"><summary>Connection diagnostics</summary><p className="ops-muted">Session diagnostics for campus support. Revision {s?.revision??"unavailable"}.</p><pre className="ops-muted" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(store.diagnostics(),null,2)}</pre></details>}
+    {s&&<p className="ops-updated">Last updated: {formatCampusTime(s.server_time)} PHT</p>}
     {!s?<Panel title={state.status==="connecting"?"Loading campus records":"Room information unavailable"}><Empty>{state.status==="connecting"?"Retrieving your authorized records.":"Room information is unavailable. Refresh or contact campus support."}</Empty></Panel>:
     <>
     {nav==="reports"&&role==="admin"&&<ReportsPage snapshot={s} now={now} fresh={fresh&&!state.busy} store={store}/>}
@@ -196,14 +202,14 @@ export function OperationsContent({role,nav,onNav,store,state,now,writable,displ
       {filtered.length?<div className="ops-room-grid">{page.items.map(renderRoom)}</div>:<Empty>{activeRooms.length?"No rooms match your filters.":"No active rooms are registered."}</Empty>}
     </Panel>}
     {nav==="request"&&owner&&<Panel title={role==="instructor"?"Request academic booking":"Request a room"} description="All times are Philippine time (Asia/Manila). A pending request does not reserve a room; an administrator must approve it.">
-      <form className="ops-form" onSubmit={e=>void submit(e)}>
-        <label>Room<select required value={draft.room} onChange={e=>updateDraft("room",e.target.value)}><option value="">Select room</option>{s.rooms.filter(r=>roomIsActive(s,r)).map(r=><option key={r.id} value={r.id} disabled={s.conditions.some(c=>c.room_id===r.id&&c.state==="restricted")}>{r.code} · {r.name} · {s.buildings.find(b=>b.id===r.building_id)?.name}</option>)}</select></label>
-        <div className="ops-two"><label>Start date and time<input type="datetime-local" required value={draft.start} onChange={e=>updateDraft("start",e.target.value)}/></label><label>End date and time<input type="datetime-local" required value={draft.end} onChange={e=>updateDraft("end",e.target.value)}/></label></div>
-        <label>Course (optional)<input maxLength={120} value={draft.course} onChange={e=>updateDraft("course",e.target.value)}/></label>
-        <label>Purpose<textarea required maxLength={500} rows={3} value={draft.purpose} onChange={e=>updateDraft("purpose",e.target.value)}/></label>
+      <form className="ops-form" aria-busy={state.busy} onSubmit={e=>void submit(e)}>
+        <label>Room<select required disabled={state.busy} value={draft.room} onChange={e=>updateDraft("room",e.target.value)}><option value="">Select room</option>{activeRooms.map(r=><option key={r.id} value={r.id} disabled={s.conditions.some(c=>c.room_id===r.id&&c.state==="restricted")}>{r.code} · {r.name} · {s.buildings.find(b=>b.id===r.building_id)?.name}</option>)}</select></label>
+        <div className="ops-two"><label>Start date and time<input type="datetime-local" required disabled={state.busy} value={draft.start} onChange={e=>updateDraft("start",e.target.value)}/></label><label>End date and time<input type="datetime-local" required disabled={state.busy} value={draft.end} onChange={e=>updateDraft("end",e.target.value)}/></label></div>
+        <label>Course (optional)<input maxLength={120} disabled={state.busy} value={draft.course} onChange={e=>updateDraft("course",e.target.value)}/></label>
+        <label>Purpose<textarea required maxLength={500} rows={3} disabled={state.busy} value={draft.purpose} onChange={e=>updateDraft("purpose",e.target.value)}/></label>
         {formError&&<p className="ops-reason" role="alert">{formError}</p>}
-        {draft.room&&manilaInstant(draft.start)&&manilaInstant(draft.end)&&roomConflict(s,draft.room,manilaInstant(draft.start)!,manilaInstant(draft.end)!)&&<p className="ops-reason">An approved booking overlaps this interval.</p>}
-        <button className="btn btn-primary ops-action" type="submit" disabled={disable||!s.rooms.some(r=>roomIsActive(s,r))}>Submit reservation request</button>
+        {requestAvailability!==null&&<div className="ops-slot-summary ops-request-preview" data-availability={requestAvailability} role="status"><strong>Requested time slot</strong><p>{requestAvailability==="clear"?"No approved conflict. Submit for administrator review.":requestAvailability==="conflict"?"An approved booking overlaps this interval.":requestAvailability==="restricted"?"This room has a safety restriction. Choose another room.":"Current availability is unconfirmed. Refresh room information."}</p></div>}
+        <button className="btn btn-primary ops-action" type="submit" disabled={disable||!activeRooms.length}>{state.busy?"Submitting…":"Submit reservation request"}</button>
       </form>
     </Panel>}
     {nav==="reservations"&&owner&&<Panel title={role==="instructor"?"My academic bookings":"My reservations"} description="See your own requests, approvals and release status.">

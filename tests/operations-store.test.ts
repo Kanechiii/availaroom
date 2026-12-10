@@ -117,6 +117,48 @@ describe("role-scoped realtime operations store",()=>{
     expect(store.getSnapshot().snapshot?.revision).toBe(2);
     expect(store.getSnapshot().notice?.variant).toBe("success");store.stop();
   });
+  it("distinguishes confirmed writes from an unavailable follow-up snapshot",async()=>{
+    const f=fake(),store=new OperationsStore(f.gateway,"security");await ready(store);
+    const read=deferred<Snapshot>();
+    vi.mocked(f.gateway.snapshot).mockReturnValueOnce(read.promise);
+    const pending=store.mutate(command);
+    await vi.waitFor(()=>expect(f.gateway.execute).toHaveBeenCalledOnce());
+    expect(store.getSnapshot().busy).toBe(true);
+    expect(store.getSnapshot().notice).toBeNull();
+    read.reject(new Error("private refresh failure"));
+    expect(await pending).toBe(true);
+    expect(store.getSnapshot().notice).toMatchObject({variant:"success",message:"Saved to the database, but the latest records could not be loaded. Refresh before continuing."});
+    expect(store.canWrite()).toBe(false);
+    await store.refresh();expect(store.canWrite()).toBe(true);
+    expect(f.gateway.execute).toHaveBeenCalledOnce();
+    store.stop();
+  });
+  it("does not repopulate records from a read started before a report authorization denial",async()=>{
+    const f=fake(),store=new OperationsStore(f.gateway,"admin");await ready(store);
+    const read=deferred<Snapshot>();
+    vi.mocked(f.gateway.snapshot).mockReturnValueOnce(read.promise);
+    const pending=store.refresh();await Promise.resolve();
+    f.gateway.report=vi.fn().mockRejectedValue({code:"42501"});
+    await expect(store.loadReport({p_start:"2026-12-08",p_end:"2026-12-09",p_building_id:null})).rejects.toMatchObject({code:"42501"});
+    expect(store.getSnapshot().snapshot).toBeNull();
+    read.resolve(makeSnapshot(99));await pending;
+    expect(store.getSnapshot().snapshot).toBeNull();
+    expect(store.diagnostics().discardedSnapshots).toBe(1);
+    expect(store.canWrite()).toBe(false);
+    vi.mocked(f.gateway.snapshot).mockResolvedValue(makeSnapshot(2));await store.refresh();
+    expect(store.getSnapshot().snapshot?.revision).toBe(2);
+    store.stop();
+  });
+  it("ignores obsolete report denials after a successful reconnect",async()=>{
+    const f=fake(),store=new OperationsStore(f.gateway,"admin");await ready(store);
+    const report=deferred<never>();f.gateway.report=vi.fn().mockReturnValue(report.promise);
+    const pending=store.loadReport({p_start:"2026-12-08",p_end:"2026-12-09",p_building_id:null});
+    const result=expect(pending).rejects.toThrow("Obsolete report response");
+    store.setOnline(false);store.setOnline(true);await store.refresh();
+    report.reject({code:"42501",message:"obsolete denial"});await result;
+    expect(store.getSnapshot().snapshot).not.toBeNull();
+    expect(store.canWrite()).toBe(true);store.stop();
+  });
   it("refreshes an ambiguous write without retrying it or showing success",async()=>{
     const f=fake(),store=new OperationsStore(f.gateway,"security");await ready(store);
     vi.mocked(f.gateway.execute).mockRejectedValueOnce(new Error("secret connection failure"));
@@ -124,8 +166,11 @@ describe("role-scoped realtime operations store",()=>{
     expect(await store.mutate(command)).toBe(false);
     expect(f.gateway.execute).toHaveBeenCalledTimes(1);
     expect(store.getSnapshot().notice?.message).toContain("could not be confirmed");
+    expect(store.getSnapshot().notice?.recovery).toBe("check-status");
     expect(store.getSnapshot().notice?.message).not.toContain("secret");
-    expect(store.getSnapshot().snapshot?.revision).toBe(2);store.stop();
+    expect(store.getSnapshot().snapshot?.revision).toBe(2);
+    await store.refresh();expect(store.getSnapshot().notice?.variant).toBe("error");
+    expect(f.gateway.execute).toHaveBeenCalledOnce();store.clearNotice();expect(store.getSnapshot().notice).toBeNull();store.stop();
   });
   it("blocks offline and expired snapshots and recovers on reconnection",async()=>{
     let now=0;const f=fake(),store=new OperationsStore(f.gateway,"security",()=>now);await ready(store);

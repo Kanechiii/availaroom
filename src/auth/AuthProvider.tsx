@@ -53,7 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       if (!reconnect && Date.now() - lastCheck < 30_000) return;
       lastCheck = Date.now();
-      void store.refreshAccess();
+      void store.refreshAccess(true);
     };
     window.addEventListener("focus", recheck);
     window.addEventListener("online", recheck);

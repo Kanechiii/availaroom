@@ -11,6 +11,13 @@ describe("staging build isolation", () => {
   it("accepts explicitly distinct refs and matching HTTPS URLs", () => {
     expect(assertStagingConfig(env, operator).callbackUrl).toBe(app + "auth/callback");
   });
+  it("accepts the approved primary address only when both app settings match", () => {
+    const primary = "https://availaroom.vercel.app/";
+    const pub = { ...env, VITE_APP_URL: primary };
+    const op = { ...operator, AVAILAROOM_STAGING_APP_URL: primary };
+    expect(assertStagingConfig(pub, op).callbackUrl).toBe(primary + "auth/callback");
+    expect(() => assertStagingConfig(pub, operator)).toThrow("Staging build blocked:");
+  });
   const invalid: Array<[Record<string, string>, Record<string, string>]> = [
     [{}, operator],
     [env, {}],

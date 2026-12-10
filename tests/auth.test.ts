@@ -422,7 +422,7 @@ describe("dashboard transitions and profile names", () => {
     await store.start();
     browser.online.mockReturnValue(false);
     gateway.getUser.mockClear();
-    await store.refreshAccess();
+    await store.refreshAccess(true);
     expect(gateway.getUser).not.toHaveBeenCalled();
     expect(store.getSnapshot()).toMatchObject({status:"active",role:"student"});
     browser.online.mockReturnValue(true);

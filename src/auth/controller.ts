@@ -68,7 +68,7 @@ export class AuthController {
           (this.state.status === "mfa-required" && event === "TOKEN_REFRESHED")) return;
       if (this.refreshTimer) clearTimeout(this.refreshTimer);
       this.refreshTimer = setTimeout(() => {
-        void this.refreshAccess();
+        void this.refreshAccess(true);
       }, 0);
     });
     try {
@@ -93,12 +93,12 @@ export class AuthController {
     }
   }
 
-  refreshAccess = async (): Promise<void> => {
+  refreshAccess = async (background = false): Promise<void> => {
     if (!this.gateway || this.locallySignedOut) return;
     // Offline operations are already read-only. Do not abandon a verified
     // session just because a background auth refresh cannot reach the server.
     // SIGNED_OUT still clears access immediately; reconnect rechecks access.
-    if (this.state.status === "active" && this.browser.online?.() === false) return;
+    if (background && this.state.status === "active" && this.browser.online?.() === false) return;
     const version = ++this.epoch;
     const previousUserId = this.state.user?.id;
     const keepActiveUi = this.state.status === "active" && !!previousUserId && !!this.state.role;

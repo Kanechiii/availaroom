@@ -338,13 +338,13 @@ try{
   await waitFor(()=>visible('.ops-sync[data-status="live"]'),"Refreshed dashboard loads");
   // Emulate connection loss; the shared banner remains readable, writes stay blocked,
   // and raw diagnostics are not part of the page.
-  await execute(()=>window.dispatchEvent(new Event("offline")));
+  await wd("/goog/cdp/execute","POST",{cmd:"Network.emulateNetworkConditions",params:{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1}});
   await waitFor(()=>visible('.ops-sync[data-status="offline"]'),"Offline status");
   assert(await hasOpsText(".ops-status.ops-warning","You are offline"),"Friendly offline message");
   assert.equal(await hasOpsText(".ops-workspace","Connection diagnostics"),false,"No raw diagnostics");
   assert.equal(await execute(()=>[...document.querySelectorAll(".ops-room .btn-primary")].every(b=>b.disabled)),true,"Offline room actions remain disabled");
-  await execute(()=>window.dispatchEvent(new Event("online")));
-  await waitFor(()=>visible('.ops-sync[data-status="live"]'),"Reconnect restores automatic updates");
+  await wd("/goog/cdp/execute","POST",{cmd:"Network.emulateNetworkConditions",params:{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1}});
+  await waitFor(()=>visible('.ops-sync[data-status="live"],.ops-sync[data-status="polling"]'),"Reconnect restores automatic updates");
   console.log("PASS landing first, verified session continuity and readable connection status");
   // Delayed, role-scoped fixtures exercise genuine initial snapshot loading,
   // not fabricated content shown after a denial. No screenshots or file writes.

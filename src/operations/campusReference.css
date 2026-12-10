@@ -1,0 +1,75 @@
+/* Original refined-map styles live in index.css. These additions are
+   scoped to the restored reference explorer and its real room cards. */
+.campus-reference-explorer { min-width:0; width:100%; }
+.campus-reference-explorer .reference-map-note {
+  margin:0; padding:9px 16px; font-size:12px; line-height:1.5;
+  color:var(--muted); background:var(--card); border-bottom:1px solid var(--line);
+}
+.campus-reference-explorer .map-search-box input {
+  min-width:0; width:100%; padding:0; min-height:40px; background:transparent;
+  border:0; box-shadow:none;
+}
+.campus-reference-explorer .fp-room.unconfirmed .fp-room-shape {fill:var(--fp-floor);}
+.campus-reference-explorer .fp-room.unconfirmed .fp-room-tint {stroke:var(--fp-wall);}
+.campus-reference-explorer .fp-room.unconfirmed text {fill:var(--fp-zone-text);}
+.campus-reference-explorer .fp-legend i.reference-unconfirmed {background:var(--fp-floor);border:1px solid var(--fp-wall);}
+.campus-reference-explorer .reference-plan .fp-viewport svg {min-width:0;}
+.campus-reference-explorer .reference-live-rooms {
+  display:flex; flex-direction:column; align-items:stretch; gap:12px;
+  min-width:0; padding:12px; overflow:auto;
+}
+.campus-reference-explorer .reference-live-rooms > div {min-width:0;display:grid;gap:6px;}
+/* The old compact demo rows must not flatten the real OperationsContent
+   cards or their permission-checked action controls. */
+.campus-reference-explorer .reference-live-rooms article.ops-room {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:10px; margin:0;
+  padding:12px; border:1px solid var(--line); border-radius:var(--radius-md);
+  background:var(--card); min-width:0; overflow-wrap:anywhere; cursor:default;
+}
+.campus-reference-explorer .reference-live-rooms .ops-room h3 {
+  font-size:15px; line-height:1.35; white-space:normal; overflow-wrap:anywhere;
+}
+.campus-reference-explorer .reference-live-rooms .ops-row-head {
+  align-items:start; flex-wrap:wrap; gap:6px;
+}
+.campus-reference-explorer .reference-live-rooms .ops-room button {
+  width:auto; max-width:100%; height:auto; min-height:44px; padding:8px 12px;
+  white-space:normal; line-height:1.35;
+}
+.campus-reference-explorer .reference-live-rooms .ops-room .ops-actions {flex-wrap:wrap;}
+.campus-reference-explorer .reference-live-rooms .reference-locate {
+  justify-self:start; min-height:44px; font-size:12px; white-space:normal;
+}
+.campus-reference-explorer .reference-room-selected .ops-room {
+  outline:2px solid var(--fp-select); outline-offset:-2px;
+}
+.ops-registered-map {
+  min-width:0; border:1px solid var(--line); border-radius:var(--radius-md);
+  padding:12px; background:var(--card);
+}
+.ops-registered-map > summary {
+  cursor:pointer; font-weight:700; min-height:44px; padding:10px 4px;
+  overflow-wrap:anywhere;
+}
+.ops-registered-map[open] > :not(summary) {margin-top:12px;}
+.campus-reference-explorer .stack-floor-rail {max-height:calc(100% - 52px);overflow:auto;}
+.campus-reference-explorer .fp-floor-switcher {flex-wrap:wrap;}
+.campus-reference-explorer .map-search-result-item {min-width:0;overflow-wrap:anywhere;}
+.campus-reference-explorer .plan-layout-grid > * {min-width:0;}
+@media (max-width: 1100px) {
+  .campus-reference-explorer .plan-layout-grid {grid-template-columns:minmax(0,1fr);}
+  .campus-reference-explorer .mini-floor-stack .mini-stack-list {max-width:100%;overflow:auto;}
+  .campus-reference-explorer .floor-room-panel {max-height:none;}
+}
+@media (max-width: 560px) {
+  .campus-reference-explorer .map-topbar-controls {flex-wrap:wrap;}
+  .campus-reference-explorer .map-search-box {min-width:0;}
+  .campus-reference-explorer .reference-map-note {padding:8px 12px;}
+  .campus-reference-explorer .fp-legend {max-width:calc(100% - 100px);}
+}
+@media (prefers-reduced-motion: reduce) {
+  .campus-reference-explorer .map-backdrop,
+  .campus-reference-explorer .campus-pin,
+  .campus-reference-explorer .iso-floor {transition:none!important;}
+  .campus-reference-explorer .campus-pin-pulse {animation:none!important;}
+}

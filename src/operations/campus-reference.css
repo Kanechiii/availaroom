@@ -155,3 +155,56 @@
   .ops-review-filters { grid-template-columns:minmax(0,1fr); }
   .ops-review-filters > p { justify-self:start; margin:0; }
 }
+
+.ops-floor-explorer { display:grid; gap:12px; min-width:0; }
+.ops-floor-explorer > button { justify-self:start; }
+.ops-floor-overview { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); align-items:center; gap:18px; background-size:cover; background-position:center; padding:clamp(14px,3vw,36px); border-radius:16px; }
+.ops-floor-stack { display:grid; padding-block:22px; }
+.ops-floor-stack button { display:flex; align-items:center; position:relative; min-height:44px; background:none; border:0; color:white; cursor:pointer; }
+.ops-floor-cutaway { flex:1; position:relative; height:44px; pointer-events:none; }
+.ops-floor-cutaway svg { position:absolute; width:100%; height:90px; inset:auto 0 -16px; }
+.ops-floor-cutaway text { display:none; }
+.ops-floor-stack b { background:#201b39; border-radius:12px; padding:4px 8px; z-index:1; }
+.ops-floor-stack button:is(:hover,:focus-visible,[aria-pressed=true]) .ops-floor-cutaway { filter:brightness(1.4) drop-shadow(0 0 5px #e0b85c); }
+.ops-floor-inspector { display:grid; gap:8px; padding:16px; background:var(--card); border-radius:14px; }
+.ops-floor-explorer .ops-floor-plan { position:relative; inset:auto; display:grid; gap:10px; width:100%; min-width:0; height:auto; }
+.ops-floor-plan .fp-canvas { height:clamp(340px,46vw,580px); }
+.ops-floor-plan .fp-room.restricted .fp-room-shape { fill:var(--fp-occupied); stroke:var(--fp-occupied-line); }
+.ops-floor-plan .fp-room.unconfirmed .fp-room-shape { fill:var(--fp-zone); }
+@media(max-width:700px) { .ops-floor-overview { grid-template-columns:minmax(0,1fr); } .ops-floor-plan .fp-legend { position:static; flex-wrap:wrap; } }
+
+.ops-plan-switcher { display:flex; flex-wrap:wrap; gap:4px; }
+.ops-plan-switcher button { min-height:40px; min-width:40px; }
+
+.ops-floor-explorer { container-type:inline-size; }
+.ops-plan-workspace { display:grid; grid-template-columns:70px minmax(0,1fr) minmax(205px,33%); gap:10px; align-items:stretch; }
+.ops-plan-workspace .mini-floor-stack { position:static; width:100%; padding:14px 2px; z-index:auto; }
+.ops-plan-workspace .mini-floor { width:60px; }
+.ops-plan-center,.ops-plan-panel { min-width:0; padding:12px; background:var(--card); border:1px solid var(--line); border-radius:14px; }
+.ops-plan-center { display:flex; flex-direction:column; gap:8px; }
+.ops-plan-center .fp-stage-head,.ops-plan-panel > header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; }
+.ops-plan-center .ops-plan-switcher button { min-width:30px; min-height:32px; }
+.ops-plan-center .ops-floor-plan { flex:1; }
+.ops-plan-panel { display:flex; flex-direction:column; gap:10px; max-height:clamp(430px,55vw,690px); }
+.ops-plan-panel figure { position:relative; margin:0; overflow:hidden; min-height:72px; flex:none; border-radius:9px; background:#252038; }
+.ops-plan-panel figure img { display:block; width:100%; height:clamp(72px,8vw,112px); object-fit:cover; }
+.ops-plan-panel figcaption { position:absolute; inset:auto 0 0; background:linear-gradient(transparent,#151023ed); color:white; padding:15px 10px 6px; font-size:12px; }
+.ops-plan-rooms { overflow:auto; display:grid; gap:8px; min-height:0; }
+.ops-plan-room { --status:#637083; padding:9px; border:1px solid var(--line); border-radius:10px; }
+.ops-plan-room[data-status=clear] { --status:#188052; }
+.ops-plan-room[data-status=restricted] { --status:#ad3049; }
+.ops-plan-room[data-status=conflict] { --status:#98700e; }
+.ops-plan-room-head { padding-left:8px; border-left:3px solid var(--status); display:flex; align-items:center; justify-content:space-between; gap:4px; }
+.ops-plan-room-head > button { background:transparent; color:var(--ink); border:0; min-height:38px; text-align:left; font-weight:700; overflow-wrap:anywhere; }
+.ops-plan-room-head > div { display:grid; justify-items:end; gap:4px; }
+.ops-plan-badge,.ops-plan-reserve { font-size:11px; border-radius:20px; padding:4px 8px; }
+.ops-plan-badge { background:color-mix(in srgb,var(--status) 15%,var(--card)); color:var(--ink); }
+.ops-plan-badge::before { content:""; display:inline-block; border-radius:50%; width:6px; height:6px; background:var(--status); margin-right:4px; }
+.ops-plan-reserve { border:0; background:#690c27; color:white; font-weight:700; }
+.ops-plan-room .ops-room { margin-top:8px; }
+@container (max-width:740px) {
+  .ops-plan-workspace { grid-template-columns:minmax(0,1fr); }
+  .ops-plan-workspace .mini-floor-stack { display:none; }
+  .ops-plan-panel { max-height:none; }
+  .ops-plan-center,.ops-plan-panel { padding:8px; }
+}

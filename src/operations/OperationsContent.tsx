@@ -6,7 +6,7 @@ import { MAX_SNAPSHOT_AGE, type OperationsStore, type OperationsState } from "./
 import { approvedIntervals, duplicateBuilding, duplicateRoom, intervalAvailability, nextRequestWindow, parseFutureWindow } from "./availability";
 import { activeRoomList, directorySummary, filterDirectory, roomPage } from "./browse";
 import { InventoryRegistry } from "./InventoryRegistry";
-import { CampusMap } from "./CampusMap";
+import { CampusMap, type BuildingViewComponent } from "./CampusMap";
 import { AcademicSchedule } from "./AcademicSchedule";
 import { RelocationPage } from "./RelocationPage";
 import { NotificationPage } from "./NotificationPage";
@@ -19,7 +19,7 @@ import "./campus-reference.css";
 import { DashboardSkeleton } from "./Skeletons";
 
 export const operationTitle:Record<AppRole,string>={student:"Student reservations",instructor:"Academic reservations",security:"Campus verification",admin:"Reservation operations"};
-type Props={role:AppRole;nav:string;pageTitle:string;onNav:(id:string)=>void;store:OperationsStore;state:OperationsState;now:number;writable:boolean;displayName:string};
+type Props={BuildingView:BuildingViewComponent;role:AppRole;nav:string;pageTitle:string;onNav:(id:string)=>void;store:OperationsStore;state:OperationsState;now:number;writable:boolean;displayName:string};
 function Panel({title,description,children}:{title:string;description?:string;children:ReactNode}){
   return <section className="ops-panel"><header><h2>{title}</h2>{description&&<p>{description}</p>}</header>{children}</section>;
 }
@@ -34,7 +34,7 @@ const timeRange=(r:Task)=>formatCampusTime(r.starts_at)+" – "+formatCampusTime
 const errorText=(s:OperationsState)=>s.failure?.message??"Room information is unavailable.";
 const statusKind=(label:string)=>label==="Safety restricted"||label==="Rejected"?"danger":label==="Verified occupied"||label==="Observation outdated"||label==="Release proposed"||label==="Pending"?"warning":label==="Verified vacant"||label==="Approved"||label==="Released"?"positive":"neutral";
 
-export function OperationsContent({role,nav,pageTitle,onNav,store,state,now,writable,displayName}:Props){
+export function OperationsContent({BuildingView,role,nav,pageTitle,onNav,store,state,now,writable,displayName}:Props){
   const s=state.snapshot;
   const owner=role==="student"||role==="instructor";
   const [query,setQuery]=useState("");
@@ -192,7 +192,7 @@ export function OperationsContent({role,nav,pageTitle,onNav,store,state,now,writ
     {nav==="reports"&&role==="admin"&&<ReportsPage snapshot={s} now={now} fresh={fresh&&!state.busy} store={store}/>}
     {nav==="notifications"&&<NotificationPage snapshot={s} role={role} now={now} disabled={disable} store={store} onNav={onNav} confirm={showConfirm}/>}
     {nav==="relocations"&&<RelocationPage snapshot={s} role={role} now={now} disabled={disable} store={store} confirm={showConfirm}/>}
-    {nav==="map"&&<CampusMap initialRoomId={mapRoomId} snapshot={s} role={role} fresh={fresh} disabled={disable} interval={interval} renderRoom={renderRoom} timeControls={timeControls} confirm={showConfirm}/>}
+    {nav==="map"&&<CampusMap reserve={owner ? chooseRoom : undefined} BuildingView={BuildingView} initialRoomId={mapRoomId} snapshot={s} role={role} fresh={fresh} disabled={disable} interval={interval} renderRoom={renderRoom} timeControls={timeControls} confirm={showConfirm}/>}
     {nav==="directory"&&<Panel title="Campus directory" description="Find rooms by building, floor, capacity and requested time.">
       {overview&&<><dl className="ops-directory-overview" aria-label="Campus inventory summary"><div><dt>Active buildings</dt><dd>{overview.buildings}</dd></div><div><dt>Registered rooms</dt><dd>{overview.rooms}</dd></div><div><dt>No approved conflict</dt><dd>{overview.clear??"—"}</dd></div><div><dt>Safety restrictions</dt><dd>{overview.restricted??"—"}</dd></div></dl><p className="ops-muted">{fresh?"Room observations expire after 15 minutes. Availability is based on approved bookings and recorded restrictions.":"Inventory counts are last known; current availability is unavailable."}</p></>}
       {timeControls}

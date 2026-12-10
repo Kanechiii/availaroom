@@ -1,14 +1,15 @@
 import { useState, type FormEvent, type ReactNode } from "react";
+import { CampusReferenceExplorer } from "./CampusReferenceExplorer";
 import type { AppRole } from "../auth/types";
 import aerial from "../assets/qcu-campus-drone-map.jpg";
 import { formatCampusTime, isReferenceCampus, type Building, type Command, type Room, type Snapshot } from "./model";
 import { activeBuildings, mapRooms, parsePoint, pointFromImage, supportsMapEditing, verifiedPoint } from "./campusMap";
 import { intervalAvailability, type Interval } from "./availability";
 
-type Props={snapshot:Snapshot;role:AppRole;fresh:boolean;disabled:boolean;interval:Interval|null;renderRoom:(r:Room)=>ReactNode;timeControls:ReactNode;confirm:(command:Command,title:string,description:string)=>void};
+type Props={snapshot:Snapshot;role:AppRole;fresh:boolean;disabled:boolean;interval:Interval|null;renderRoom:(r:Room)=>ReactNode;timeControls:ReactNode;onListView:()=>void;confirm:(command:Command,title:string,description:string)=>void};
 type Draft={id:string;version:number;x:string;y:string;verified:boolean};
 const button="btn btn-ghost ops-action";
-export function CampusMap({snapshot,role,fresh,disabled,interval,renderRoom,timeControls,confirm}:Props){
+export function CampusMap({snapshot,role,fresh,disabled,interval,renderRoom,timeControls,onListView,confirm}:Props){
   const [selected,setSelected]=useState("");
   const [floor,setFloor]=useState("");
   const [query,setQuery]=useState("");
@@ -44,9 +45,13 @@ export function CampusMap({snapshot,role,fresh,disabled,interval,renderRoom,time
   };
   const matches=buildings.filter(b=>[b.code,b.name,b.campus_name].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   return <section className="ops-panel ops-campus-map">
-    <header><h2>Campus map</h2><p>Explore registered buildings and floors. Map pins appear only after administrator verification. Room availability is calculated from the selected reservation interval.</p></header>
+    <header><h2>Campus map</h2><p>Explore the campus reference, building levels and registered rooms. Availability is calculated from the selected reservation interval.</p></header>
     {!fresh&&<p className="ops-status ops-warning">Showing last known locations. Availability cannot be confirmed until the database is refreshed.</p>}
-    <div className="ops-map-heading"><div><h3>San Bartolome aerial reference</h3><p className="ops-muted">Building locations only · not a walking, floor-plan or evacuation map.</p></div><span className="ops-pill">{pins.length} verified {pins.length===1?"pin":"pins"}</span></div>
+    {timeControls}
+    <CampusReferenceExplorer snapshot={snapshot} fresh={fresh} interval={interval} renderRoom={renderRoom} onListView={onListView} onRegisteredSelect={select}/>
+    <details className="ops-registered-map" open={role==="admin"||undefined}>
+      <summary>Registered building locations and inventory{role==="admin"?" · verify map pins":""}</summary>
+    <div className="ops-map-heading"><div><h3>Administrator-verified building positions</h3><p className="ops-muted">These pins are separate from the original campus reference. No location is verified automatically.</p></div><span className="ops-pill">{pins.length} verified {pins.length===1?"pin":"pins"}</span></div>
     {referenceBuildings.length>0?<div className="ops-map-frame">
       <div className="ops-map-stage">
         {imageError?<p className="ops-empty">The aerial reference could not be loaded. Use the building list below.</p>:<img src={aerial} width={1376} height={768} draggable={false} alt="Existing aerial reference of the QCU San Bartolome campus" onLoad={()=>setImageReady(true)} onError={()=>{setImageReady(false);setImageError(true);}}/>}
@@ -75,7 +80,7 @@ export function CampusMap({snapshot,role,fresh,disabled,interval,renderRoom,time
         {current?<><header><h3>{current.code} · {current.name}</h3><p className="ops-muted">{current.campus_name}{currentPoint&&current.map_verified_at?" · Position verified "+formatCampusTime(current.map_verified_at)+" PHT":" · Position not verified"}</p></header>
           {role==="admin"&&isReferenceCampus(current.campus_name)&&<div className="ops-actions">
             <button type="button" className={button} data-map-edit disabled={disabled||!fresh||!supportsMapEditing(current)||!imageReady} onClick={()=>edit(current)}>{currentPoint?"Correct or re-verify position":"Verify map position"}</button>
-            {currentPoint&&<button type="button" className={button} data-map-clear disabled={disabled||!fresh||!supportsMapEditing(current)} onClick={()=>{setDraft(null);confirm({kind:"map-position",id:current.id,version:current.inventory_version!,x:null,y:null,verified:false},"Remove map position?","The building stays in the directory, but no pin is shown until verified again.");}}>Remove pin</button>}
+            {currentPoint&&<button type="button" className={button} data-map-clear disabled={disabled||!fresh||!supportsMapEditing(current)} onClick={()=>{setDraft(null);confirm({kind:"map-position",id:current.id,version:current.inventory_version!,x:null,y:null,verified:false},"Remove map position?","The building stays in the directory. Its verified position is removed; the original reference layer is unaffected.");}}>Remove pin</button>}
           </div>}
           {role==="admin"&&isReferenceCampus(current.campus_name)&&!supportsMapEditing(current)&&<p className="ops-muted">Position editing requires the campus map database migration.</p>}
           {editing&&<form className="ops-form ops-map-editor" onSubmit={save}><h3>Verify image anchor</h3><p className="ops-muted">Click the reference image or enter percentages from its left and top edges. Confirm against an authorized campus source.</p>
@@ -89,7 +94,7 @@ export function CampusMap({snapshot,role,fresh,disabled,interval,renderRoom,time
         </>:<p className="ops-empty">Choose a building pin or a building from the list to view its registered floors and rooms.</p>}
       </section>
     </div>
-    {timeControls}
     {current&&<section className="ops-map-rooms" aria-label="Rooms in selected building"><h3>{floor?"Floor "+floor:"All floors"} · {current.name}</h3>{rooms.length?<div className="ops-room-grid">{rooms.map(renderRoom)}</div>:<p className="ops-empty">No active rooms on the selected floor.</p>}</section>}
+    </details>
   </section>;
 }

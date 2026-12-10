@@ -7,6 +7,7 @@ import { createServer } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { resolve } from "node:path";
+import { mkdir, writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 
 const app = "http://127.0.0.1:4181";
@@ -41,6 +42,15 @@ async function request(path, method="GET", body, timeout=COMMAND_TIMEOUT_MS) {
 }
 const wd=(path,method="GET",body,timeout)=>request("/session/"+session+path,method,body,timeout);
 const execute=(fn,...args)=>wd("/execute/sync","POST",{script:"return ("+fn.toString()+").apply(null,arguments);",args});
+async function authPreview(name){
+  const output=process.env.AVAILAROOM_AUTH_PREVIEW_DIR;
+  if(!output)return;
+  assert(/^(setup|connect|verify|recovery|recovery-loading)-(1440|390)\.png$/.test(name),"Fixed preview filename");
+  assert(await execute(()=>location.origin==="http://127.0.0.1:4181"&&(/fixtureEnrollment=new/.test(location.search)||/fixtureRecovery=1/.test(location.search))),"Only fictional auth fixtures can be captured");
+  await mkdir(output,{recursive:true});
+  const screenshot=await wd("/screenshot");
+  await writeFile(resolve(output,name),Buffer.from(screenshot,"base64"));
+}
 const present=selector=>execute(s=>!!document.querySelector(s),selector);
 const visible=selector=>execute(s=>{
   const e=document.querySelector(s);
@@ -786,7 +796,7 @@ try{
       if(innerHeight>=768&&Math.abs((card.top+card.bottom)-(wrap.top+wrap.bottom-8))>3)errors.push("Login card not centered in available area");
       if(innerHeight>=768&&(card.top<0||card.bottom>innerHeight+1))errors.push("Login card does not fit a normal viewport");
       if(bar.scrollWidth>bar.clientWidth+1)errors.push("Consent text overflows");
-      for(const link of bar.querySelectorAll("button"))if(getComputedStyle(link).textDecorationLine.includes("underline"))errors.push("Policy link underlined");
+      for(const link of bar.querySelectorAll("button"))if(getComputedStyle(link).textDecorationLine.includes("underline")&&!link.matches(":focus-visible"))errors.push("Policy link underlined outside keyboard focus");
       if(document.querySelector(".login-visual,.login-quote,.login-mobile-hero"))errors.push("Obsolete split screen present");
       if(document.querySelectorAll(".auth-campus-photo").length!==3)errors.push("Expected three campus photo layers");
       if(document.querySelector(".login-heading p"))errors.push("Redundant sign-in subtitle");
@@ -808,6 +818,7 @@ try{
       },selector),label+" reachable after scroll");
       await click(selector);
       await waitFor(()=>visible('.login-dialog[role="dialog"]'),label+" dialog");
+      if(selector.includes("login-forgot")||selector.includes("login-help-trigger"))assert.equal(await execute(s=>getComputedStyle(document.querySelector(s)).outlineStyle,selector),"none","Text action has no rectangular outline");
       await delay(250);
       assert.equal(await execute(()=>document.querySelector('.login-dialog[role="dialog"]').getAttribute("aria-label")),label);
       await inspectPanel(".login-dialog");
@@ -911,37 +922,91 @@ try{
   await click(".login-home-link");
   await waitFor(()=>visible(".landing-nav"),"Home safely cancels MFA session");
   console.log("PASS direct MFA entry, automatic factor retry and fail-closed recovery");
-  // First-time enrollment: the local fixture image checks the real QR layout,
-  // never fetches or persists a live authenticator secret.
+  // First-time enrollment uses only fictional QR and setup-key fixtures.
+  await wd("/goog/cdp/execute","POST",{cmd:"Browser.grantPermissions",params:{origin:app,permissions:["clipboardReadWrite","clipboardSanitizedWrite"]}});
   for(const [width,height] of sizes){
     await setViewport(width,height);
     await wd("/url","POST",{url:app+"/?fixtureMfa=required&fixtureEnrollment=new"});
-    await waitFor(()=>execute(()=>document.querySelector(".staff-mfa .login-submit")?.textContent.includes("Set up authenticator")),"enrollment action");
+    await waitFor(()=>execute(()=>document.querySelector('.staff-mfa[data-enrollment-step="1"] .login-submit')?.textContent.includes("Set up authenticator")),"Enrollment step one");
+    await waitForInteractiveTarget(".staff-mfa .login-submit");
+    assert.equal(await present(".mfa-code-input"),false,"No code input before enrollment");
+    assert.equal(await execute(()=>document.querySelectorAll(".mfa-steps li").length),3);
+    if(width===1440||width===390)await authPreview("setup-"+width+".png");
     await click(".staff-mfa .login-submit");
     await waitFor(()=>execute(()=>{const q=document.querySelector(".authenticator-qr");return q?.complete&&q.naturalWidth>0;}),"QR image loaded");
-    await waitForInteractiveTarget(".mfa-manual-key summary");
+    await waitForInteractiveTarget("[data-mfa-continue]");
     const issues=await execute(()=>{
       const q=document.querySelector(".authenticator-qr").getBoundingClientRect();
       const section=document.querySelector(".staff-mfa").getBoundingClientRect();
-      const code=document.querySelector(".mfa-code-control").getBoundingClientRect();
+      const key=document.querySelector(".staff-mfa-key").getBoundingClientRect();
+      const next=document.querySelector("[data-mfa-continue]").getBoundingClientRect();
       const errors=[];
-      const cells=[...document.querySelectorAll(".mfa-code-cell")];
-      if(cells.length!==6||document.querySelectorAll(".mfa-code-input").length!==1)errors.push("Expected six visual cells backed by one input");
-      if(document.querySelectorAll('.mfa-steps [aria-current="step"]').length!==1)errors.push("Incorrect enrollment progress");
+      if(document.querySelectorAll('.mfa-steps [aria-current="step"]').length!==1||document.querySelector('.mfa-steps [aria-current="step"]').textContent!=="2. Connect")errors.push("Incorrect enrollment progress");
       if(Math.abs((q.left+q.right)-(section.left+section.right))>2)errors.push("QR not centered");
-      if(q.width<160||Math.abs(q.width-q.height)>1||q.left<0||q.right>innerWidth+1)errors.push("QR size or bounds");
-      if(code.top<q.bottom||Math.abs((code.left+code.right)-(section.left+section.right))>2)errors.push("Code not below centered QR");
+      if(q.width<150||Math.abs(q.width-q.height)>1||q.left<0||q.right>innerWidth+1)errors.push("QR size or bounds");
+      if(key.top<q.bottom||next.top<key.bottom||key.right>innerWidth+1)errors.push("Key or continue button overlaps");
+      if(document.querySelector(".mfa-code-input,.mfa-manual-key"))errors.push("Obsolete disclosure or premature code input");
       if(document.documentElement.scrollWidth>innerWidth+1)errors.push("Enrollment overflows");
       return errors;
     });
-    assert.deepEqual(issues,[],"Authenticator enrollment at "+width);
-    await click(".mfa-manual-key summary");
-    await waitForInteractiveTarget(".mfa-manual-key summary");
-    assert(await visible(".staff-mfa-key"),"Manual setup key available");
-    await click(".mfa-manual-key summary");
-    assert.equal(await visible(".staff-mfa-key"),false,"Manual key can be hidden");
-    console.log("PASS centered authenticator enrollment at "+width+"x"+height);
+    assert.deepEqual(issues,[],"Authenticator connection at "+width);
+    if(width===1440||width===390)await authPreview("connect-"+width+".png");
+    if(width===1440){
+      await click(".mfa-copy-key");
+      await waitFor(()=>visible('.staff-mfa[data-enrollment-step="3"] .mfa-code-input'),"Successful clipboard action advances to verification");
+    }else{
+      await click("[data-mfa-continue]");
+      await waitFor(()=>visible('.staff-mfa[data-enrollment-step="3"] .mfa-code-input'),"Continue advances to verification");
+    }
+    await waitFor(async()=>!await present(".login-card[data-panel-resizing]"),"Verification panel settled");
+    await delay(350);
+    assert.equal(await present(".authenticator-qr,.staff-mfa-key"),false,"Setup secret is no longer mounted");
+    assert.equal(await execute(()=>document.querySelectorAll(".mfa-code-cell").length),6);
+    assert.equal(await execute(()=>document.querySelectorAll(".mfa-code-input").length),1);
+    assert.equal(await execute(()=>document.querySelector(".staff-mfa .login-submit").disabled),true);
+    assert.equal(await present(".workspace[data-screen]"),false);
+    assert.equal(await execute(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+    if(width===1440||width===390)await authPreview("verify-"+width+".png");
+    await click(".mfa-back-key");
+    await waitFor(()=>visible('.staff-mfa[data-enrollment-step="2"] .staff-mfa-key'),"Back reuses the existing key");
+    assert.equal(await execute(()=>document.querySelector(".staff-mfa-key").textContent),"FICTIONAL-KEY-FOR-LAYOUT-ONLY");
+    console.log("PASS three-step authenticator enrollment at "+width+"x"+height);
   }
+  await setViewport(390,844);
+  await wd("/url","POST",{url:app+"/?fixtureMfa=required&fixtureEnrollment=new&fixtureNoQr=1"});
+  await waitFor(()=>present('.staff-mfa[data-enrollment-step="1"]'),"Manual-only setup");
+  await click(".staff-mfa .login-submit");
+  await waitFor(()=>visible(".staff-mfa-key"),"Manual fallback without QR");
+  assert.equal(await present(".authenticator-qr,.mfa-code-input"),false);
+  await click("[data-mfa-continue]");
+  await waitFor(()=>visible(".mfa-code-input"),"Manual fallback advances");
+  for(const [width,height] of sizes){
+    await setViewport(width,height);
+    await wd("/url","POST",{url:app+"/?fixtureRecovery=1&fixturePending=1"});
+    await waitFor(()=>visible(".login-card-recovery"),"Password recovery form");
+    await waitForInteractiveTarget(".login-card-recovery .login-submit");
+    assert.equal(await execute(()=>document.querySelectorAll(".login-card-recovery > button").length),1,"Only update password action");
+    const bounds=await execute(()=>{const card=document.querySelector(".login-card-recovery").getBoundingClientRect(),button=document.querySelector(".login-card-recovery .login-submit").getBoundingClientRect();return {card:card.toJSON(),button:button.toJSON(),overflow:document.documentElement.scrollWidth>innerWidth+1,headerBottom:document.querySelector(".login-top").getBoundingClientRect().bottom};});
+    assert(!bounds.overflow&&bounds.card.left>=0&&bounds.card.right<=width+1&&bounds.card.top>=bounds.headerBottom-1&&bounds.button.bottom<=bounds.card.bottom+1,"Recovery layout at "+width);
+    await typeValue('.login-card-recovery .login-password-group input',"fictional-password-123");
+    await typeValue('.login-card-recovery > label input[autocomplete="new-password"]',"fictional-password-123");
+    if(width===1440||width===390)await authPreview("recovery-"+width+".png");
+    await click(".login-card-recovery .login-submit");
+    await waitFor(()=>visible('.login-card-recovery .auth-loading-dots'),"Password update three-dot progress");
+    assert.equal(await execute(()=>document.querySelectorAll(".login-card-recovery .auth-loading-dots i").length),3);
+    assert.equal(await execute(()=>document.querySelector(".login-card-recovery .login-submit").disabled),true);
+    if(width===1440||width===390)await authPreview("recovery-loading-"+width+".png");
+    await waitFor(()=>visible(".login-card-recovery .login-inline-error"),"Failed password update remains in form");
+    assert.equal(await execute(()=>document.querySelector(".login-card-recovery .login-submit").disabled),false);
+    assert.equal(await present(".workspace[data-screen]"),false);
+    console.log("PASS password recovery layout and progress at "+width+"x"+height);
+  }
+  await setViewport(1440,900);
+  await wd("/url","POST",{url:app+"/?fixtureRecovery=1"});
+  await waitFor(()=>visible(".login-card-recovery"),"Recovery session before Home");
+  await click(".login-home-link");
+  await waitFor(()=>visible(".landing-nav"),"Home safely ends recovery session");
+  await wd("/goog/cdp/execute","POST",{cmd:"Browser.resetPermissions",params:{}});
   // A real auth notice is simulated without sending mail or changing a password.
   await setViewport(1440,900);
   await wd("/url","POST",{url:app+"/?fixtureNotice=password"});
@@ -1138,7 +1203,7 @@ try{
   assert.equal(await execute(()=>getComputedStyle(document.querySelector(".auth-gradient")).animationName),"none");
   await scrollClick(".login-passkey");
   await waitFor(()=>visible(".login-passkey .auth-loading-dots"),"Reduced-motion loading");
-  assert.equal(await execute(()=>getComputedStyle(document.querySelector(".auth-loading-dots i")).animationName),"none");
+  assert.equal(await execute(()=>getComputedStyle(document.querySelector(".auth-loading-dots i")).animationName),"authDotFade");
   await waitFor(()=>execute(()=>!document.querySelector(".login-passkey").disabled),"Reduced-motion request settles");
   await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[]}});
   console.log("PASS reduced-motion authentication feedback");

@@ -3,6 +3,7 @@ import type { AuthConfig } from "./config";
 import type { Database } from "./database.types";
 import { errorCode } from "./errors";
 import { providerDisplayName } from "./displayName";
+import { authenticatorQrImage } from "./qrImage";
 import type { AuthGateway } from "./types";
 import { createOperationsGateway } from "../operations/gateway";
 import type { OperationsGateway } from "../operations/model";
@@ -91,9 +92,7 @@ export function createAuthGateway(config: AuthConfig): AuthGateway & {operations
       }
       const { data, error } = await client.auth.mfa.enroll({ factorType: "totp", friendlyName: "AvailaRoom authenticator" });
       if (error) throw error;
-      const qr = data.totp.qr_code;
-      // Use an image-only data URI, never raw SVG markup or an external QR service.
-      const qrCode = typeof qr === "string" && qr.length <= 65536 && /^data:image\/svg\+xml(?:;utf-8|;charset=utf-8|;base64)?,/i.test(qr) ? qr : undefined;
+      const qrCode = authenticatorQrImage(data.totp.qr_code);
       return { factorId: data.id, setupKey: data.totp.secret, qrCode };
     },
     async verifyTotp(factorId, code) {

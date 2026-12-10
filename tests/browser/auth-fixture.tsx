@@ -5,6 +5,7 @@ import type { AppRole, AuthState } from "../../src/auth/types";
 import type { AuthController } from "../../src/auth/controller";
 import type { OperationsGateway } from "../../src/operations/model";
 import { createFixtureOperations } from "./operations-fixture";
+import { authenticatorQrImage } from "../../src/auth/qrImage";
 
 type ContextValue = AuthState & {operations:OperationsGateway|null;prototypePreview:boolean} & Pick<AuthController,
   "signInWithPassword" | "signInWithOAuth" | "requestPasswordReset" |
@@ -15,6 +16,7 @@ const requestedRole = query.get("fixtureRole");
 const role: AppRole = requestedRole === "instructor" || requestedRole === "security" || requestedRole === "admin" ? requestedRole : "student";
 const challenge = query.get("fixtureMfa") === "required";
 const enrollment = challenge && query.get("fixtureEnrollment") === "new";
+const recovery = query.get("fixtureRecovery") === "1";
 const notice = query.get("fixtureNotice") === "password";
 const slow = query.get("fixturePending") === "1";
 const redirect = query.get("fixtureRedirect") === "1";
@@ -22,12 +24,16 @@ const signedOut = notice || query.get("fixtureLogin") === "1";
 const live = query.get("fixtureLive")==="1";
 const operations = live?createFixtureOperations(role,query.get("fixtureOpsCase")??"default"):null;
 const initial: AuthState = {
-  status: signedOut ? "signed-out" : challenge ? "mfa-required" : "active",
-  role: signedOut || challenge ? null : role, busy: false, error: null,
+  status: signedOut ? "signed-out" : challenge ? "mfa-required" : recovery ? "recovery" : "active",
+  role: signedOut || challenge || recovery ? null : role, busy: false, error: null,
   notice: notice ? "Password updated. Please sign in with your new password." : null,
   user: signedOut ? null : { id: "responsive-fixture", email: "student@example.test",
     displayName: "Alexandria Marie Del Rosario Long Test Name" },
 };
+// Actual QR pattern for the text "AvailaRoom UI preview only". It contains
+// no otpauth URI, credential, real account or authenticator secret.
+const previewMatrix=["1fdb87f","1055141","175ca5d","174a95d","175dd5d","1049141","1fd557f","da00","13f6697","1787634","4f4221","182957e","2e32e9","1b05b16","1e54757","153d16f","1174fff","1011b","1fd3d5d","1054d18","17537f8","1756fc7","1747b73","104855f","1fd9175"];
+const previewSvg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 33 33" shape-rendering="crispEdges"><rect width="33" height="33" fill="white"/><path fill="#000" d="'+previewMatrix.map((row,y)=>Number.parseInt(row,16).toString(2).padStart(25,"0").split("").map((bit,x)=>bit==="1"?"M"+(x+4)+" "+(y+4)+"h1v1h-1z":"").join("")).join("")+'"/></svg>';
 const Context = createContext<ContextValue | null>(null);
 export function AuthProvider({children}: {children: ReactNode}) {
   const [state, setState] = useState(initial);
@@ -52,7 +58,15 @@ export function AuthProvider({children}: {children: ReactNode}) {
     registerPasskey: async () => true,
     changeAccountPassword: async () => true,
     requestPasswordReset: async () => true,
-    updatePassword: async () => false,
+    updatePassword: async () => {
+      if(!recovery)return false;
+      await simulatePending("Test password update declined. Try again.");
+      if(query.get("fixtureRecoverySuccess")==="1"){
+        setState({...initial,status:"signed-out",user:null,role:null,busy:false,error:null,notice:"Password updated. Please sign in with your new password."});
+        return true;
+      }
+      return false;
+    },
     refreshAccess: async () => {},
     getMfaOptions: async () => {
       lookupAttempts.current++;
@@ -62,7 +76,7 @@ export function AuthProvider({children}: {children: ReactNode}) {
     enrollMfa: async () => enrollment ? {
       factorId:"test-enrollment", setupKey:"FICTIONAL-KEY-FOR-LAYOUT-ONLY",
       // Harmless local image to test the QR slot, not a real scannable credential.
-      qrCode:"data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="white"/><path d="M10 10h30v30H10z M60 10h30v30H60z M10 60h30v30H10z M60 60h12v12H60z" fill="black"/></svg>')
+      qrCode:query.get("fixtureNoQr")==="1"?undefined:authenticatorQrImage("data:image/svg+xml;utf8,"+previewSvg)
     } : null,
     verifyMfa: async () => { await simulatePending("Test verification declined. Try again."); return false; },
     signOut: async () => setState({...initial, status:"signed-out", user:null, role:null}),

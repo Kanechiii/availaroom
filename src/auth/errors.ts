@@ -15,9 +15,14 @@ export function publicAuthError(
   const code = errorCode(error);
   const status =
     error && typeof error === "object" ? (error as { status?: unknown }).status : undefined;
+  // A project-wide email quota is not an invalid-password attempt or an
+  // account lock. Do not invent a reset time: the server owns the quota.
+  if (code === "over_email_send_rate_limit") {
+    return "The email sending limit has been reached. Wait before requesting another email. If this continues, contact your administrator.";
+  }
   if (
     status === 429 ||
-    ["over_request_rate_limit", "over_email_send_rate_limit", "over_sms_send_rate_limit"].includes(
+    ["over_request_rate_limit", "over_sms_send_rate_limit"].includes(
       code,
     )
   ) {

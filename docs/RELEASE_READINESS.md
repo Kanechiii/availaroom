@@ -100,6 +100,18 @@ manual schema drift, confirm the project identity, or approve a deployment.
    code rolls back database changes. Stop on failed checks or uncertain
    schema state. No production migration or release is authorized here.
 
+## Hosted integration stabilization gate
+
+Follow [Hosted acceptance and stabilization](HOSTED_ACCEPTANCE.md) for the
+ordered operator scenarios, minimum fictional role coverage, evidence format
+and stop conditions. The protected staging frontend has been deployed, and
+initial hosted identities and TOTP enrollments exist. These observations are
+not acceptance results. Keep the release hold until critical hosted scenarios
+pass on the exact reviewed build; repeat affected scenarios after fixes.
+Do not use disposable fixtures, real campus records or production credentials
+on hosted staging. A new visual refinement phase is not authorization to
+publish or weaken access controls.
+
 ## Staging acceptance matrix (unverified until exercised)
 
 | Test | Required result |

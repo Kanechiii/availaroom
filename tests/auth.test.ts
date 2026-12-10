@@ -321,6 +321,44 @@ describe("recovery and safe errors", () => {
     expect(store.getSnapshot()).toMatchObject({ status: "signed-out", role: null, user: null });
     expect(gateway.clearLocalSession).toHaveBeenCalled();
   });
+  it("distinguishes a project email quota from generic authentication throttling", () => {
+    const error = publicAuthError({
+      code: "over_email_send_rate_limit",
+      status: 429,
+      message: "private@example.edu: token=secret",
+    });
+    expect(error).toContain("email sending limit");
+    expect(error).toContain("contact your administrator");
+    expect(error).not.toContain("Too many attempts");
+    expect(error).not.toContain("private@example.edu");
+    expect(error).not.toContain("token=secret");
+    expect(publicAuthError({ code: "over_request_rate_limit", status: 429 })).toContain("Too many attempts");
+    expect(publicAuthError({ code: "over_email_send_rate_limit" })).toBe(error);
+  });
+  it("leaves recovery signed out and retryable after a project email quota failure", async () => {
+    const { store, gateway } = fixture();
+    await store.start();
+    gateway.requestReset.mockRejectedValueOnce({
+      code: "over_email_send_rate_limit",
+      status: 429,
+      message: "private provider details",
+    });
+    expect(await store.requestPasswordReset("student@example.edu")).toBe(false);
+    expect(store.getSnapshot()).toMatchObject({
+      status: "signed-out",
+      user: null,
+      role: null,
+      busy: false,
+      notice: null,
+    });
+    expect(store.getSnapshot().error).toContain("email sending limit");
+    expect(store.getSnapshot().error).not.toContain("private provider details");
+    expect(gateway.requestReset).toHaveBeenCalledTimes(1);
+    // Explicit user retry only. No automatic loop or guessed cooldown.
+    expect(await store.requestPasswordReset("student@example.edu")).toBe(true);
+    expect(gateway.requestReset).toHaveBeenCalledTimes(2);
+    expect(store.getSnapshot().error).toBeNull();
+  });
   it("maps rate limits without echoing raw server messages", () => {
     expect(publicAuthError({ status: 429, message: "token=secret" })).toContain(
       "Too many attempts",

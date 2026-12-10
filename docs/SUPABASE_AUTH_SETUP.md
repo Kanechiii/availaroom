@@ -252,7 +252,8 @@ The controller catches returned SDK errors and thrown failures, maps codes to sa
 | Wrong password, nonexistent account, unconfirmed email | Generic failure, without an account-existence result |
 | Cancelled/denied provider consent | Safe retry message |
 | Expired/replayed code or missing PKCE verifier | Start sign-in again |
-| Network failure or rate limit | Recoverable connection/wait message |
+| Network failure or request rate limit | Recoverable connection/wait message |
+| Project email sending rate limit | Distinct email-quota message, no account-lock claim, no automatic retry or guessed reset time; inspect Auth rate limits and SMTP |
 | Identity exists but membership is absent | Approval-pending screen |
 | Membership suspended | No dashboard role |
 | Membership query fails | Access error; no newly granted access |

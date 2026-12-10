@@ -64,6 +64,11 @@ jobs:
       - name: Hosted role probe guard tests (fictional inputs only)
         if: matrix.mode == 'preview'
         run: node --test scripts/check-hosted-role.test.mjs
+      - name: Hosted browser runner guard and syntax tests (no hosted requests)
+        if: matrix.mode == 'preview'
+        run: |
+          node --check tests/playwright/hosted-acceptance.mjs
+          node tests/playwright/hosted-acceptance.mjs --self-test
       - name: Authentication regression tests
         if: matrix.mode == 'preview'
         run: pnpm test

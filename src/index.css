@@ -15026,3 +15026,40 @@ html:has(.login-page) {
 @media (max-height: 480px) {
   .notif-panel { max-height: calc(100dvh - 92px) !important; }
 }
+
+/* Prevent incidental highlighting and native image dragging on UI chrome.
+   Keep useful content selectable, including credentials, setup keys, messages,
+   room details and form fields. Do not disable pointer events or touch scroll. */
+.login-page.login-centered,
+.landing .hero,
+.auth-backdrop,
+.landing :is(.hero-overlay,.campus-visual-scrim,.poster-art,.footer-logo-lockup,.hero-scroll-cue,.scroll-progress),
+.login-centered :is(.login-divider,.login-remember,.mfa-steps,.mfa-code-cell),
+.app-shell :is(.profile-avatar,.ops-map-stage,.ops-pill,.ops-sync),
+:is(.landing,.login-centered,.app-shell) :is(img,svg,button:not(.notif-item-toggle),[role="button"],summary,.ops-skeleton-block,.auth-loading-dots),
+.landing-nav a {
+  -webkit-user-select: none;
+  user-select: none;
+}
+:is(.landing,.login-centered,.app-shell) img {
+  -webkit-user-drag: none;
+}
+/* Restore ordinary text selection within meaningful content on decorative
+   backgrounds. Keep the authenticator's existing whole-key selection rule. */
+.login-centered :is(.login-card,.login-dialog,.auth-notice-toast),
+.landing .hero-content,
+.app-shell .ops-map-stage .ops-empty {
+  -webkit-user-select: text;
+  user-select: text;
+}
+.login-centered .staff-mfa-key {
+  -webkit-user-select: all;
+  user-select: all;
+}
+:is(.landing,.login-centered,.app-shell) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),textarea,[contenteditable="true"]) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+.auth-backdrop, .landing :is(.hero-photo,.hero-overlay,.campus-visual-scrim) {
+  -webkit-touch-callout: none;
+}

@@ -652,6 +652,7 @@ try{
       const issues=await execute(expected=>{
         const img=document.querySelector(".ops-map-stage > img"),r=img.getBoundingClientRect(),errors=[];
         if(img.naturalWidth!==1376||img.naturalHeight!==768||!img.currentSrc)errors.push("Wrong aerial image dimensions");
+        if(img.draggable||getComputedStyle(img).userSelect!=="none")errors.push("Aerial image can be dragged or highlighted");
         if(Math.abs(r.height-r.width*768/1376)>1.5)errors.push("Aerial image distorted or cropped");
         if(r.left<0||r.right>innerWidth+1||document.documentElement.scrollWidth>innerWidth+1)errors.push("Map overflows");
         if(document.querySelector(".ops-map-image-skeleton")||document.querySelector(".ops-map-stage").getAttribute("aria-busy")!=="false")errors.push("Loading layer remains after image load");
@@ -659,6 +660,7 @@ try{
         for(const p of expected){
           const pin=[...document.querySelectorAll(".ops-map-pin")].find(e=>e.dataset.mapPin===p.id);
           if(!pin){errors.push("Missing "+p.code);continue;}
+          if(getComputedStyle(pin).userSelect!=="none"||getComputedStyle(pin).pointerEvents!=="auto")errors.push("Pin selection or pointer behavior "+p.code);
           const q=pin.getBoundingClientRect(),x=q.left+q.width/2,y=q.top+q.height/2;
           if(Math.abs(x-(r.left+r.width*p.x/100))>1.5||Math.abs(y-(r.top+r.height*p.y/100))>1.5)errors.push("Pin drift "+p.code);
           if(pin.style.left!==p.x+"%"||pin.style.top!==p.y+"%")errors.push("Anchor changed "+p.code);
@@ -1077,6 +1079,8 @@ try{
       if(q.width<150||Math.abs(q.width-q.height)>1||q.left<0||q.right>innerWidth+1)errors.push("QR size or bounds");
       if(key.top<q.bottom||next.top<key.bottom||key.right>innerWidth+1)errors.push("Key or continue button overlaps");
       if(document.querySelector(".mfa-code-input,.mfa-manual-key"))errors.push("Obsolete disclosure or premature code input");
+      if(getComputedStyle(document.querySelector(".staff-mfa-key")).userSelect!=="all")errors.push("Manual setup key must remain selectable");
+      if(document.querySelector(".authenticator-qr").draggable)errors.push("QR image is draggable");
       if(document.documentElement.scrollWidth>innerWidth+1)errors.push("Enrollment overflows");
       return errors;
     });
@@ -1228,6 +1232,17 @@ try{
   async function openSignedOutLogin(params){
     await wd("/url","POST",{url:app+"/?fixtureLogin=1&"+params});
     await waitFor(()=>visible(".landing-nav"),"Public landing page");
+    const landingSelection=await execute(()=>{
+      const failures=[];
+      for(const selector of [".hero",".hero-photo",".hero-overlay",".landing-nav a",".poster-art",".campus-visual img",".footer-logo-lockup"]){
+        const e=document.querySelector(selector);
+        if(!e||getComputedStyle(e).userSelect!=="none")failures.push(selector+" is selectable");
+      }
+      if([...document.querySelectorAll(".landing img")].some(img=>img.draggable))failures.push("Landing image can be dragged");
+      if(getComputedStyle(document.querySelector(".hero-content")).userSelect!=="text")failures.push("Hero information cannot be selected");
+      return failures;
+    });
+    assert.deepEqual(landingSelection,[],"Landing decorative selection policy");
     // The real app opens the public landing page for a signed-out auto route.
     // Navigate using its visible login control rather than changing routing.
     const desktop=await visible(".landing-nav .desktop-login");
@@ -1239,6 +1254,35 @@ try{
     await click(desktop?".landing-nav .desktop-login":".landing-nav .mobile-nav-login");
     await waitFor(()=>visible(".login-card"),"Login opened from public home");
     await delay(350);
+    const loginSelection=await execute(()=>{
+      const failures=[];
+      for(const selector of [".login-page",".auth-backdrop",".auth-campus-photo",".auth-gradient",".auth-pointer-glow",".login-divider",".login-submit",".login-top .brand"]){
+        const e=document.querySelector(selector);
+        if(!e)failures.push(selector+" missing");
+        else if(getComputedStyle(e).userSelect!=="none"&&getComputedStyle(e).userSelect!=="auto")failures.push(selector+" is selectable");
+      }
+      for(const selector of [".auth-backdrop",".auth-campus-photo",".login-divider",".login-submit"]){
+        if(getComputedStyle(document.querySelector(selector)).userSelect!=="none")failures.push(selector+" must explicitly prevent selection");
+      }
+      if([...document.querySelectorAll(".login-page img")].some(img=>img.draggable))failures.push("Login image can be dragged");
+      if(getComputedStyle(document.querySelector(".auth-backdrop")).pointerEvents!=="none")failures.push("Backdrop intercepts input");
+      if(getComputedStyle(document.querySelector(".login-card")).userSelect!=="text")failures.push("Login information cannot be selected");
+      for(const input of document.querySelectorAll(".login-card input:not([type=checkbox])"))if(getComputedStyle(input).userSelect!=="text")failures.push("Form field cannot be selected");
+      return failures;
+    });
+    assert.deepEqual(loginSelection,[],"Login decorative selection policy");
+    // Native pointer drag across a decorative label must not highlight text.
+    if(await execute(()=>innerWidth>=1024)){
+      const point=await execute(()=>{
+        const label=document.querySelector(".login-divider span");
+        label.scrollIntoView({block:"center",behavior:"instant"});
+        getSelection()?.removeAllRanges();
+        const r=label.getBoundingClientRect();
+        return {x:Math.round(r.left+2),end:Math.round(r.right-2),y:Math.round(r.top+r.height/2)};
+      });
+      await wd("/actions","POST",{actions:[{type:"pointer",id:"mouse",parameters:{pointerType:"mouse"},actions:[{type:"pointerMove",duration:0,origin:"viewport",x:point.x,y:point.y},{type:"pointerDown",button:0},{type:"pointerMove",duration:250,origin:"viewport",x:point.end,y:point.y},{type:"pointerUp",button:0}]}]});
+      assert.equal(await execute(()=>getSelection()?.toString()??""),"","Decorative login text does not highlight on drag");
+    }
   }
   for(const [width,height] of [[1440,900],[390,844],[320,568]]){
     await setViewport(width,height);

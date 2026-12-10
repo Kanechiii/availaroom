@@ -2551,6 +2551,7 @@ function AppShell({
   notifications,
   notificationTitle = "Notifications",
   notificationActionLabel = "Open details",
+  resetOnNavigation = false,
   onMarkNotificationRead,
   onMarkAllNotificationsRead,
   onOpenNotificationQueue,
@@ -2566,6 +2567,7 @@ function AppShell({
   notifications?: SecurityNotification[];
   notificationTitle?: string;
   notificationActionLabel?: string;
+  resetOnNavigation?: boolean;
   onMarkNotificationRead?: (id: string) => void;
   onMarkAllNotificationsRead?: () => void;
   onOpenNotificationQueue?: (item: SecurityNotification) => void;
@@ -2583,6 +2585,15 @@ function AppShell({
   const navigationTrigger = useRef<HTMLButtonElement>(null);
   const mainContent = useRef<HTMLElement>(null);
   const focusMain = () => mainContent.current?.focus({ preventScroll: true });
+  const lastSection = useRef(activeNav);
+  useEffect(() => {
+    if (lastSection.current === activeNav) return;
+    lastSection.current = activeNav;
+    if (!resetOnNavigation) return;
+    // Direct links from cards and notifications use the same navigation path as the sidebar.
+    mainContent.current?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [activeNav, resetOnNavigation]);
   const closeProfileBackdrop = (event: React.MouseEvent<HTMLDialogElement>) => {
     if (event.target !== event.currentTarget) return;
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -2840,7 +2851,7 @@ function AppShell({
             </button>
           ))}
         </div>
-        <nav>
+        <nav aria-label="Dashboard sections">
           {navItems.map((link) => (
             <button
               className={activeNav === link.id ? "active" : ""}
@@ -8105,12 +8116,12 @@ function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)
     {id:"notifications",icon:"bell",label:"Notifications",badge:unreadIds(notices).length},
     {id:"reports",icon:"chart",label:"Reports and analytics"},
   ];
-  return <AppShell role={role} go={go} dark={dark} toggleTheme={toggleTheme} activeNav={nav} onNav={setNav} navItems={navItems}
+  return <AppShell role={role} go={go} dark={dark} toggleTheme={toggleTheme} activeNav={nav} onNav={setNav} navItems={navItems} resetOnNavigation
     notifications={notifications} notificationTitle="Notifications"
     notificationActionLabel="View records" onOpenNotificationQueue={item=>{const n=notices.find(x=>x.id===item.id);setNav(n?noticeDestination(n,role):"notifications");}}
     onMarkNotificationRead={live.writable?id=>{if(notices.some(n=>n.id===id&&n.read_at===null))void live.store.mutate({kind:"read-notifications",ids:[id]});}:undefined}
     onMarkAllNotificationsRead={live.writable?()=>{const ids=unreadIds(notices);if(ids.length)void live.store.mutate({kind:"read-notifications",ids});}:undefined}>
-    <OperationsContent role={role} nav={nav} onNav={setNav} {...live} displayName={profileDisplayName(auth.user,undefined,"Campus account")}/>
+    <OperationsContent role={role} nav={nav} pageTitle={navItems.find(item=>item.id===nav)?.label??"Campus operations"} onNav={setNav} {...live} displayName={profileDisplayName(auth.user,undefined,"Campus account")}/>
   </AppShell>;
 }
 

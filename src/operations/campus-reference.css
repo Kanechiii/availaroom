@@ -69,3 +69,15 @@
 .ops-request-preview[data-availability="conflict"],.ops-request-preview[data-availability="restricted"] { border-color:#c98772; }
 .ops-request-preview p { margin:0; }
 @media(max-width:480px) { .ops-write-feedback .ops-actions { width:100%; } .ops-write-feedback .ops-actions .ops-action { flex:1 1 120px; } }
+
+/* Keep the active section prominent and the account identity secondary. */
+.ops-heading .ops-role-context { font-size:12px; font-weight:650; color:var(--muted); }
+.ops-heading .ops-account-context { font-size:14px; color:var(--muted); }
+.ops-review-overview { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.ops-review-filters { align-items:end; }
+.ops-review-filters > p { justify-self:end; margin:0 0 10px; }
+@media(max-width:600px) {
+  .ops-review-overview { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ops-review-filters { grid-template-columns:minmax(0,1fr); }
+  .ops-review-filters > p { justify-self:start; margin:0; }
+}

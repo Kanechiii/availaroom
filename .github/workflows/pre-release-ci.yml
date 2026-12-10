@@ -223,17 +223,7 @@ jobs:
       - run: npm install --global --ignore-scripts pnpm@10.34.3
       - run: pnpm install --frozen-lockfile
       - name: Audit dashboard at six desktop, tablet and phone sizes
-        env:
-          AVAILAROOM_AUTH_PREVIEW_DIR: ${{ runner.temp }}/availaroom-auth-preview
         run: npm run test:responsive
-      - name: Upload fictional authentication UI previews
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: availaroom-auth-ui-preview-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/availaroom-auth-preview/*.png
-          if-no-files-found: ignore
-          retention-days: 3
 
   database-security:
     name: Database access policies

@@ -58,13 +58,10 @@ export function AuthProvider({children}: {children: ReactNode}) {
     registerPasskey: async () => true,
     changeAccountPassword: async () => true,
     requestPasswordReset: async () => true,
+    // Never simulate a successful password change from browser-controlled
+    // input. Success and revalidation are covered by the controller tests.
     updatePassword: async () => {
-      if(!recovery)return false;
       await simulatePending("Test password update declined. Try again.");
-      if(query.get("fixtureRecoverySuccess")==="1"){
-        setState({...initial,status:"signed-out",user:null,role:null,busy:false,error:null,notice:"Password updated. Please sign in with your new password."});
-        return true;
-      }
       return false;
     },
     refreshAccess: async () => {},
@@ -76,7 +73,7 @@ export function AuthProvider({children}: {children: ReactNode}) {
     enrollMfa: async () => enrollment ? {
       factorId:"test-enrollment", setupKey:"FICTIONAL-KEY-FOR-LAYOUT-ONLY",
       // Harmless local image to test the QR slot, not a real scannable credential.
-      qrCode:query.get("fixtureNoQr")==="1"?undefined:authenticatorQrImage("data:image/svg+xml;utf8,"+previewSvg)
+      qrCode:authenticatorQrImage("data:image/svg+xml;utf8,"+previewSvg)
     } : null,
     verifyMfa: async () => { await simulatePending("Test verification declined. Try again."); return false; },
     signOut: async () => setState({...initial, status:"signed-out", user:null, role:null}),

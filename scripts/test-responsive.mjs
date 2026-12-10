@@ -7,7 +7,6 @@ import { createServer } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { resolve } from "node:path";
-import { mkdir, writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 
 const app = "http://127.0.0.1:4181";
@@ -42,15 +41,6 @@ async function request(path, method="GET", body, timeout=COMMAND_TIMEOUT_MS) {
 }
 const wd=(path,method="GET",body,timeout)=>request("/session/"+session+path,method,body,timeout);
 const execute=(fn,...args)=>wd("/execute/sync","POST",{script:"return ("+fn.toString()+").apply(null,arguments);",args});
-async function authPreview(name){
-  const output=process.env.AVAILAROOM_AUTH_PREVIEW_DIR;
-  if(!output)return;
-  assert(/^(setup|connect|verify|recovery|recovery-loading)-(1440|390)\.png$/.test(name),"Fixed preview filename");
-  assert(await execute(()=>location.origin==="http://127.0.0.1:4181"&&(/fixtureEnrollment=new/.test(location.search)||/fixtureRecovery=1/.test(location.search))),"Only fictional auth fixtures can be captured");
-  await mkdir(output,{recursive:true});
-  const screenshot=await wd("/screenshot");
-  await writeFile(resolve(output,name),Buffer.from(screenshot,"base64"));
-}
 const present=selector=>execute(s=>!!document.querySelector(s),selector);
 const visible=selector=>execute(s=>{
   const e=document.querySelector(s);
@@ -931,7 +921,6 @@ try{
     await waitForInteractiveTarget(".staff-mfa .login-submit");
     assert.equal(await present(".mfa-code-input"),false,"No code input before enrollment");
     assert.equal(await execute(()=>document.querySelectorAll(".mfa-steps li").length),3);
-    if(width===1440||width===390)await authPreview("setup-"+width+".png");
     await click(".staff-mfa .login-submit");
     await waitFor(()=>execute(()=>{const q=document.querySelector(".authenticator-qr");return q?.complete&&q.naturalWidth>0;}),"QR image loaded");
     await waitForInteractiveTarget("[data-mfa-continue]");
@@ -950,7 +939,6 @@ try{
       return errors;
     });
     assert.deepEqual(issues,[],"Authenticator connection at "+width);
-    if(width===1440||width===390)await authPreview("connect-"+width+".png");
     if(width===1440){
       await click(".mfa-copy-key");
       await waitFor(()=>visible('.staff-mfa[data-enrollment-step="3"] .mfa-code-input'),"Successful clipboard action advances to verification");
@@ -966,18 +954,23 @@ try{
     assert.equal(await execute(()=>document.querySelector(".staff-mfa .login-submit").disabled),true);
     assert.equal(await present(".workspace[data-screen]"),false);
     assert.equal(await execute(()=>document.documentElement.scrollWidth>innerWidth+1),false);
-    if(width===1440||width===390)await authPreview("verify-"+width+".png");
     await click(".mfa-back-key");
     await waitFor(()=>visible('.staff-mfa[data-enrollment-step="2"] .staff-mfa-key'),"Back reuses the existing key");
     assert.equal(await execute(()=>document.querySelector(".staff-mfa-key").textContent),"FICTIONAL-KEY-FOR-LAYOUT-ONLY");
     console.log("PASS three-step authenticator enrollment at "+width+"x"+height);
   }
   await setViewport(390,844);
-  await wd("/url","POST",{url:app+"/?fixtureMfa=required&fixtureEnrollment=new&fixtureNoQr=1"});
-  await waitFor(()=>present('.staff-mfa[data-enrollment-step="1"]'),"Manual-only setup");
+  await wd("/url","POST",{url:app+"/?fixtureMfa=required&fixtureEnrollment=new"});
+  await waitFor(()=>present('.staff-mfa[data-enrollment-step="1"]'),"Manual fallback setup");
   await click(".staff-mfa .login-submit");
-  await waitFor(()=>visible(".staff-mfa-key"),"Manual fallback without QR");
-  assert.equal(await present(".authenticator-qr,.mfa-code-input"),false);
+  await waitFor(()=>execute(()=>{const q=document.querySelector(".authenticator-qr");return q?.complete&&q.naturalWidth>0;}),"Initial QR loaded");
+  // Simulate an image decoding failure in the isolated fixture. Let the
+  // actual image error handler switch to the manual-key fallback; never
+  // expose a URL-controlled switch that changes enrollment credentials.
+  await execute(()=>{document.querySelector(".authenticator-qr").src="data:image/svg+xml,invalid";});
+  await waitFor(async()=>!await present(".authenticator-qr"),"Broken QR removed by actual error handler");
+  assert(await visible(".staff-mfa-key"),"Manual key remains available");
+  assert.equal(await present(".mfa-code-input"),false,"Verification stays on the next step");
   await click("[data-mfa-continue]");
   await waitFor(()=>visible(".mfa-code-input"),"Manual fallback advances");
   for(const [width,height] of sizes){
@@ -990,12 +983,10 @@ try{
     assert(!bounds.overflow&&bounds.card.left>=0&&bounds.card.right<=width+1&&bounds.card.top>=bounds.headerBottom-1&&bounds.button.bottom<=bounds.card.bottom+1,"Recovery layout at "+width);
     await typeValue('.login-card-recovery .login-password-group input',"fictional-password-123");
     await typeValue('.login-card-recovery > label input[autocomplete="new-password"]',"fictional-password-123");
-    if(width===1440||width===390)await authPreview("recovery-"+width+".png");
     await click(".login-card-recovery .login-submit");
     await waitFor(()=>visible('.login-card-recovery .auth-loading-dots'),"Password update three-dot progress");
     assert.equal(await execute(()=>document.querySelectorAll(".login-card-recovery .auth-loading-dots i").length),3);
     assert.equal(await execute(()=>document.querySelector(".login-card-recovery .login-submit").disabled),true);
-    if(width===1440||width===390)await authPreview("recovery-loading-"+width+".png");
     await waitFor(()=>visible(".login-card-recovery .login-inline-error"),"Failed password update remains in form");
     assert.equal(await execute(()=>document.querySelector(".login-card-recovery .login-submit").disabled),false);
     assert.equal(await present(".workspace[data-screen]"),false);

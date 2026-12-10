@@ -144,6 +144,102 @@ or record login/TOTP interactions. Local and CI browser passes do not
 replace real Vercel SSO, OAuth, SMTP, passkey or hosted acceptance. Two
 rotating hosted accounts cannot establish simultaneous multi-role coverage.
 
+
+## Guided hosted browser runner (reviewed candidate 8b76e55)
+
+Keep Vercel Authentication enabled. This operator-run runner launches two
+independent Microsoft Edge browser contexts (Chrome is optional) and waits
+for the operator to perform genuine Vercel and AvailaRoom sign-in with the
+existing authenticators. It automates observable browser subchecks after
+login. It is intentionally pinned to the permanent staging origin, staging
+Supabase project and JavaScript bundle of reviewed commit
+`8b76e55eae480b2fb27d538ac3bc92a0aef5b678`. If staging is
+updated, review and update the candidate pin before use. The runner does not
+receive the Supabase service role, management credentials, passwords, TOTP
+secrets or codes. It never exports cookies or session storage, enables
+tracing, captures screenshots, resets the database or changes memberships.
+Do not run it against real user accounts, in CI, or with debug/protocol logs.
+
+From a reviewed checkout of this runner, using Node 22 or later and the
+locked Playwright dependency:
+
+```powershell
+npm ci --prefix tests/playwright --ignore-scripts --no-audit
+node tests/playwright/hosted-acceptance.mjs --self-test
+$env:AVAILAROOM_HOSTED_ACCEPTANCE = "1"
+node tests/playwright/hosted-acceptance.mjs
+Remove-Item Env:AVAILAROOM_HOSTED_ACCEPTANCE
+```
+
+Use the two existing, owner-authorized **dedicated test identities** with
+active admin and student memberships. Follow the prompts and sign in
+locally once for each context. For the read-only run enter
+`RUN STAGING CHECKS`. If desired, make one incorrect password
+attempt before successful login so the runner can observe the generic
+message. Never retry rate-limited login or recovery attempts. MFA screen
+and generic invalid-credential observations are reported separately;
+absence of an observation is PENDING. Use `--chrome` for an
+installed Google Chrome instead of Edge. Browser binaries are not downloaded
+by the runner.
+
+To also exercise real application writes, run instead:
+
+```powershell
+$env:AVAILAROOM_HOSTED_ACCEPTANCE = "1"
+node tests/playwright/hosted-acceptance.mjs --fixtures
+Remove-Item Env:AVAILAROOM_HOSTED_ACCEPTANCE
+```
+
+Type `RUN STAGING FIXTURES` only when authorized to create
+synthetic records in isolated staging. The runner creates a uniquely
+labeled fictional building, two rooms with different capacities, and
+two requests for the same future slot. It checks cross-context visibility,
+approval, disabled overlapping approval, cancellation, then deactivates
+its two rooms and verifies that they disappear from the student directory.
+It retains the fictional building and audit history. No pre-existing
+inventory or reservation is edited. If interrupted or blocked, inspect the
+printed HAT fixture label, resolve only that fixture's outstanding
+requests and deactivate only its rooms when safe. Do not blindly rerun or
+retry ambiguous writes. An overlap UI guard is not the same as a hosted
+concurrent API race test. Updates may arrive by WebSocket or polling.
+
+For additional read-only role UI probes, an authorized operator can use
+`--security` or `--instructor` after the existing test account
+has been signed out and appropriately rotated under the two-account
+procedure above. Restore the exact original membership afterward. Do not
+rotate actual campus accounts; the runner does not perform role changes.
+
+Subchecks cover dashboard admission and observed MFA/invalid-credential
+UI, independent reload and logout, restricted navigation, report UI,
+offline/reconnect guards, three viewport widths, uncaught application
+JavaScript errors, and optional fictional inventory and reservation
+lifecycle. They are not full acceptance certificates. Real Google and
+Microsoft success/denial (A03), real WebAuthn enrollment/cancellation
+(A05), recovery delivery and password change (A06), same-user independent
+sessions and suspension (A07), direct AAL1 and role-scope checks and
+cross-owner privacy (A04/A08), idempotency/concurrent approval and stale
+version (R01), security early release (R02), academic series and atomic
+relocation (R03), actual hosted WebSocket delivery (R04), notification
+receipt isolation/report reconciliation (R05), verified map evidence
+(R06), and keyboard/touch/error-state acceptance (Q01) still need separate
+evidence. The existing operator role probe can supplement A04/A08. A
+`PASS-SUBCHECK` line must never be promoted to a whole-case PASS
+without all required observations. No test has been run on hosted user
+sessions merely by adding this script.
+
+### Free-plan security limitation
+
+Supabase documents breached-password rejection as available on Pro and
+higher. The owner has identified this as a subscription limitation; do not
+upgrade the plan or disable other protections to close the advisory.
+Record the risk as REVIEW, not resolved. Verify the existing minimum
+password length policy, unique passwords/password-manager guidance,
+mandatory verified TOTP, email confirmation and rate limiting as
+compensating controls. These are not equivalent to breached-password
+rejection; obtain explicit risk acceptance or enable the feature before
+production if campus policy requires it. See
+[Supabase password security](https://supabase.com/docs/guides/auth/password-security).
+
 ## Ordered acceptance scenarios
 
 All cases initially PENDING. Run against the exact candidate deployment.

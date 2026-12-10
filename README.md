@@ -1,12 +1,38 @@
 # AvailaRoom
 
-Campus room availability and reservation management for Quezon City University. AvailaRoom connects students, instructors, security personnel, and administrators through a shared campus directory, verified room observations, and a conflict-checked booking system.
+<p align="center">
+  <strong>Find rooms. Plan reservations. Coordinate campus spaces.</strong>
+</p>
+<p align="center">
+  Campus room availability and reservation management for Quezon City University.
+</p>
+<p align="center">
+  <a href="https://availaroom.vercel.app/"><img alt="Open AvailaRoom" src="https://img.shields.io/badge/Open-AvailaRoom-0D766E?style=for-the-badge&logo=vercel&logoColor=white"></a>
+  <a href="https://github.com/Kanechiii/availaroom/actions/workflows/pre-release-ci.yml"><img alt="View pre-release CI runs" src="https://img.shields.io/badge/View-CI%20checks-475569?style=for-the-badge&logo=githubactions&logoColor=white"></a>
+</p>
 
-**Application:** [availaroom.vercel.app](https://availaroom.vercel.app/) · **Verification:** [GitHub Actions](https://github.com/Kanechiii/availaroom/actions/workflows/pre-release-ci.yml)
+[![Main branch CI](https://github.com/Kanechiii/availaroom/actions/workflows/pre-release-ci.yml/badge.svg?branch=main&event=push)](https://github.com/Kanechiii/availaroom/actions/workflows/pre-release-ci.yml?query=branch%3Amain+event%3Apush)
+[![Multi-account integration — pull requests](https://github.com/Kanechiii/availaroom/actions/workflows/multi-account-integration.yml/badge.svg?event=pull_request)](https://github.com/Kanechiii/availaroom/actions/workflows/multi-account-integration.yml?query=event%3Apull_request)
 
-Access requires an approved account. Hosted availability and identity-provider settings are managed separately from the source code.
+[![React 19](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)](package.json)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](package.json)
+[![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](package.json)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-0891B2?logo=tailwindcss&logoColor=white)](package.json)
+[![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL-167D55?logo=supabase&logoColor=white)](supabase/migrations)
+[![Node.js](https://img.shields.io/badge/Node.js-22-3C873A?logo=nodedotjs&logoColor=white)](.mise.toml)
+[![pnpm](https://img.shields.io/badge/pnpm-10.34.3-C17D0D?logo=pnpm&logoColor=white)](.mise.toml)
 
-[Features and roles](#what-the-application-does) · [Architecture](#system-architecture) · [Authentication](#authentication-and-access) · [Room discovery](#room-discovery-and-availability) · [Reservations](#reservation-workflow) · [Local development](#local-development) · [Testing](#testing) · [Release](#release-workflow)
+CI badges report their selected workflow runs, not current hosted availability or production release approval. The technology badges link to repository configuration.
+
+AvailaRoom connects students, instructors, security personnel, and administrators through a shared campus directory, verified room observations, and a conflict-checked booking system. Access requires an approved account. Hosted availability and identity-provider settings are managed separately from the source code.
+
+## Contents
+
+**Explore:** [Features and roles](#what-the-application-does) · [Architecture](#system-architecture) · [Authentication](#authentication-and-access) · [Room discovery](#room-discovery-and-availability) · [Reservations](#reservation-workflow)
+
+**Develop:** [Local development](#local-development) · [Repository structure](#repository-structure) · [Testing](#testing) · [Release workflow](#release-workflow)
+
+---
 
 ## What the application does
 
@@ -17,7 +43,10 @@ Access requires an approved account. Hosted availability and identity-provider s
 | Security | Inspect physical room conditions, flag safety issues, confirm vacancy and release, and verify relocation proposals. |
 | Administrator | Manage building and room inventory, approve or reject reservations, publish academic schedules and announcements, clear resolved safety restrictions, coordinate relocations, and generate reports. |
 
-All roles receive scoped information and relevant notifications. Room condition and reservation availability are distinct: a vacant room can still have a future booking, and an approved reservation does not prove physical occupancy.
+All roles receive scoped information and relevant notifications.
+
+> [!NOTE]
+> Room condition and reservation availability are distinct: a vacant room can still have a future booking, and an approved reservation does not prove physical occupancy.
 
 ## System architecture
 
@@ -128,7 +157,10 @@ git lfs pull
 pnpm install --frozen-lockfile
 ```
 
-Copy [`.env.example`](.env.example) to `.env.local`, then configure an authorized development backend. Never put a service-role key, database password, OAuth secret or other private credential in a `VITE_*` variable.
+Copy [`.env.example`](.env.example) to `.env.local`, then configure an authorized development backend.
+
+> [!WARNING]
+> Never put a service-role key, database password, OAuth secret or other private credential in a `VITE_*` variable.
 
 | Public configuration | Purpose |
 | --- | --- |
@@ -141,6 +173,21 @@ pnpm run dev --host localhost
 ```
 
 Open <http://localhost:8443/>. The configured application URL must match the browser origin. Configure the corresponding callback URL in Supabase for sign-in and recovery; an unconfigured gateway does not supply fictional room records.
+
+<details>
+<summary><strong>Troubleshooting local setup and access</strong></summary>
+
+| Symptom | What to check |
+| --- | --- |
+| Dependency installation fails | Use the Node and pnpm versions in [`.mise.toml`](.mise.toml) and install with the committed lockfile. |
+| Build assets are missing | Run `git lfs pull` and confirm the repository's LFS files are present. |
+| Sign-in or recovery redirects fail | Check `VITE_APP_URL`, the browser origin, and the exact authorized callback and recovery URLs. |
+| Dashboard access is pending | Confirm the account has an approved, active role membership and complete TOTP verification. |
+| Room information is stale or unavailable | Reconnect, refresh the scoped snapshot and resolve the reported error before submitting changes. Do not replace missing data with fixtures. |
+
+See the [auth configuration](src/auth/config.ts) and [operations error handling](src/operations/errors.ts).
+
+</details>
 
 ## Repository structure
 
@@ -165,7 +212,29 @@ pnpm run build
 pnpm run test:responsive
 ```
 
-The responsive audit uses Chrome and ChromeDriver with an isolated loopback Vite server. [Multi-account integration](.github/workflows/multi-account-integration.yml) runs real Auth, TOTP, role-scoped operations and Realtime tests against disposable local Supabase, including independent Playwright browser sessions. Never run disposable reset or seed operations against hosted data.
+The responsive audit uses Chrome and ChromeDriver with an isolated loopback Vite server. [Multi-account integration](.github/workflows/multi-account-integration.yml) runs real Auth, TOTP, role-scoped operations and Realtime tests against disposable local Supabase, including independent Playwright browser sessions.
+
+> [!CAUTION]
+> Never run disposable reset or seed operations against hosted data.
+
+<details>
+<summary><strong>Developer command reference and automated checks</strong></summary>
+
+| Command or workflow | Purpose |
+| --- | --- |
+| `pnpm run dev` | Run the Vite development server. |
+| `pnpm run typecheck` | Verify TypeScript types without emitting files. |
+| `pnpm test` | Run the Vitest suite. |
+| `pnpm run build` | Compile a production frontend build. |
+| `pnpm run preview` | Serve the compiled build locally. |
+| `pnpm run test:responsive` | Check dashboard layouts and interactions in the isolated browser audit. |
+| `pnpm audit --audit-level moderate` | Check production and development dependencies at the CI audit threshold. |
+| [Pre-release CI](.github/workflows/pre-release-ci.yml) | Verify builds, browser behavior, database access policies, dependencies and security scans. |
+| [Multi-account integration](.github/workflows/multi-account-integration.yml) | Exercise independent sessions, scoped operations, Realtime and browser rounds. |
+
+See [package scripts](package.json) for the maintained command definitions and [Actions](https://github.com/Kanechiii/availaroom/actions) for execution results.
+
+</details>
 
 ## Release workflow
 
@@ -197,3 +266,22 @@ Prepare only the verified site files and routing configuration for the intended 
 Keep secrets in protected environments. Verify the Supabase Site URL, exact callback and recovery URLs, OAuth providers, SMTP, passkey relying party and MFA configuration. Keep deployment protection enabled until release is authorized. Preserve a compatible rollback deployment and do not modify applied migrations or repair the hosted migration ledger without reconciliation and authorization.
 
 The [hosted acceptance runner](tests/playwright/hosted-acceptance.mjs) must be reviewed and pinned to the actual candidate's commit, origin and asset before use. Keep real user data out of fixtures. For historical operator procedures, consult the [reviewed documentation archive](https://github.com/Kanechiii/availaroom/tree/b4c566fe61cfb82c8cc24cc8957250c7ac9fe7d4/docs); reconcile old configuration and evidence with the current release.
+
+
+<details>
+<summary><strong>Release review checklist</strong></summary>
+
+Use this as a review reference, not as evidence of completion.
+
+- [ ] Required CI and integration checks passed on the reviewed revision.
+- [ ] The exact merged commit passed push CI.
+- [ ] The approved migration digest and frontend package manifest match.
+- [ ] Candidate routing, assets and deployment protection have been reviewed.
+- [ ] Promotion has been authorized for the intended origin.
+- [ ] Authenticated acceptance checks passed and a compatible rollback is available.
+
+</details>
+
+---
+
+[Back to contents](#contents) · [Open AvailaRoom](https://availaroom.vercel.app/) · [View CI runs](https://github.com/Kanechiii/availaroom/actions) · [Review pull requests](https://github.com/Kanechiii/availaroom/pulls)

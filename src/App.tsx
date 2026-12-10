@@ -1,5 +1,6 @@
+import type { BuildingViewProps } from "./operations/CampusMap";
 import { campusBuildings, type CampusBuilding } from "./campusBuildings";
-import { CampusPinCard } from "./CampusPinCard";
+import { BuildingPhoto, CampusPinCard } from "./CampusPinCard";
 import {
   Component,
   ErrorInfo,
@@ -3239,7 +3240,7 @@ type FloorRoom = {
   name: string;
   type: string;
   status: string;
-  seats: number;
+  seats: number | null;
   currentClass?: string;
   nextAvailable?: string;
 };
@@ -3976,7 +3977,7 @@ function layoutBand(
     return { rooms: [], zones: [{ kind: "open", label: "Open area", x: start, y, w: span, h }] };
   }
   const usable = span > rooms.length * 320 ? rooms.length * 290 : span;
-  const weights = rooms.map((room) => Math.sqrt(Math.max(room.seats, 16)));
+  const weights = rooms.map((room) => Math.sqrt(Math.max(room.seats ?? 16, 16)));
   const total = weights.reduce((sum, weight) => sum + weight, 0);
   let x = start;
   const shaped = rooms.map((room, index) => {
@@ -3996,7 +3997,7 @@ function layoutBand(
 }
 
 function buildFloorPlan(building: CampusBuilding, floor: number, rooms: FloorRoom[]) {
-  if (building.id === "nab" && floor === 4) {
+  if (building.id === "nab" && floor === 4 && rooms.every(room => Object.prototype.hasOwnProperty.call(nabFloorFourPlan.rooms, room.name))) {
     return {
       rooms: rooms
         .filter((room) => nabFloorFourPlan.rooms[room.name])
@@ -4107,9 +4108,11 @@ function FloorPlan({
   selectedName,
   isMatch,
   onSelect,
+  operational = false,
 }: {
   building: CampusBuilding;
   floor: number;
+  operational?: boolean;
   rooms: FloorRoom[];
   selectedName: string | null;
   isMatch: (room: FloorRoom) => boolean;
@@ -4150,7 +4153,7 @@ function FloorPlan({
       h: bounds.height,
     });
   };
-  const hoverDetails = hover ? getRoomDetails(hover.room) : null;
+  const hoverDetails = hover && !operational ? getRoomDetails(hover.room) : null;
 
   return (
     <div
@@ -4202,7 +4205,7 @@ function FloorPlan({
         className="fp-viewport"
         style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
       >
-        <svg viewBox="0 0 1000 600" role="img" aria-label="Architectural floor plan">
+        <svg viewBox="0 0 1000 600" role="group" aria-label={operational ? "Schematic floor plan" : "Architectural floor plan"}>
           <rect className="fp-base" x={30} y={40} width={940} height={520} />
           <rect className="fp-corridor" x={30} y={270} width={940} height={60} />
           <line className="fp-corridor-line" x1={60} x2={940} y1={300} y2={300} />
@@ -4272,7 +4275,7 @@ function FloorPlan({
                     {room.type}
                   </text>
                 )}
-                {showType && (
+                {showType && room.seats !== null && (
                   <text className="fp-room-seats" x={cx} y={cy + 28} textAnchor="middle">
                     {room.seats} seats
                   </text>
@@ -4305,7 +4308,7 @@ function FloorPlan({
               N
             </text>
           </g>
-          <g className="fp-scale" aria-hidden="true">
+          <g style={operational ? {display:"none"} : undefined} className="fp-scale" aria-hidden="true">
             <line x1={30} x2={130} y1={584} y2={584} />
             <text x={140} y={588}>
               10 m
@@ -4319,10 +4322,10 @@ function FloorPlan({
           <i className="available" /> Available
         </span>
         <span>
-          <i className="occupied" /> Occupied
+          <i className="occupied" /> {operational ? "Restricted" : "Occupied"}
         </span>
         <span>
-          <i className="reserved" /> Reserved soon
+          <i className="reserved" /> {operational ? "Reserved" : "Reserved soon"}
         </span>
         <span className="fp-count">
           <b>{available}</b> of {rooms.length} rooms available
@@ -4358,7 +4361,7 @@ function FloorPlan({
         </div>
       </div>
 
-      {hover && hoverDetails && (
+      {hover && (
         <div
           className="fp-tooltip"
           style={{
@@ -4369,22 +4372,103 @@ function FloorPlan({
           <header>
             <b>{hover.room.name}</b>
             <span className={`fp-tip-status ${hover.room.status.toLowerCase()}`}>
-              {hover.room.status === "Reserved" ? "Reserved soon" : hover.room.status}
+              {!operational && hover.room.status === "Reserved" ? "Reserved soon" : hover.room.status}
             </span>
           </header>
           <p>
-            {hover.room.type} · {hover.room.seats} seats
+            {hover.room.type} · {hover.room.seats === null ? "Capacity unlisted" : hover.room.seats + " seats"}
           </p>
-          <dl>
+          {hoverDetails && <dl>
             <dt>Now</dt>
             <dd>{hoverDetails.currentClass}</dd>
             <dt>Next</dt>
             <dd>{hoverDetails.nextAvailable}</dd>
-          </dl>
+          </dl>}
         </div>
       )}
     </div>
   );
+}
+
+function LiveBuildingView({ building, levels, rooms, floor, setFloor, availability, renderRoom, reserve, back }: BuildingViewProps) {
+  const [picked, setPicked] = useState<number>(levels[0]);
+  const level = floor !== "" ? Number(floor) : levels.includes(picked) ? picked : levels[0];
+  const planOpen = floor !== "" && levels.includes(level);
+  const registered = rooms.filter(room => room.floor === level);
+  const labels = { clear: "Available", conflict: "Reserved", restricted: "Restricted", unconfirmed: "Unconfirmed" };
+  const planRooms = registered.map(room => ({
+    name: room.code, type: room.name, seats: room.capacity, status: labels[availability(room)],
+  }));
+  const [selected, setSelected] = useState<string | null>(null);
+  const switchLevel = (n: number) => {
+    setPicked(n);
+    setSelected(null);
+    setFloor(String(n));
+  };
+  return <section className="ops-floor-explorer" aria-label={building.name + " floor explorer"}>
+    <button className="btn btn-ghost" onClick={() => planOpen ? setFloor("") : back()}>
+      ← {planOpen ? "Building overview" : "Campus map"}
+    </button>
+    {planOpen ? <div className="ops-plan-workspace">
+      <MiniFloorStack building={{ ...building, floors: levels }} selectedFloor={level}
+        onSelect={switchLevel} onExit={back} />
+      <section className="ops-plan-center">
+        <header className="fp-stage-head"><h3>{building.short} · {floorName(level)}</h3>
+          <nav className="fp-floor-switcher ops-plan-switcher" aria-label="Switch floor">
+            {levels.map(n => <button key={n} aria-pressed={n === level} className={n === level ? "active" : ""}
+              onClick={() => switchLevel(n)}>{floorCode(n)}</button>)}
+          </nav>
+        </header>
+        {registered.length ? <div className="floor-plan-stage ops-floor-plan" aria-label="Schematic floor layout">
+          <FloorPlan key={level} operational building={building} floor={level} rooms={planRooms}
+            selectedName={selected} isMatch={() => true} onSelect={code => {
+              const room = registered.find(item => item.code === code);
+              if (room) {
+                setSelected(code);
+                document.getElementById("map-room-" + room.id)?.focus();
+              }
+            }} />
+        </div> : <p className="ops-empty">No rooms are registered on this floor.</p>}
+      </section>
+      <aside className="ops-plan-panel" aria-label={"Rooms on " + floorCode(level)}>
+        <header><h3>Rooms on {floorCode(level)}</h3>
+          <button type="button" className="icon-btn" aria-label="Back to building" onClick={() => setFloor("")}>×</button>
+        </header>
+        <figure><BuildingPhoto src={building.photo} /><figcaption>{building.name}</figcaption></figure>
+        <div className="ops-plan-rooms">{registered.map(room => {
+          const status = availability(room);
+          const expanded = selected === room.code;
+          return <div key={room.id} className="ops-plan-room" data-status={status}>
+            <div className="ops-plan-room-head">
+              <button type="button" id={"map-room-" + room.id} aria-expanded={expanded}
+                onClick={() => setSelected(expanded ? null : room.code)}>{room.code}</button>
+              <div><span className="ops-plan-badge">{labels[status]}</span>
+                {reserve && status === "clear" && !expanded && <button type="button" className="ops-plan-reserve"
+                  aria-label={"Reserve " + room.code} onClick={() => reserve(room.id)}>Reserve</button>}
+              </div>
+            </div>
+            {expanded && renderRoom(room)}
+          </div>;
+        })}</div>
+      </aside>
+    </div> : <>
+      <div className="ops-floor-overview" style={{ backgroundImage: `linear-gradient(#0b0b2caa,#0b0b2cdd),url(${building.photo})` }}>
+        <div className="ops-floor-stack" aria-label="Building floors">
+          {[...levels].reverse().map(n => <button key={n} aria-pressed={n === level}
+            onClick={() => n === level ? setFloor(String(n)) : setPicked(n)}>
+            <span className="ops-floor-cutaway" aria-hidden="true">
+              {building.id === "bautista" ? <HologramLabFloor /> : building.id === "nab"
+                ? <HologramAcademicFloor rooms={[]} /> : <HologramWingFloor variant={building.id} rooms={[]} />}
+            </span><b>{floorCode(n)}</b>
+          </button>)}
+        </div>
+        <div className="ops-floor-inspector"><small>{building.buildingType}</small><h3>{building.name}</h3>
+          <p>{floorName(level)} · {registered.length} registered rooms</p>
+          <button className="btn btn-primary" onClick={() => setFloor(String(level))}>Open {floorName(level)} plan</button>
+        </div>
+      </div>
+    </>}
+  </section>;
 }
 
 function MiniFloorStack({
@@ -8088,7 +8172,7 @@ function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)
     notificationActionLabel="View records" onOpenNotificationQueue={item=>{const n=notices.find(x=>x.id===item.id);setNav(n?noticeDestination(n,role):"notifications");}}
     onMarkNotificationRead={live.writable?id=>{if(notices.some(n=>n.id===id&&n.read_at===null))void live.store.mutate({kind:"read-notifications",ids:[id]});}:undefined}
     onMarkAllNotificationsRead={live.writable?()=>{const ids=unreadIds(notices);if(ids.length)void live.store.mutate({kind:"read-notifications",ids});}:undefined}>
-    <OperationsContent role={role} nav={nav} pageTitle={navItems.find(item=>item.id===nav)?.label??"Campus operations"} onNav={setNav} {...live} displayName={profileDisplayName(auth.user,undefined,"Campus account")}/>
+    <OperationsContent BuildingView={LiveBuildingView} role={role} nav={nav} pageTitle={navItems.find(item=>item.id===nav)?.label??"Campus operations"} onNav={setNav} {...live} displayName={profileDisplayName(auth.user,undefined,"Campus account")}/>
   </AppShell>;
 }
 

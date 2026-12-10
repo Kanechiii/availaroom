@@ -733,6 +733,39 @@ try{
           assert.equal(await execute(()=>document.querySelectorAll('.ops-map-pin[aria-pressed="true"]').length),1);
           assert.equal(await execute(()=>document.querySelectorAll(".ops-map-details select option").length),p.floors+1,"Original physical floors retained");
           await waitFor(()=>hasOpsText(".ops-map-rooms",p.code+"-CHECK"),"Correct building room filter");
+          if (role === "student") {
+            const room = p.code + "-CHECK";
+            await click('.ops-floor-stack button:last-child');
+            if (await present(".ops-floor-inspector button")) await click(".ops-floor-inspector button");
+            if (p.code === "BAT") {
+              await waitFor(() => hasOpsText(".ops-floor-explorer", "No rooms are registered"), "Empty underground floor");
+              await click(".ops-floor-explorer > button");
+              await click(".ops-floor-stack button:nth-last-child(2)");
+              await click(".ops-floor-inspector button");
+            }
+            await waitFor(() => visible(".ops-floor-plan .fp-room"), "Room appears on the live floor plan");
+            assert(await hasOpsText(".ops-floor-plan .fp-room",room), "Uses registered room code");
+            await click('.ops-floor-plan [aria-label="Zoom in"]');
+            assert(await hasOpsText(".ops-floor-plan .fp-zoom","120%"));
+            const bounds = await execute(() => {
+              const r = document.querySelector(".ops-floor-plan").getBoundingClientRect();
+              return r.left >= 0 && r.right <= innerWidth+1 && r.width > 0;
+            });
+            assert(bounds, "Plan fits viewport");
+            assert(await hasOpsText(".ops-plan-panel", room), "Room list matches the plan");
+            const paneLayout = await execute(() => {
+              const rail = document.querySelector(".ops-plan-workspace .mini-floor-stack").getBoundingClientRect();
+              const plan = document.querySelector(".ops-plan-center").getBoundingClientRect();
+              const panel = document.querySelector(".ops-plan-panel").getBoundingClientRect();
+              return innerWidth < 400 ? panel.top >= plan.bottom : rail.right <= plan.left && plan.right <= panel.left;
+            });
+            assert(paneLayout, "Floor rail, plan and room cards fit the layout");
+            await click(".ops-floor-plan .fp-room");
+            assert(await execute(() => document.activeElement.id.startsWith("map-room-")), "Plan opens the operational room card");
+            await click(".ops-plan-switcher button:last-child");
+            await waitFor(() => hasOpsText(".ops-floor-explorer", "No rooms are registered"), "Floor switch clears previous rooms");
+            await click(".ops-floor-explorer > button");
+          }
           assert.equal(await present("[data-map-edit]"),role==="admin","Only admin may edit map positions");
         }
       }

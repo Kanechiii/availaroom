@@ -49,7 +49,7 @@ export function CampusMap({snapshot,role,fresh,disabled,interval,renderRoom,time
     {!fresh&&<p className="ops-status ops-warning">Showing last known locations. Availability cannot be confirmed until the database is refreshed.</p>}
     {timeControls}
     <CampusReferenceExplorer snapshot={snapshot} fresh={fresh} interval={interval} renderRoom={renderRoom} onListView={onListView} onRegisteredSelect={select}/>
-    <details className="ops-registered-map" open={role==="admin"||undefined}>
+    <details className="ops-registered-map" open>
       <summary>Registered building locations and inventory{role==="admin"?" · verify map pins":""}</summary>
     <div className="ops-map-heading"><div><h3>Administrator-verified building positions</h3><p className="ops-muted">These pins are separate from the original campus reference. No location is verified automatically.</p></div><span className="ops-pill">{pins.length} verified {pins.length===1?"pin":"pins"}</span></div>
     {referenceBuildings.length>0?<div className="ops-map-frame">

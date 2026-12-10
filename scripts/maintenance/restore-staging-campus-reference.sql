@@ -41,6 +41,14 @@ begin
   update public.buildings set active=false where id=old_building.id returning * into strict new_building;
   insert into private.inventory_events(building_id,actor_id,action,before_data,after_data)
     values(old_building.id,null,'building_edit',to_jsonb(old_building),to_jsonb(new_building)||jsonb_build_object('maintenance_source','Owner-authorized retirement of synthetic staging fixture'));
+  -- Retire the superseded digital laboratory. Preserve its identity and history.
+  if exists(select 1 from public.reservations where room_id='ab68a208-b434-4eb0-8a91-2ae7fd5ebe1f')
+    or not exists(select 1 from public.room_conditions where room_id='ab68a208-b434-4eb0-8a91-2ae7fd5ebe1f' and state='unknown' and version=0)
+    then raise exception 'IK604 baseline changed; review before retiring'; end if;
+  select * into strict old_room from public.rooms where id='ab68a208-b434-4eb0-8a91-2ae7fd5ebe1f';
+  update public.rooms set active=false where id=old_room.id returning * into strict new_room;
+  insert into private.inventory_events(building_id,room_id,actor_id,action,before_data,after_data)
+    values(old_room.building_id,old_room.id,null,'room_deactivate',to_jsonb(old_room),to_jsonb(new_room)||jsonb_build_object('maintenance_source','Owner-directed replacement with legacy LAB 604'));
   -- Use exactly the aerial reference and original roof anchors supplied by the owner.
   for b in select * from (values
       ('NAB','New Academic Building',35::double precision,21.5::double precision),
@@ -63,7 +71,7 @@ begin
       values(new_building.id,null,'building_map_pin',to_jsonb(old_building),to_jsonb(new_building)||jsonb_build_object('maintenance_source','Owner-designated AvailaRoom ZIP aerial asset d9b8c2132aa2c89739ae20cbf09dad4410b486eea831e7f9031105f222241b0e'));
   end loop;
   -- Codes, names and floor numbers come from the designated ZIP, not live demo states.
-  -- Unknown and synthetic seating capacities stay NULL. Existing IK604 remains unchanged.
+  -- Unknown and synthetic seating capacities stay NULL. Retired IK604 is not bookable.
   for r in select * from (values
       ('NAB','IL301A','Lecture Room',3::smallint),
       ('NAB','IL302A','Computer Laboratory',3::smallint),
@@ -140,6 +148,7 @@ begin
       ('BAT','LAB 601','Science Laboratory',6::smallint),
       ('BAT','LAB 602','Computer Laboratory',6::smallint),
       ('BAT','LAB 603','Science Laboratory',6::smallint),
+      ('BAT','LAB 604','Computer Laboratory',6::smallint),
       ('BAT','Main Auditorium','Main Auditorium',7::smallint),
       ('ADM','ADM 201','Lecture Room',2::smallint),
       ('ADM','ADM 202','Lecture Room',2::smallint),
@@ -157,6 +166,8 @@ begin
   end loop;
   if (select count(*) from public.buildings where active)<>4
     or (select count(*) from public.rooms where active)<>86
+    or exists(select 1 from public.rooms where id='ab68a208-b434-4eb0-8a91-2ae7fd5ebe1f' and active)
+    or not exists(select 1 from public.rooms where building_id='9cbd9006-dd47-4bf0-ba61-736f139797fb' and code='LAB 604' and floor=6 and active)
     or (select count(*) from public.buildings where active and map_reference='qcu-san-bartolome-aerial-v1' and map_verified_at is not null)<>4
     or (select count(*) from public.rooms rr join public.room_conditions c on c.room_id=rr.id where rr.active and c.state='unknown')<>86
     or exists(select 1 from public.room_busy_slots where reservation_id='7add05e8-82d2-498e-9226-f5fab58f98b0')

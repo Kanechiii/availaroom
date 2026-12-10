@@ -58,6 +58,9 @@ jobs:
       - name: Staging frontend package guard tests
         if: matrix.mode == 'preview'
         run: node --test scripts/staging-artifact.test.mjs
+      - name: Hosted Auth configuration preflight regression tests (fictional settings only)
+        if: matrix.mode == 'preview'
+        run: node --test scripts/check-staging-auth.test.mjs
       - name: Authentication regression tests
         if: matrix.mode == 'preview'
         run: pnpm test

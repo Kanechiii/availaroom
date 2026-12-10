@@ -9,7 +9,7 @@
   },
   "policy": "Reference room labels and floors are owner-designated; generated room codes require campus inventory validation before production. Do not import simulated occupancy, classes, reservations or seating capacities. Facilities are reference-only, not separate bookable rooms.",
   "reconciliation": [
-    "Retain existing Bautista room IK604 Digital Laboratory (capacity 50). Do not create LAB 604 until the owner confirms it is a distinct physical room.",
+    "Owner explicitly selected legacy LAB 604 in place of IK604 Digital Laboratory. Register LAB 604 and archive IK604 without reusing its identity.",
     "IC 301 has contradictory type/capacity in old roomData and getFloorRooms; use neutral name Room and null capacity.",
     "Auditorium Balcony is reference-only until independent booking is confirmed; avoid double-booking the shared auditorium."
   ],
@@ -635,6 +635,13 @@
         {
           "code": "LAB 603",
           "name": "Science Laboratory",
+          "floor": 6,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 604",
+          "name": "Computer Laboratory",
           "floor": 6,
           "referenceCapacity": 36,
           "generated": true

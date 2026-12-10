@@ -1,0 +1,44 @@
+/* Campus reference restoration: retain the application's existing theme tokens
+   and responsive workspace. Pins keep their verified image-relative anchors. */
+.ops-campus-map .ops-map-frame { padding:24px; }
+.ops-campus-map .ops-map-stage { container-type:inline-size; }
+.ops-campus-map .ops-map-pin { background:#201b39; border:3px solid #fff; box-shadow:0 0 0 4px #22203c55,0 4px 12px #0006; }
+.ops-campus-map .ops-map-pin:hover,.ops-campus-map .ops-map-pin[aria-pressed=true] { background:#174f79; box-shadow:0 0 0 4px #fff9,0 4px 12px #0008; }
+.ops-map-pin-index { display:none; }
+.ops-map-pin-label { display:grid; gap:2px; position:absolute; left:50%; top:calc(100% + 9px); transform:translateX(-50%); background:#201b39; color:#fff; padding:8px 12px; border-radius:18px; min-width:90px; width:max-content; max-width:184px; text-align:center; line-height:1.25; box-shadow:0 2px 6px #0004; pointer-events:none; }
+.ops-map-pin-label strong { font-size:12px; font-weight:750; overflow-wrap:anywhere; }
+.ops-map-pin-label small { font-size:11px; font-weight:500; color:#f0ecf5; }
+.ops-map-pin[data-label-side=above] .ops-map-pin-label { top:auto; bottom:calc(100% + 9px); }
+.ops-map-pin[data-label-align=left] .ops-map-pin-label { left:0; transform:none; }
+.ops-map-pin[data-label-align=right] .ops-map-pin-label { left:auto; right:0; transform:none; }
+@container (max-width:720px) {
+  .ops-map-pin-label { display:none; }
+}
+@container (max-width:420px) {
+  .ops-campus-map .ops-map-pin { width:32px; height:32px; border-width:2px; box-shadow:0 0 0 2px #22203c55; }
+  .ops-map-pin svg { width:15px; height:15px; }
+}
+.ops-campus-map .ops-map-body { grid-template-columns:minmax(0,1fr); }
+.ops-campus-building-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; min-width:0; }
+.ops-campus-building-grid .ops-map-building { align-items:flex-start; flex-direction:column; padding:14px; min-height:112px; gap:9px; }
+.ops-campus-building-grid .ops-map-number { flex:0 0 auto; width:30px; height:30px; border:0; background:transparent; color:var(--ink); }
+.ops-campus-building-grid .ops-map-building strong { font-size:14px; line-height:1.35; }
+.ops-campus-building-grid .ops-map-building small { line-height:1.35; }
+.ops-map-located { padding:8px 12px; background:var(--soft); border-radius:var(--radius-sm); font-weight:650; }
+@media(max-width:480px) { .ops-campus-building-grid { grid-template-columns:minmax(0,1fr); } }
+.ops-record.ops-class-card { padding:clamp(16px,2vw,24px); border-radius:var(--radius-lg); gap:14px; }
+.ops-class-top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+.ops-class-top time { font-size:12px; color:var(--muted); line-height:1.5; font-weight:600; overflow-wrap:anywhere; }
+.ops-class-card h3.ops-class-title { font-size:clamp(18px,2vw,22px); line-height:1.4; font-weight:700; letter-spacing:-.025em; }
+.ops-class-title span { display:block; font-size:13px; font-weight:500; color:var(--muted); letter-spacing:normal; margin-top:5px; }
+.ops-class-observation { background:var(--soft); color:var(--ink); border-radius:var(--radius-sm); padding:12px 15px; display:grid; gap:4px; min-width:0; }
+.ops-class-observation strong { font-size:13px; }
+.ops-class-observation p { font-size:12px; color:var(--muted); }
+.ops-class-card .ops-academic-meta { border:0; padding:0; }
+.ops-class-card > .ops-actions:last-child { border-top:1px solid var(--line); padding-top:14px; justify-content:space-between; gap:10px; }
+.ops-class-card .ops-action { border-radius:999px; min-height:44px; padding:10px 18px; }
+.ops-class-card .ops-class-confirm:not(:disabled) { background:#13783d; color:#fff; border-color:#13783d; }
+.ops-class-card .ops-class-release:not(:disabled) { background:#204ccc; color:#fff; border-color:#204ccc; }
+.ops-class-card .ops-class-confirm:not(:disabled):hover { background:#0d6230; }
+.ops-class-card .ops-class-release:not(:disabled):hover { background:#193da6; }
+@media(max-width:600px) { .ops-class-top { align-items:flex-start; flex-direction:column; } .ops-class-card > .ops-actions:last-child { justify-content:stretch; } .ops-class-card .ops-actions > .ops-action { flex:1 1 140px; } }

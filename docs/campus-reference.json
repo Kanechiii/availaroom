@@ -1,0 +1,842 @@
+{
+  "source": "Owner-designated AvailaRoom.zip src/App.tsx: campusBuildings, getFloorRooms, nabFloorFourRooms, isReservableRoom, campusPinPoints",
+  "campus": "San Bartolome Campus",
+  "map": {
+    "reference": "qcu-san-bartolome-aerial-v1",
+    "sha256": "d9b8c2132aa2c89739ae20cbf09dad4410b486eea831e7f9031105f222241b0e",
+    "width": 1376,
+    "height": 768
+  },
+  "policy": "Reference room labels and floors are owner-designated; generated room codes require campus inventory validation before production. Do not import simulated occupancy, classes, reservations or seating capacities. Facilities are reference-only, not separate bookable rooms.",
+  "reconciliation": [
+    "Owner explicitly selected legacy LAB 604 in place of IK604 Digital Laboratory. Register LAB 604 and archive IK604 without reusing its identity.",
+    "IC 301 has contradictory type/capacity in old roomData and getFloorRooms; use neutral name Room and null capacity.",
+    "Auditorium Balcony is reference-only until independent booking is confirmed; avoid double-booking the shared auditorium."
+  ],
+  "buildings": [
+    {
+      "code": "NAB",
+      "name": "New Academic Building",
+      "floors": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "pin": {
+        "x": 35,
+        "y": 21.5
+      },
+      "rooms": [
+        {
+          "code": "IL301A",
+          "name": "Lecture Room",
+          "floor": 3,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IL302A",
+          "name": "Computer Laboratory",
+          "floor": 3,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "IL303A",
+          "name": "Lecture Room",
+          "floor": 3,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IL304A",
+          "name": "Lecture Room",
+          "floor": 3,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IL305A",
+          "name": "Computer Laboratory",
+          "floor": 3,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "IL306A",
+          "name": "Lecture Room",
+          "floor": 3,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IL401A",
+          "name": "Lecture Room",
+          "floor": 4,
+          "referenceCapacity": 45,
+          "generated": false
+        },
+        {
+          "code": "IL402A",
+          "name": "Computer Lab",
+          "floor": 4,
+          "referenceCapacity": 40,
+          "generated": false
+        },
+        {
+          "code": "IL403A",
+          "name": "Lecture Room",
+          "floor": 4,
+          "referenceCapacity": 50,
+          "generated": false
+        },
+        {
+          "code": "IL404A",
+          "name": "Lecture Room",
+          "floor": 4,
+          "referenceCapacity": 35,
+          "generated": false
+        },
+        {
+          "code": "IL405A",
+          "name": "Computer Lab",
+          "floor": 4,
+          "referenceCapacity": 36,
+          "generated": false
+        },
+        {
+          "code": "IL406A",
+          "name": "Lecture Room",
+          "floor": 4,
+          "referenceCapacity": 24,
+          "generated": false
+        },
+        {
+          "code": "IL501A",
+          "name": "Lecture Room",
+          "floor": 5,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IL502A",
+          "name": "Computer Laboratory",
+          "floor": 5,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "IL503A",
+          "name": "Lecture Room",
+          "floor": 5,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IL504A",
+          "name": "Lecture Room",
+          "floor": 5,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IL505A",
+          "name": "Computer Laboratory",
+          "floor": 5,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "IL506A",
+          "name": "Lecture Room",
+          "floor": 5,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IL507A",
+          "name": "Lecture Room",
+          "floor": 5,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IL601A",
+          "name": "Lecture Room",
+          "floor": 6,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IL602A",
+          "name": "Computer Laboratory",
+          "floor": 6,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "IL603A",
+          "name": "Lecture Room",
+          "floor": 6,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IL604A",
+          "name": "Lecture Room",
+          "floor": 6,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IL605A",
+          "name": "Computer Laboratory",
+          "floor": 6,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "IL606A",
+          "name": "Lecture Room",
+          "floor": 6,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IL607A",
+          "name": "Lecture Room",
+          "floor": 6,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IL701A",
+          "name": "Lecture Room",
+          "floor": 7,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IL702A",
+          "name": "Computer Laboratory",
+          "floor": 7,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "IL703A",
+          "name": "Lecture Room",
+          "floor": 7,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IL704A",
+          "name": "Lecture Room",
+          "floor": 7,
+          "referenceCapacity": 40,
+          "generated": true
+        }
+      ],
+      "facilities": [
+        {
+          "floor": 1,
+          "name": "University Clinic",
+          "type": "Student Service"
+        },
+        {
+          "floor": 1,
+          "name": "Guidance Office",
+          "type": "Student Service"
+        },
+        {
+          "floor": 2,
+          "name": "Main Library",
+          "type": "Books & Reading Hall"
+        },
+        {
+          "floor": 2,
+          "name": "Digital Computer Library",
+          "type": "Computer Area"
+        },
+        {
+          "floor": 2,
+          "name": "Library Meeting Room",
+          "type": "Meeting Room"
+        },
+        {
+          "floor": 2,
+          "name": "Library Café",
+          "type": "Café · Rear Wing"
+        }
+      ]
+    },
+    {
+      "code": "IC",
+      "name": "Belmonte Hall",
+      "floors": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "pin": {
+        "x": 58.5,
+        "y": 24.5
+      },
+      "rooms": [
+        {
+          "code": "IC 102",
+          "name": "Lecture Room",
+          "floor": 1,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IC 103",
+          "name": "Computer Laboratory",
+          "floor": 1,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "IC 201",
+          "name": "Lecture Room",
+          "floor": 2,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IC 202",
+          "name": "Computer Laboratory",
+          "floor": 2,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "IC 203",
+          "name": "Lecture Room",
+          "floor": 2,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IC 204",
+          "name": "Computer Laboratory",
+          "floor": 2,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "IC 301",
+          "name": "Room",
+          "floor": 3,
+          "referenceCapacity": null,
+          "generated": true
+        },
+        {
+          "code": "IC 302",
+          "name": "Computer Laboratory",
+          "floor": 3,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "IC 303",
+          "name": "Lecture Room",
+          "floor": 3,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IC 304",
+          "name": "Computer Laboratory",
+          "floor": 3,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "IC 401",
+          "name": "Lecture Room",
+          "floor": 4,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IC 402",
+          "name": "Computer Laboratory",
+          "floor": 4,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "IC 403",
+          "name": "Lecture Room",
+          "floor": 4,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IC 404",
+          "name": "Computer Laboratory",
+          "floor": 4,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "IC 501",
+          "name": "Lecture Room",
+          "floor": 5,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IC 502",
+          "name": "Computer Laboratory",
+          "floor": 5,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "IC 503",
+          "name": "Lecture Room",
+          "floor": 5,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IC 504",
+          "name": "Computer Laboratory",
+          "floor": 5,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "IC 601",
+          "name": "Lecture Room",
+          "floor": 6,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IC 602",
+          "name": "Computer Laboratory",
+          "floor": 6,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "IC 603",
+          "name": "Lecture Room",
+          "floor": 6,
+          "referenceCapacity": 40,
+          "generated": true
+        },
+        {
+          "code": "IC 604",
+          "name": "Computer Laboratory",
+          "floor": 6,
+          "referenceCapacity": 36,
+          "generated": true
+        }
+      ],
+      "facilities": [
+        {
+          "floor": 1,
+          "name": "IC 101",
+          "type": "Student Services"
+        },
+        {
+          "floor": 1,
+          "name": "IC 104",
+          "type": "Faculty Office"
+        }
+      ]
+    },
+    {
+      "code": "BAT",
+      "name": "Bautista Building",
+      "floors": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "pin": {
+        "x": 26.5,
+        "y": 45.5
+      },
+      "rooms": [
+        {
+          "code": "LAB 101",
+          "name": "Science Laboratory",
+          "floor": 1,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 102",
+          "name": "Computer Laboratory",
+          "floor": 1,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 103",
+          "name": "Science Laboratory",
+          "floor": 1,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 104",
+          "name": "Computer Laboratory",
+          "floor": 1,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 201",
+          "name": "Science Laboratory",
+          "floor": 2,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 202",
+          "name": "Computer Laboratory",
+          "floor": 2,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 203",
+          "name": "Science Laboratory",
+          "floor": 2,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 204",
+          "name": "Computer Laboratory",
+          "floor": 2,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 301",
+          "name": "Science Laboratory",
+          "floor": 3,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 302",
+          "name": "Computer Laboratory",
+          "floor": 3,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 303",
+          "name": "Science Laboratory",
+          "floor": 3,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 304",
+          "name": "Computer Laboratory",
+          "floor": 3,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 401",
+          "name": "Science Laboratory",
+          "floor": 4,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 402",
+          "name": "Computer Laboratory",
+          "floor": 4,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 403",
+          "name": "Science Laboratory",
+          "floor": 4,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 404",
+          "name": "Computer Laboratory",
+          "floor": 4,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 501",
+          "name": "Science Laboratory",
+          "floor": 5,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 502",
+          "name": "Computer Laboratory",
+          "floor": 5,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 503",
+          "name": "Science Laboratory",
+          "floor": 5,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 504",
+          "name": "Computer Laboratory",
+          "floor": 5,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 601",
+          "name": "Science Laboratory",
+          "floor": 6,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 602",
+          "name": "Computer Laboratory",
+          "floor": 6,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 603",
+          "name": "Science Laboratory",
+          "floor": 6,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "LAB 604",
+          "name": "Computer Laboratory",
+          "floor": 6,
+          "referenceCapacity": 36,
+          "generated": true
+        },
+        {
+          "code": "Main Auditorium",
+          "name": "Main Auditorium",
+          "floor": 7,
+          "referenceCapacity": 420,
+          "generated": false
+        }
+      ],
+      "facilities": [
+        {
+          "floor": 0,
+          "name": "Campus Canteen",
+          "type": "Dining Hall"
+        },
+        {
+          "floor": 0,
+          "name": "Elevator A",
+          "type": "Vertical Access"
+        },
+        {
+          "floor": 0,
+          "name": "Elevator B",
+          "type": "Vertical Access"
+        },
+        {
+          "floor": 1,
+          "name": "Faculty Office 1F",
+          "type": "Faculty Office"
+        },
+        {
+          "floor": 2,
+          "name": "Faculty Office 2F",
+          "type": "Faculty Office"
+        },
+        {
+          "floor": 3,
+          "name": "Faculty Office 3F",
+          "type": "Faculty Office"
+        },
+        {
+          "floor": 4,
+          "name": "Faculty Office 4F",
+          "type": "Faculty Office"
+        },
+        {
+          "floor": 5,
+          "name": "Faculty Office 5F",
+          "type": "Faculty Office"
+        },
+        {
+          "floor": 6,
+          "name": "Faculty Office 6F",
+          "type": "Faculty Office"
+        },
+        {
+          "floor": 7,
+          "name": "Stage & Backstage",
+          "type": "Performance Support"
+        },
+        {
+          "floor": 7,
+          "name": "Control Booth",
+          "type": "Technical Room"
+        },
+        {
+          "floor": 8,
+          "name": "Auditorium Balcony",
+          "type": "Auditorium · Upper Level"
+        },
+        {
+          "floor": 8,
+          "name": "Upper Control Room",
+          "type": "Technical Room"
+        }
+      ]
+    },
+    {
+      "code": "ADM",
+      "name": "Administration Building",
+      "floors": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "pin": {
+        "x": 72.5,
+        "y": 50.5
+      },
+      "rooms": [
+        {
+          "code": "ADM 201",
+          "name": "Lecture Room",
+          "floor": 2,
+          "referenceCapacity": 38,
+          "generated": true
+        },
+        {
+          "code": "ADM 202",
+          "name": "Lecture Room",
+          "floor": 2,
+          "referenceCapacity": 38,
+          "generated": true
+        },
+        {
+          "code": "ADM 203",
+          "name": "Lecture Room",
+          "floor": 2,
+          "referenceCapacity": 38,
+          "generated": true
+        },
+        {
+          "code": "ADM 301",
+          "name": "Lecture Room",
+          "floor": 3,
+          "referenceCapacity": 38,
+          "generated": true
+        },
+        {
+          "code": "ADM 302",
+          "name": "Lecture Room",
+          "floor": 3,
+          "referenceCapacity": 38,
+          "generated": true
+        },
+        {
+          "code": "ADM 303",
+          "name": "Lecture Room",
+          "floor": 3,
+          "referenceCapacity": 38,
+          "generated": true
+        },
+        {
+          "code": "ADM 401",
+          "name": "Lecture Room",
+          "floor": 4,
+          "referenceCapacity": 38,
+          "generated": true
+        },
+        {
+          "code": "ADM 402",
+          "name": "Lecture Room",
+          "floor": 4,
+          "referenceCapacity": 38,
+          "generated": true
+        },
+        {
+          "code": "ADM 403",
+          "name": "Lecture Room",
+          "floor": 4,
+          "referenceCapacity": 38,
+          "generated": true
+        }
+      ],
+      "facilities": [
+        {
+          "floor": 1,
+          "name": "ADM 101",
+          "type": "Registrar"
+        },
+        {
+          "floor": 1,
+          "name": "ADM 102",
+          "type": "Faculty Office"
+        },
+        {
+          "floor": 1,
+          "name": "ADM 103",
+          "type": "Student Services"
+        },
+        {
+          "floor": 1,
+          "name": "ADM 104",
+          "type": "Faculty Office"
+        },
+        {
+          "floor": 2,
+          "name": "ADM 204",
+          "type": "Faculty Office"
+        },
+        {
+          "floor": 3,
+          "name": "ADM 304",
+          "type": "Faculty Office"
+        },
+        {
+          "floor": 4,
+          "name": "ADM 404",
+          "type": "Faculty Office"
+        }
+      ]
+    }
+  ]
+}

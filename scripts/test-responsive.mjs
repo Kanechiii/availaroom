@@ -448,7 +448,7 @@ try{
   await waitFor(()=>hasOpsText(".ops-inventory-list li","Inactive"),"Deactivation visible to admin");
   await waitFor(()=>hasOpsText(".ops-history-list","Room deactivated"),"Deactivation history visible");
   await openOperations("student","empty");
-  await waitFor(()=>hasOpsText(".ops-panel","No active verified rooms"),"Inactive room absent from student directory");
+  await waitFor(()=>hasOpsText(".ops-panel","No active rooms are registered."),"Inactive room absent from student directory");
   assert.equal(await present(".ops-room"),false);
   assert.equal(await present(".ops-maintenance"),false);
   await openOperations("admin","empty");await navOps(4);
@@ -533,6 +533,14 @@ try{
   assert.equal(await hasOpsText(".ops-room","Fixture scheduled course"),false,"Other user's class details private");
   await openOperations("instructor","academic-active");await navOps(5);
   await waitFor(()=>hasOpsText(".ops-record","Awaiting session confirmation"),"Active class awaiting instructor confirmation");
+  assert(await visible(".ops-class-card"),"Instructor uses the restored class card");
+  assert(await hasOpsText(".ops-class-observation","Not verified"),"Class card does not infer physical vacancy");
+  assert.equal(await hasOpsText(".ops-class-card","Proceed to class"),false,"Obsolete turnover control is not recreated");
+  await click(".ops-class-card .ops-actions button:last-child");
+  await waitFor(()=>hasOpsText(".ops-map-located","Selected room: FIX-101"),"Locate on map opens the assigned live room and floor");
+  assert.equal(await execute(()=>document.querySelector(".ops-map-details select").value),"1","Locate on map preserves assigned floor");
+  assert.equal(await present("[data-map-edit]"),false,"Instructor cannot change building anchors");
+  await navOps(5);
   await confirmOps(".ops-academic-records .ops-record .btn-primary");
   await waitFor(()=>hasOpsText(".ops-record","Session confirmed"),"Instructor confirmation persisted");
   await navOps(1);await waitFor(()=>hasOpsText(".ops-room","Not verified"),"Session confirmation did not certify occupancy");

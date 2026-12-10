@@ -1068,30 +1068,56 @@ try{
     await waitForInteractiveTarget(".login-dialog-tabs button:first-child");
     const dialogWidth=await execute(()=>document.querySelector(".login-help-dialog").getBoundingClientRect().width);
     for(const [index,topic] of [[3,"support"],[1,"reset"],[2,"access"],[1,"reset"],[3,"support"],[2,"access"]]){
-      const before=await execute(()=>{
+      const selector=".login-dialog-tabs button:nth-child("+index+")";
+      // Arm the recorder at the actual native click, not at the start of
+      // WebDriver's potentially slow hit-target/animation settling checks.
+      // Keep recording until the transition has settled; no fixed pre-click
+      // sampling window that can expire before the user action.
+      await execute(s=>{
+        const button=document.querySelector(s);
         const viewport=document.querySelector(".login-help-viewport");
-        window.__helpHeightFrames=[];
-        const start=performance.now();
-        function sample(now){
+        const dialog=viewport.closest(".login-help-dialog");
+        const record={before:null,frames:[],events:[],frame:0,stop:null};
+        window.__helpHeightRecord=record;
+        const geometry=()=>({height:viewport.getBoundingClientRect().height,width:dialog.getBoundingClientRect().width});
+        const event=e=>{
+          if(e.target===viewport&&e.propertyName==="height")record.events.push(e.type);
+        };
+        for(const type of ["transitionrun","transitionend","transitioncancel"])viewport.addEventListener(type,event);
+        function sample(){
           if(!viewport.isConnected)return;
-          window.__helpHeightFrames.push({height:viewport.getBoundingClientRect().height,width:viewport.closest(".login-help-dialog").getBoundingClientRect().width});
-          if(now-start<700)requestAnimationFrame(sample);
+          record.frames.push(geometry());
+          record.frame=requestAnimationFrame(sample);
         }
-        requestAnimationFrame(sample);
-        return viewport.getBoundingClientRect().height;
-      });
-      await click(".login-dialog-tabs button:nth-child("+index+")");
+        button.addEventListener("click",()=>{
+          if(record.before!==null)return;
+          record.before=geometry().height;
+          record.frames.push(geometry());
+          record.frame=requestAnimationFrame(sample);
+        },{capture:true,once:true});
+        record.stop=()=>{
+          cancelAnimationFrame(record.frame);
+          for(const type of ["transitionrun","transitionend","transitioncancel"])viewport.removeEventListener(type,event);
+        };
+      },selector);
+      await click(selector);
       await waitFor(()=>execute(k=>document.querySelector(".login-help-content")?.dataset.topic===k,topic),"Help topic "+topic);
-      await waitForInteractiveTarget(".login-dialog-tabs button:nth-child("+index+")");
+      await waitForInteractiveTarget(selector);
       const result=await execute(()=>{
         const viewport=document.querySelector(".login-help-viewport");
-        return {height:viewport.getBoundingClientRect().height,natural:viewport.firstElementChild.getBoundingClientRect().height,width:viewport.closest(".login-help-dialog").getBoundingClientRect().width,frames:window.__helpHeightFrames};
+        const record=window.__helpHeightRecord;
+        record.stop();
+        const result={before:record.before,height:viewport.getBoundingClientRect().height,natural:viewport.firstElementChild.getBoundingClientRect().height,width:viewport.closest(".login-help-dialog").getBoundingClientRect().width,frames:record.frames,events:record.events};
+        delete window.__helpHeightRecord;
+        return result;
       });
+      assert(result.before!==null&&result.frames.length>1,"Native help click and rendered frames recorded");
       assert(Math.abs(result.width-dialogWidth)<=1,"Dialog width changes with topic");
       assert(Math.abs(result.height-result.natural)<=1,"Final help viewport clips content");
       assert(result.frames.every(f=>Math.abs(f.width-dialogWidth)<=1),"Dialog width changes during transition");
-      if(Math.abs(result.height-before)>8){
-        const low=Math.min(before,result.height),high=Math.max(before,result.height);
+      if(Math.abs(result.height-result.before)>8){
+        assert(result.events.includes("transitionrun"),"Missing real help height transition "+topic);
+        const low=Math.min(result.before,result.height),high=Math.max(result.before,result.height);
         assert(result.frames.some(f=>f.height>low+2&&f.height<high-2),"Missing interpolated help height "+topic+" at "+width);
         assert(result.frames.every(f=>f.height>=low-2&&f.height<=high+2),"Help height overshoots "+topic);
       }

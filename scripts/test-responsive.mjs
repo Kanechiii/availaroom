@@ -466,7 +466,10 @@ try{
     await wd("/element/"+el["element-6066-11e4-a52e-4f735466cecf"]+"/value","POST",{text:"\uE015",value:["\uE015"]});
     await waitFor(()=>execute(()=>document.querySelector("[data-inventory-view]").value==="archived"),"Archived inventory selected");
     await waitFor(()=>visible(".ops-inventory-list summary"),"Archived inventory retained");
-    if(!await visible(".ops-inventory-list li"))await click(".ops-inventory-list summary");
+    // Closed native details may retain descendant layout boxes. Test the
+    // disclosure state rather than treating a descendant rectangle as visible.
+    if(!await execute(()=>document.querySelector(".ops-inventory-list details")?.open===true))await click(".ops-inventory-list summary");
+    await waitFor(()=>execute(()=>document.querySelector(".ops-inventory-list details")?.open===true),"Archived building expanded");
     await waitFor(()=>hasOpsText(".ops-inventory-list li","Inactive"),"Deactivation visible in archive");
   }
   await chooseInventoryArchive();

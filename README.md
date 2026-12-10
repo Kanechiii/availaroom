@@ -1,4 +1,8 @@
-<h1 align="center">AvailaRoom</h1>
+<p align="center">
+  <a href="https://availaroom.vercel.app/"><img src="reference/readme/availaroom-logo.png" alt="AvailaRoom project logo" width="184" height="184"></a>
+</p>
+
+<h1 align="center">AVAILAROOM</h1>
 
 <p align="center">
   <strong>Find rooms. Plan reservations. Coordinate campus spaces.</strong>
@@ -9,7 +13,7 @@
 
 <p align="center">
   <a href="https://availaroom.vercel.app/"><img alt="Open AvailaRoom — Vercel deployment" src="https://img.shields.io/badge/Live%20Deployment-AvailaRoom-0D766E?style=for-the-badge&amp;logo=vercel&amp;logoColor=white"></a>
-  <a href="https://github.com/Kanechiii/availaroom"><img alt="View AvailaRoom source code on GitHub" src="https://img.shields.io/badge/Source%20Code-GitHub-475569?style=for-the-badge&amp;logo=github&amp;logoColor=white"></a>
+  <a href="https://github.com/Kanechiii/availaroom/actions/workflows/staging-frontend-package.yml"><img alt="Deployments — view staging frontend package workflow runs" src="https://img.shields.io/badge/Deployments-Staging%20workflow-475569?style=for-the-badge&amp;logo=githubactions&amp;logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -30,14 +34,14 @@
 
 AvailaRoom connects students, instructors, security personnel, and administrators within a shared campus directory, recorded room observations, and a conflict-checked booking system. Access requires an account approved within the application; it does not confer university authorization. Hosted availability and identity-provider settings are managed separately from the source code.
 
-## Contents
+## CONTENTS
 
 <table align="center">
   <thead>
     <tr>
-      <th scope="col">Category</th>
-      <th scope="col">Section</th>
-      <th scope="col">Description</th>
+      <th scope="col">CATEGORY</th>
+      <th scope="col">SECTION</th>
+      <th scope="col">DESCRIPTION</th>
     </tr>
   </thead>
   <tbody>
@@ -105,7 +109,7 @@ AvailaRoom connects students, instructors, security personnel, and administrator
 
 ---
 
-## What the application does
+## WHAT THE APPLICATION DOES
 
 | Role | Responsibilities |
 | --- | --- |
@@ -119,10 +123,10 @@ All roles receive scoped information and relevant notifications.
 > [!NOTE]
 > Room condition and reservation availability are distinct: a vacant room can still have a future booking, and an approved reservation does not prove physical occupancy.
 
-## System architecture
+## SYSTEM ARCHITECTURE
 
 <details>
-<summary><strong>01 · System architecture — view diagram</strong></summary>
+<summary><strong>01 · SYSTEM ARCHITECTURE — VIEW DIAGRAM</strong></summary>
 
 ```mermaid
 flowchart TD
@@ -145,10 +149,10 @@ flowchart TD
 
 The browser uses one authenticated Supabase client with a publishable key. The database enforces authorization independently of the interface through role checks, row-level security, and constraints. Realtime revision events trigger a fresh `operations_snapshot` request rather than distributing private reservation payloads. The [operations store](src/operations/store.ts) also refreshes periodically and after successful writes.
 
-## Authentication and access
+## AUTHENTICATION AND ACCESS
 
 <details>
-<summary><strong>02 · Authentication and access — view diagram</strong></summary>
+<summary><strong>02 · AUTHENTICATION AND ACCESS — VIEW DIAGRAM</strong></summary>
 
 ```mermaid
 flowchart TD
@@ -174,12 +178,12 @@ flowchart TD
 
 See [`src/auth`](src/auth) and the [database migrations](supabase/migrations) for the actual access controls.
 
-## Room discovery and availability
+## ROOM DISCOVERY AND AVAILABILITY
 
 Explore verified building pins or the campus directory, select a floor, and filter registered rooms by search, building, capacity and requested time. A building without a verified pin remains accessible through the directory. Campus map anchors locate buildings; they are not walking or evacuation directions.
 
 <details>
-<summary><strong>03 · Room discovery and availability — view diagram</strong></summary>
+<summary><strong>03 · ROOM DISCOVERY AND AVAILABILITY — VIEW DIAGRAM</strong></summary>
 
 ```mermaid
 flowchart TD
@@ -206,10 +210,10 @@ flowchart TD
 
 Availability checks use Asia/Manila time. Physical room observations expire after 15 minutes; the operations store disables writes when its snapshot is stale (over 45 seconds). See [availability rules](src/operations/availability.ts), [campus map](src/operations/CampusMap.tsx), and [operations store](src/operations/store.ts).
 
-## Reservation workflow
+## RESERVATION WORKFLOW
 
 <details>
-<summary><strong>04 · Reservation workflow — view diagram</strong></summary>
+<summary><strong>04 · RESERVATION WORKFLOW — VIEW DIAGRAM</strong></summary>
 
 ```mermaid
 flowchart TD
@@ -235,9 +239,9 @@ Pending requests do not reserve a room. Approval is protected against conflictin
 
 The [operations gateway](src/operations/gateway.ts) routes changes to database functions, including `submit_room_request`, `set_reservation_status`, `propose_room_release`, `confirm_room_release`, and the academic and relocation functions.
 
-## Local development
+## LOCAL DEVELOPMENT
 
-### Prerequisites
+### PREREQUISITES
 
 Node.js 22, pnpm 10.34.3, Git and Git LFS. Use the committed lockfile.
 
@@ -266,7 +270,7 @@ pnpm run dev --host localhost
 Open <http://localhost:8443/>. The configured application URL must match the browser origin. Configure the corresponding callback URL in Supabase for sign-in and recovery; an unconfigured gateway does not supply fictional room records.
 
 <details>
-<summary><strong>Troubleshooting local setup and access</strong></summary>
+<summary><strong>TROUBLESHOOTING LOCAL SETUP AND ACCESS</strong></summary>
 
 | Symptom | What to check |
 | --- | --- |
@@ -280,7 +284,7 @@ See the [auth configuration](src/auth/config.ts) and [operations error handling]
 
 </details>
 
-## Repository structure
+## REPOSITORY STRUCTURE
 
 | Location | Responsibility |
 | --- | --- |
@@ -294,7 +298,7 @@ See the [auth configuration](src/auth/config.ts) and [operations error handling]
 
 The campus reference is not an official university inventory or a live availability feed. Any real-world use would require independent verification with authorized university personnel; unknown capacities remain null. Preserve verified map anchors.
 
-## Testing
+## TESTING
 
 ```sh
 pnpm run typecheck
@@ -309,7 +313,7 @@ The responsive audit uses Chrome and ChromeDriver with an isolated loopback Vite
 > Never run disposable reset or seed operations against hosted data.
 
 <details>
-<summary><strong>Developer command reference and automated checks</strong></summary>
+<summary><strong>DEVELOPER COMMAND REFERENCE AND AUTOMATED CHECKS</strong></summary>
 
 | Command or workflow | Purpose |
 | --- | --- |
@@ -327,10 +331,10 @@ See [package scripts](package.json) for the maintained command definitions and [
 
 </details>
 
-## Release workflow
+## RELEASE WORKFLOW
 
 <details>
-<summary><strong>05 · Release workflow — view diagram</strong></summary>
+<summary><strong>05 · RELEASE WORKFLOW — VIEW DIAGRAM</strong></summary>
 
 ```mermaid
 flowchart TD
@@ -363,21 +367,6 @@ Keep secrets in protected environments. Verify the Supabase Site URL, exact call
 
 The [hosted acceptance runner](tests/playwright/hosted-acceptance.mjs) must be reviewed and pinned to the actual candidate's commit, origin and asset before use. Keep real user data out of fixtures. For historical operator procedures, consult the [reviewed documentation archive](https://github.com/Kanechiii/availaroom/tree/b4c566fe61cfb82c8cc24cc8957250c7ac9fe7d4/docs); reconcile old configuration and evidence with the current release.
 
-
-<details>
-<summary><strong>Release review checklist</strong></summary>
-
-Use this as a review reference, not as evidence of completion.
-
-- [ ] Required CI and integration checks passed on the reviewed revision.
-- [ ] The exact merged commit passed push CI.
-- [ ] The approved migration digest and frontend package manifest match.
-- [ ] Candidate routing, assets and deployment protection have been reviewed.
-- [ ] Promotion has been authorized for the intended origin.
-- [ ] Authenticated acceptance checks passed and a compatible rollback is available.
-
-</details>
-
 ---
 
 <p align="center">
@@ -386,7 +375,7 @@ Use this as a review reference, not as evidence of completion.
   <a href="https://github.com/Kanechiii/availaroom/pulls">Pull requests</a>
 </p>
 
-## Contributors
+## CONTRIBUTORS
 
 <p align="center">
   <a href="https://github.com/Kanechiii"><img src="https://avatars.githubusercontent.com/u/227350475?v=4" alt="Kanechiii's GitHub profile picture" width="112" height="112"></a>
@@ -404,7 +393,7 @@ Thank you to everyone who contributed to the project's development, research, de
 
 ---
 
-## Disclaimer
+## DISCLAIMER
 
 > [!IMPORTANT]
 > **Educational purpose and institutional independence.** AvailaRoom was developed independently in partial fulfillment of academic project requirements. It is intended for educational exploration and evaluation, not as an official operational system of Quezon City University (QCU). The project is not an official university service and does not represent university approval, endorsement, sponsorship or authorization.

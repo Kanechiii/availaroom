@@ -213,5 +213,9 @@ hosted recovery gate; never upload a hosted database dump to CI.
 CI exercises the guard with fictional refs and a nonworking publishable
 key, rejects a mismatched endpoint, builds the separate staging artifact,
 and verifies noindex and endpoint isolation. Existing database, browser,
-security and real local multi-account checks remain required. None of these
+security and real local multi-account checks remain required. CodeQL still
+uploads the complete security-extended analysis; CI additionally reports
+SARIF rule counts and fails on any filesystem-race or staging package
+finding. A successful scan upload alone is not a security acceptance result.
+None of these
 checks provisions or certifies a hosted staging environment.

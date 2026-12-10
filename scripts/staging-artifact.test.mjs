@@ -118,6 +118,8 @@ test("detects same-length in-place mutation during descriptor read",t=>{
       changed=true;
       const replacement=Buffer.from(original);replacement[0]=32;
       writeFileSync(manifest,replacement);
+      // Guarantee a distinct mtime even on filesystems with coarse timestamps.
+      fs.utimesSync(manifest,new Date("2000-01-01T00:00:00Z"),new Date("2000-01-01T00:00:00Z"));
     }
     return n;
   });

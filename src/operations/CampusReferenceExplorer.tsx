@@ -417,11 +417,209 @@ function IsometricBuilding({
 
 
 
+const PLAN_DOOR = 28;
+type DoorEdge = "top" | "bottom";
+type PlanShape = { x: number; y: number; w: number; h: number };
+type PlanZone = PlanShape & {
+  kind: "stair" | "elevator" | "restroom" | "service" | "open";
+  label: string;
+  sub?: string;
+  edge?: DoorEdge;
+  door?: number;
+};
+
+// Original uploaded schematic geometry only. Not surveyed facilities or operational inventory.
+const planCoreZones: PlanZone[] = [
+  {
+    kind: "stair",
+    label: "Stair A",
+    sub: "Common",
+    x: 30,
+    y: 40,
+    w: 100,
+    h: 230,
+    edge: "bottom",
+    door: 0.36,
+  },
+  {
+    kind: "restroom",
+    label: "WC",
+    sub: "Men",
+    x: 30,
+    y: 330,
+    w: 50,
+    h: 140,
+    edge: "top",
+    door: 0.22,
+  },
+  {
+    kind: "restroom",
+    label: "WC",
+    sub: "Women",
+    x: 80,
+    y: 330,
+    w: 50,
+    h: 140,
+    edge: "top",
+    door: 0.22,
+  },
+  { kind: "service", label: "Janitor", x: 30, y: 470, w: 100, h: 90 },
+  { kind: "elevator", label: "EL 1", x: 430, y: 330, w: 70, h: 78, edge: "top", door: 0.3 },
+  { kind: "elevator", label: "EL 2", x: 500, y: 330, w: 70, h: 78, edge: "top", door: 0.3 },
+  { kind: "service", label: "Electrical", sub: "Riser", x: 430, y: 408, w: 140, h: 152 },
+  {
+    kind: "stair",
+    label: "Stair B",
+    sub: "Fire exit",
+    x: 870,
+    y: 40,
+    w: 100,
+    h: 230,
+    edge: "bottom",
+    door: 0.36,
+  },
+  { kind: "service", label: "Storage", x: 870, y: 330, w: 100, h: 230, edge: "top", door: 0.36 },
+];
+
+const nabFloorFourPlan: {
+  rooms: Record<string, PlanShape & { edge: DoorEdge; doors: number[] }>;
+  zones: PlanZone[];
+} = {
+  rooms: {
+    IL401A: { x: 130, y: 40, w: 250, h: 230, edge: "bottom", doors: [0.1, 0.74] },
+    IL402A: { x: 380, y: 96, w: 200, h: 174, edge: "bottom", doors: [0.4] },
+    IL403A: { x: 580, y: 40, w: 290, h: 230, edge: "bottom", doors: [0.1, 0.78] },
+    IL404A: { x: 130, y: 330, w: 300, h: 176, edge: "top", doors: [0.1, 0.78] },
+    IL405A: { x: 570, y: 330, w: 170, h: 230, edge: "top", doors: [0.56] },
+    IL406A: { x: 740, y: 330, w: 130, h: 160, edge: "top", doors: [0.3] },
+  },
+  zones: [
+    { kind: "service", label: "Lab prep", x: 380, y: 40, w: 200, h: 56 },
+    { kind: "open", label: "Student lounge", x: 130, y: 506, w: 300, h: 54 },
+    { kind: "service", label: "AV storage", x: 740, y: 490, w: 130, h: 70 },
+  ],
+};
+
+
+function PlanDoor({
+  x,
+  y,
+  edge,
+  swing = true,
+}: {
+  x: number;
+  y: number;
+  edge: DoorEdge;
+  swing?: boolean;
+}) {
+  const leafEnd = edge === "bottom" ? y - PLAN_DOOR : y + PLAN_DOOR;
+  return (
+    <g className="fp-door" aria-hidden="true">
+      <line className="fp-door-gap" x1={x} y1={y} x2={x + PLAN_DOOR} y2={y} />
+      {swing && (
+        <>
+          <line className="fp-door-leaf" x1={x} y1={y} x2={x} y2={leafEnd} />
+          <path
+            className="fp-door-swing"
+            d={`M ${x} ${leafEnd} A ${PLAN_DOOR} ${PLAN_DOOR} 0 0 ${edge === "bottom" ? 1 : 0} ${x + PLAN_DOOR} ${y}`}
+          />
+        </>
+      )}
+    </g>
+  );
+}
+
+function PlanZoneShape({ zone }: { zone: PlanZone }) {
+  const cx = zone.x + zone.w / 2;
+  const cy = zone.y + zone.h / 2;
+  const stepCount = zone.kind === "stair" ? Math.floor((zone.h - 90) / 13) : 0;
+  const labelY =
+    zone.kind === "stair"
+      ? zone.y + zone.h - 58
+      : zone.kind === "elevator"
+        ? zone.y + zone.h - 12
+        : cy;
+  return (
+    <g className={`fp-zone ${zone.kind}`} aria-hidden="true">
+      <rect x={zone.x} y={zone.y} width={zone.w} height={zone.h} />
+      {Array.from({ length: stepCount }, (_, index) => (
+        <line
+          className="fp-stair-step"
+          key={index}
+          x1={zone.x + 14}
+          x2={zone.x + zone.w - 14}
+          y1={zone.y + 18 + index * 13}
+          y2={zone.y + 18 + index * 13}
+        />
+      ))}
+      {zone.kind === "elevator" && (
+        <path
+          className="fp-elevator-x"
+          d={`M ${zone.x + 14} ${zone.y + 10} L ${zone.x + zone.w - 14} ${zone.y + zone.h - 30} M ${zone.x + zone.w - 14} ${zone.y + 10} L ${zone.x + 14} ${zone.y + zone.h - 30}`}
+        />
+      )}
+      <text
+        className="fp-zone-label"
+        x={cx}
+        y={zone.sub ? labelY - 4 : labelY + 4}
+        textAnchor="middle"
+      >
+        {zone.label}
+      </text>
+      {zone.sub && (
+        <text className="fp-zone-sub" x={cx} y={labelY + 11} textAnchor="middle">
+          {zone.sub}
+        </text>
+      )}
+      {zone.edge && (
+        <PlanDoor
+          x={zone.x + zone.w * (zone.door ?? 0.3)}
+          y={zone.edge === "bottom" ? zone.y + zone.h : zone.y}
+          edge={zone.edge}
+          swing={zone.kind !== "elevator"}
+        />
+      )}
+    </g>
+  );
+}
+
+
+
+type ReferenceShape=PlanShape & {edge:DoorEdge;doors:number[];room:Room|null};
+function planGeometry(reference:ReferenceBuilding,floor:number,rooms:Room[]){
+  const exact=reference.id==="nab"&&floor===4;
+  const shapes:ReferenceShape[]=[];
+  if(exact){
+    const used=new Set<string>();
+    for(const [code,shape] of Object.entries(nabFloorFourPlan.rooms)){
+      const live=rooms.find(r=>r.code.trim().toUpperCase()===code);
+      if(live)used.add(live.id);
+      shapes.push({...shape,room:live??null});
+    }
+    const unplaced=rooms.filter(r=>!used.has(r.id));
+    const rows=Math.ceil(unplaced.length/4);
+    unplaced.forEach((room,i)=>shapes.push({room,x:35+(i%4)*235,y:610+Math.floor(i/4)*120,w:225,h:104,edge:"top",doors:[]}));
+    return {width:1000,height:600+rows*120+(rows?30:0),shapes,zones:[...planCoreZones,...nabFloorFourPlan.zones],unplaced:unplaced.length};
+  }
+  const northCount=Math.ceil(rooms.length/2),south=rooms.slice(northCount),leftCount=Math.ceil(south.length/2);
+  const width=Math.max(1000, northCount*130+260,leftCount*260+400),factor=width/1000;
+  const bands=[
+    {rooms:rooms.slice(0,northCount),x:130,w:740,y:40,h:230,edge:"bottom" as const},
+    {rooms:south.slice(0,leftCount),x:130,w:300,y:330,h:230,edge:"top" as const},
+    {rooms:south.slice(leftCount),x:570,w:300,y:330,h:230,edge:"top" as const}
+  ];
+  for(const band of bands){
+    const w=band.w*factor/Math.max(1,band.rooms.length);
+    band.rooms.forEach((room,i)=>shapes.push({room,x:band.x*factor+i*w,y:band.y,w,h:band.h,edge:band.edge,doors:[.35]}));
+  }
+  const zones=planCoreZones.map(zone=>({...zone,x:zone.x*factor,w:zone.w*factor}));
+  return {width,height:600,shapes,zones,unplaced:0};
+}
 const availabilityLabel:Record<Availability,string>={clear:"No approved conflict",conflict:"Approved conflict",restricted:"Safety restricted",unconfirmed:"Unconfirmed"};
-type PlanProps={rooms:Room[];selected:string|null;availability:(room:Room)=>Availability;onSelect:(id:string)=>void};
+type PlanProps={reference:ReferenceBuilding;floor:number;rooms:Room[];selected:string|null;availability:(room:Room)=>Availability;onSelect:(id:string)=>void};
 // Keep the original corridor/room-plan visual treatment and pan/zoom controls.
 // Room tiles are a schematic directory, not surveyed coordinates or measurements.
-function ReferencePlan({rooms,selected,availability,onSelect}:PlanProps){
+function ReferencePlan({reference,floor,rooms,selected,availability,onSelect}:PlanProps){
   const [zoom,setZoom]=useState(1);
   const [pan,setPan]=useState({x:0,y:0});
   const drag=useRef<{x:number;y:number;px:number;py:number}|null>(null);
@@ -429,32 +627,35 @@ function ReferencePlan({rooms,selected,availability,onSelect}:PlanProps){
   const move=(x:number,y:number)=>setPan(p=>({x:Math.max(-1200,Math.min(1200,p.x+x)),y:Math.max(-1200,Math.min(1200,p.y+y))}));
   const scale=(delta:number)=>setZoom(z=>Math.min(2.4,Math.max(.8,Math.round((z+delta)*100)/100)));
   const reset=()=>{setZoom(1);setPan({x:0,y:0});};
-  const bands=[rooms.slice(0,Math.ceil(rooms.length/2)),rooms.slice(Math.ceil(rooms.length/2))];
-  // Widen the viewBox for large floors rather than silently omitting rooms.
-  const width=Math.max(1000,Math.ceil(rooms.length/2)*135+260);
+  const {width,height,shapes,zones,unplaced}=planGeometry(reference,floor,rooms);
   return <div className="fp-canvas reference-plan" tabIndex={0} aria-label="Schematic room layout. Use arrow keys to pan and plus or minus to zoom."
     onPointerDown={e=>{if(e.button!==0)return;dragged.current=false;drag.current={x:e.clientX,y:e.clientY,px:pan.x,py:pan.y};}}
     onPointerMove={e=>{const d=drag.current;if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;if(Math.hypot(dx,dy)>5)dragged.current=true;if(dragged.current)setPan({x:d.px+dx,y:d.py+dy});}}
     onPointerUp={()=>{drag.current=null;}} onPointerLeave={()=>{drag.current=null;}} onPointerCancel={()=>{drag.current=null;}}
     onKeyDown={e=>{if(e.target!==e.currentTarget)return;const keys:Record<string,[number,number]>={ArrowUp:[0,40],ArrowDown:[0,-40],ArrowLeft:[40,0],ArrowRight:[-40,0]};if(keys[e.key]){e.preventDefault();move(...keys[e.key]);}else if(e.key==="+"||e.key==="="){e.preventDefault();scale(.2);}else if(e.key==="-"){e.preventDefault();scale(-.2);}}}>
     <div className="fp-viewport" style={{transform:"translate("+pan.x+"px, "+pan.y+"px) scale("+zoom+")"}}>
-      <svg viewBox={"0 0 "+width+" 600"} role="group" aria-label="Registered room layout, schematic and not to scale">
+      <svg viewBox={"0 0 "+width+" "+height} role="group" aria-label="Registered room layout, schematic and not to scale">
         <rect className="fp-base" x={30} y={40} width={width-60} height={520}/>
         <rect className="fp-corridor" x={30} y={270} width={width-60} height={60}/>
         <line className="fp-corridor-line" x1={60} x2={width-60} y1={300} y2={300}/>
         <text className="fp-corridor-label" x={width/2} y={304} textAnchor="middle">SCHEMATIC · NOT TO SCALE</text>
-        {bands.flatMap((band,row)=>band.map((room,i)=>{
-          const gap=10,w=(width-260)/Math.max(1,band.length)-gap,x=130+i*(w+gap),y=row===0?45:335,h=220;
+        {zones.map(zone=><PlanZoneShape key={zone.label+"-"+zone.x+"-"+zone.y} zone={zone}/>)}
+        {shapes.map((shape,i)=>{
+          const {room,x,y,w,h,edge,doors}=shape;
+          if(!room)return <g key={"outline-"+i} className="fp-zone open" aria-hidden="true"><rect x={x} y={y} width={w} height={h}/>{doors.map(d=><PlanDoor key={d} x={x+w*d} y={edge==="bottom"?y+h:y} edge={edge}/>)}</g>;
           const status=availability(room),tone=status==="clear"?"available":status==="conflict"?"reserved":status==="restricted"?"occupied":"unconfirmed";
           const activate=()=>{if(!dragged.current)onSelect(room.id);};
           return <g key={room.id} data-reference-room={room.id} className={"fp-room "+tone+(selected===room.id?" selected":"")} role="button" tabIndex={0} aria-label={room.code+" · "+room.name+" · "+availabilityLabel[status]} aria-pressed={selected===room.id} onClick={activate} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onSelect(room.id);}}}>
             <rect className="fp-room-shape" x={x} y={y} width={w} height={h}/>
             <rect className="fp-room-tint" x={x+6} y={y+6} width={Math.max(0,w-12)} height={h-12} rx={4}/>
-            <text className="fp-room-code" x={x+w/2} y={y+102} textAnchor="middle" style={{fontSize:Math.max(9,Math.min(18,(w-18)/Math.max(1,room.code.length*.65)))}}>{room.code}</text>
-            <text className="fp-room-seats" x={x+w/2} y={y+124} textAnchor="middle">{room.capacity===null?"Capacity unlisted":room.capacity+" seats"}</text>
+            {doors.map(d=><PlanDoor key={d} x={x+w*d} y={edge==="bottom"?y+h:y} edge={edge}/>)}
+            <text className="fp-room-code" x={x+w/2} y={y+h/2-5} textAnchor="middle" style={{fontSize:Math.max(8,Math.min(18,(w-18)/Math.max(1,room.code.length*.65)))}}>{room.code}</text>
+            <text className="fp-room-seats" x={x+w/2} y={y+h/2+15} textAnchor="middle">{room.capacity===null?"Capacity unlisted":room.capacity+" seats"}</text>
             <title>{room.name+" · "+availabilityLabel[status]}</title>
           </g>;
-        }))}
+        })}
+        {unplaced>0&&<text className="fp-zone-label" x={width/2} y={593} textAnchor="middle">Registered rooms without a reference position</text>}
+        {Array.from({length:12},(_,index)=><g key={index} aria-hidden="true"><line className="fp-window" x1={150+index*60} x2={184+index*60} y1={40} y2={40}/><line className="fp-window" x1={150+index*60} x2={184+index*60} y1={560} y2={560}/></g>)}
         {!rooms.length&&<text className="fp-zone-label" x={width/2} y={200} textAnchor="middle">No registered rooms on this floor</text>}
         <rect className="fp-outer" x={30} y={40} width={width-60} height={520}/>
       </svg>
@@ -516,7 +717,7 @@ export function CampusReferenceExplorer({snapshot,fresh,interval,renderRoom,onLi
           <button type="button" className="view-floor-plan" onClick={()=>openFloor(focusFloor)} disabled={focusFloor===undefined}>Open {focusFloor===undefined?"floor":floorName(focusFloor)} plan →</button></aside></>}
       {plan&&b&&activeFloor!==null&&<div className="plan-layout-grid"><nav className="mini-floor-stack" aria-label={b.name+" floors"}><div className="mini-stack-list">{[...floors].reverse().map(f=><button key={f} type="button" className={"mini-floor tone-"+b.tone+(activeFloor===f?" selected":"")} aria-label={referenceFloorLabel(b,f)} aria-pressed={activeFloor===f} onClick={()=>openFloor(f)}><span className="mini-slab"/><b>{floorCode(f)}</b></button>)}</div><button type="button" className="mini-stack-exit" onClick={clear}>Campus</button></nav>
         <section className="floor-plan-stage" aria-label="Reference floor plan"><header className="fp-stage-head"><h3>{b.short} · {referenceFloorLabel(b,activeFloor)}</h3><div className="fp-floor-switcher" role="group" aria-label="Switch floor">{floors.map(f=><button type="button" key={f} className={f===activeFloor?"active":""} aria-pressed={f===activeFloor} onClick={()=>openFloor(f)}>{floorCode(f)}</button>)}</div></header>
-          <ReferencePlan key={b.id+"-"+activeFloor} rooms={rooms} availability={availability} selected={selectedRoom} onSelect={selectRoom}/><p className="reference-map-note">Room arrangement is schematic, not an architectural or evacuation plan.</p>
+          <ReferencePlan key={b.id+"-"+activeFloor} reference={b} floor={activeFloor} rooms={rooms} availability={availability} selected={selectedRoom} onSelect={selectRoom}/><p className="reference-map-note">Room arrangement is schematic, not an architectural or evacuation plan.</p>
         </section><aside className="floor-room-panel"><div className="floor-panel-head"><h3>Rooms on {floorCode(activeFloor)}</h3><button type="button" aria-label="Back to building" onClick={()=>{setPlanFloor(null);setSelectedRoom(null);}}>×</button></div>
           <div className="floor-reference-gallery">{floorPhotos(b,activeFloor).map((photo,i)=><figure className={i===0?"primary":""} key={photo.label}><img src={photo.src} alt={photo.label}/><figcaption>{photo.label}</figcaption></figure>)}</div>
           <div className="floor-room-list reference-live-rooms" ref={listRef}>{rooms.length?rooms.map(room=><div key={room.id} ref={el=>{items.current[room.id]=el;}} data-reference-room-card={room.id} className={selectedRoom===room.id?"reference-room-selected":""}><button type="button" className="btn btn-ghost ops-action reference-locate" aria-pressed={selectedRoom===room.id} onClick={()=>setSelectedRoom(room.id)}>Locate {room.code} on plan</button>{renderRoom(room)}</div>):<p className="no-map-results">{linked?(q||onlyClear?"No registered rooms match these filters.":"No active registered rooms on this floor."):"This reference building has no uniquely matched active inventory record. An administrator can register the building and its actual rooms."}</p>}</div>

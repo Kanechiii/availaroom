@@ -104,6 +104,7 @@ manual schema drift, confirm the project identity, or approve a deployment.
 
 | Test | Required result |
 | --- | --- |
+| Hosted Auth configuration preflight | Exact staging origin and callbacks, security/session/provider settings and passkey RP; manual read-only Management API check per [Auth setup](SUPABASE_AUTH_SETUP.md) |
 | Email/password, Google, Microsoft, recovery and passkey | Real configured sign-in/callback and safe errors; no role from client input |
 | TOTP and membership | Enrolled AAL2 session; pending/suspended and AAL1 denied operational data; suspension of an active session immediately blocks operational requests |
 | Independent student/instructor/admin/security accounts | Own and scoped data only; direct cross-role writes denied |

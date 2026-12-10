@@ -110,6 +110,61 @@ Configure the web host to serve the app's `index.html` when `/auth/callback` is 
 
 The code uses PKCE and exchanges the callback code once. It removes authentication parameters from the URL and accepts no arbitrary `next` destination. Complete OAuth and email recovery in the same browser and device where you started the request: PKCE requires that browser's stored verifier. Supabase's callback codes are short-lived and single-use. See [PKCE flow](https://supabase.com/docs/guides/auth/sessions/pkce-flow).
 
+### Read-only hosted Auth configuration preflight
+
+After setting the exact staging URLs, use the dashboard to configure the
+providers, email confirmation, password minimum (12), TOTP enrollment and
+verification, refresh-token rotation, and independent sessions. Use a JWT
+expiry of 300–3600 seconds for this readiness gate. Do not enable mandatory
+CAPTCHA without its reviewed client flow; if it is required, stop and
+implement the flow instead of weakening the control.
+
+For the existing protected staging project, `scripts/check-staging-auth.mjs`
+reads the official [Auth Management API](https://supabase.com/docs/reference/api/v1-get-auth-service-config)
+using one GET request to the fixed staging ref. It requires a Management API
+access token authorized to read Auth configuration (prefer a scoped
+`auth:read` credential); a publishable key cannot read this endpoint.
+Run only from a reviewed checkout on a trusted operator machine with Node
+22 or later. Never use a management credential in GitHub Actions, Vite,
+a deployment package, shell history, an issue or chat. The API can return
+provider/SMTP secrets; the script processes the response only in memory,
+with a bounded read, no redirects, and fixed allowlisted result labels.
+
+On PowerShell, enter the credential at the masked prompt and clear the
+environment variable after the command:
+
+```powershell
+$token = Read-Host "Supabase management access token (not API key)" -AsSecureString
+try {
+  $env:SUPABASE_ACCESS_TOKEN = [System.Net.NetworkCredential]::new("", $token).Password
+  node scripts/check-staging-auth.mjs
+} finally {
+  Remove-Item Env:SUPABASE_ACCESS_TOKEN -ErrorAction SilentlyContinue
+  Remove-Variable token -ErrorAction SilentlyContinue
+}
+```
+
+If a temporary personal access token is needed, create it in the official
+Supabase account token page and revoke it after verification; do not share
+its value. A BLOCKED result means the setting is unsafe, missing, or not
+compatible with this preflight's reviewed contract. Resolve in staging
+settings or independently review any API shape change. The exact redirect
+allowlist is limited to the hosted OAuth and recovery callbacks, with no
+wildcards or extra origins. The permanent staging passkey RP ID is
+`availaroom-staging.vercel.app` and the only origin is
+`https://availaroom-staging.vercel.app` (no path or trailing slash).
+Passkeys remain experimental; enrollment and subsequent sign-in still
+require a real device and TOTP as required by the application.
+
+A PASS confirms configuration predicates, not valid OAuth secrets,
+institutional tenant identity, audience restrictions, SMTP delivery,
+WebAuthn success, or session behavior. REVIEW lines are outstanding manual
+gates. Choose the signup policy explicitly (first-time OAuth depends on
+it); keep the membership approval gate. Do not send the raw API response
+to anyone. CI exercises only fictional configurations, never the hosted API.
+No configuration updates, account creation, mail, or sign-in attempts are
+performed by the preflight.
+
 ## 5. Enable Google sign-in
 
 1. In Google Cloud, select the intended project and open **Google Auth Platform**.

@@ -324,6 +324,36 @@ try{
     await waitFor(async()=>!await present(".ops-status[role=status]"),"Operation saved and refreshed");
   }
   async function navOps(index){await click("#dashboard-sidebar nav button:nth-child("+index+")");}
+  // Delayed, role-scoped fixtures exercise genuine initial snapshot loading,
+  // not mock content shown after a denial. No screenshots or file writes.
+  for(const [role,section,width,height] of [["student","directory",1440,900],["instructor","directory",390,844],["security","queue",320,568],["admin","reviews",1440,900]]){
+    await setViewport(width,height);
+    await wd("/url","POST",{url:app+"/?fixtureLive=1&fixtureRole="+role+"&fixtureOpsCase=loading"});
+    await waitFor(()=>visible('.ops-skeleton-panel[data-skeleton-section="'+section+'"]'),role+" loading skeleton");
+    assert.equal(await execute(()=>document.querySelectorAll(".ops-skeleton-panel button,.ops-skeleton-panel input,.ops-skeleton-panel select,.ops-skeleton-panel a").length),0,"No interactive fake controls");
+    assert.equal(await present(".ops-room[data-room-id],.ops-record[data-record-id]"),false,"No fabricated data");
+    assert.equal(await execute(()=>document.documentElement.scrollWidth>innerWidth+1),false,"Skeleton horizontal overflow "+role);
+    assert.equal(await execute(()=>getComputedStyle(document.querySelector(".ops-skeleton-block")).animationName),"ops-skeleton-shimmer","Gentle progress shimmer");
+    if(role==="student"){
+      await click(".notif-trigger");
+      await waitFor(()=>visible("[data-inbox-skeleton]"),"Header inbox loads without false empty state");
+      assert.equal(await hasOpsText(".notif-panel","No notifications in this view."),false);
+      await click(".notif-close-btn");
+      await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[{name:"prefers-reduced-motion",value:"reduce"}]}});
+      assert.equal(await execute(()=>getComputedStyle(document.querySelector(".ops-skeleton-block")).animationName),"none","Reduced motion uses still placeholders");
+      await wd("/goog/cdp/execute","POST",{cmd:"Emulation.setEmulatedMedia",params:{features:[]}});
+    }
+    await waitFor(()=>visible('.ops-sync[data-status="live"]'),role+" data loaded");
+    assert.equal(await present(".ops-skeleton-panel"),false,"Skeleton removed after first snapshot");
+    if(role==="student"){
+      const count=await execute(()=>document.querySelectorAll(".ops-room[data-room-id]").length);
+      assert(count>0,"Actual loaded room data");
+      await click(".ops-heading-actions button");
+      assert.equal(await present(".ops-skeleton-panel"),false,"Refresh keeps existing room cards");
+      assert.equal(await execute(()=>document.querySelectorAll(".ops-room[data-room-id]").length),count);
+    }
+    console.log("PASS "+role+" skeleton, real-data transition and responsive bounds");
+  }
   await setViewport(1440,900);
   await openOperations("student","flow");
   for(const [width,height] of [[1440,900],[820,1180],[390,844],[320,568]]){
@@ -708,7 +738,11 @@ try{
   await waitFor(()=>visible(".ops-report-form"),"Administrative report filters");
   assert.equal(await execute(()=>document.querySelector("[data-report-export]").disabled),true,"Export requires a generated report");
   await click("[data-report-generate]");
+  await waitFor(()=>visible("[data-report-skeleton]"),"Report results skeleton");
+  assert.equal(await execute(()=>document.querySelector("[data-report-export]").disabled),true,"Loading report cannot export");
+  assert.equal(await present("[data-report-kpi]"),false,"Skeleton never displays invented report totals");
   await waitFor(()=>hasOpsText('[data-report-kpi="allocated_seconds"]',"2"),"Report shows recorded allocated hours");
+  assert.equal(await present("[data-report-skeleton]"),false,"Report skeleton replaced by authorized results");
   assert.equal(await hasOpsText(".ops-reports","Private fixture subject"),false,"Report excludes private course");
   assert.equal(await execute(()=>document.querySelector("[data-report-export]").disabled),false,"Confirmed report export available");
   await waitFor(()=>hasOpsText(".ops-report-room","FIX-101"),"Ranked room data");
@@ -728,6 +762,7 @@ try{
   console.log("PASS admin reports, date and building filters, confirmed aggregates, empty state and mobile layout");
   await openOperations("student","denied");
   assert.equal(await present(".ops-room"),false,"No data fallback when access is denied");
+  assert.equal(await present(".ops-skeleton-panel"),false,"Authorization failure replaces loading UI");
   console.log("PASS role workflows, cross-tab fixture synchronization, room restrictions, release, inventory lifecycle and maintenance history");
   // Exercise the real signed-out screen using the existing isolated fixture.
   await wd("/url","POST",{url:app+"/"});

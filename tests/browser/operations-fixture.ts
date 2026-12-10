@@ -78,7 +78,7 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
     return s;
   };
   return {
-    async snapshot(){if(caseId==="denied")error("42501","OPERATIONS_FORBIDDEN");return scope(read());},
+    async snapshot(){if(caseId==="loading")await new Promise(resolve=>setTimeout(resolve,3500));if(caseId==="denied")error("42501","OPERATIONS_FORBIDDEN");return scope(read());},
     subscribe(invalidate,connected){
       const onStorage=(e:StorageEvent)=>{if(e.key===key)invalidate();};
       listeners.add(invalidate);window.addEventListener("storage",onStorage);
@@ -87,6 +87,8 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
     },
     async report(input){
       if(role!=="admin")error("42501","OPERATIONS_FORBIDDEN");
+      // Delay only the isolated browser report fixture to exercise real loading UI.
+      await new Promise(resolve=>setTimeout(resolve,1000));
       const s=read(),day=campusDate(Date.now()-86400000),included=input.p_start<=day&&input.p_end>=day&&(!input.p_building_id||input.p_building_id===building)&&caseId==="reports";
       const empty=():Activity=>({requests:0,classes:0,flags:0,clearances:0,releases:0,relocations:0,allocated_seconds:0});
       const totals={...empty(),requests:included?1:0,allocated_seconds:included?7200:0};

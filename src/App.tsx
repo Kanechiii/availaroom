@@ -22,6 +22,7 @@ import { AuthBackdrop } from "./auth/AuthBackdrop";
 import { usePanelResize } from "./auth/usePanelResize";
 import { HelpPanelMotion } from "./auth/HelpPanelMotion";
 import { OperationsContent } from "./operations/OperationsContent";
+import { InboxSkeleton } from "./operations/Skeletons";
 import { useOperations } from "./operations/useOperations";
 import { formatCampusTime } from "./operations/model";
 import { NOTICE_CATEGORIES, noticeDestination, unreadIds, visibleNotices } from "./operations/notifications";
@@ -2540,6 +2541,7 @@ function AppShell({
   toggleTheme,
   notifications,
   notificationTitle = "Notifications",
+  notificationState = "ready",
   notificationActionLabel = "Open details",
   resetOnNavigation = false,
   onMarkNotificationRead,
@@ -2556,6 +2558,7 @@ function AppShell({
   toggleTheme: () => void;
   notifications?: SecurityNotification[];
   notificationTitle?: string;
+  notificationState?: "loading" | "unavailable" | "ready";
   notificationActionLabel?: string;
   resetOnNavigation?: boolean;
   onMarkNotificationRead?: (id: string) => void;
@@ -2737,7 +2740,7 @@ function AppShell({
                   setProfileMenuOpen(false);
                   setSideOpen(false);
                 }}
-                aria-label={`${notificationTitle} (${unreadCount} unread)`}
+                aria-label={notificationState==="ready"?`${notificationTitle} (${unreadCount} unread)`:notificationTitle}
                 aria-expanded={notifOpen}
               >
                 <Icon name="bell" size={18} />
@@ -2891,7 +2894,7 @@ function AppShell({
             <div className="notif-panel-head">
               <div>
                 <b>{notificationTitle}</b>
-                <small>{unreadCount} unread updates</small>
+                <small>{notificationState==="loading"?"Loading updates…":notificationState==="unavailable"?"Updates unavailable":unreadCount+" unread updates"}</small>
               </div>
               <div className="notif-head-right">
                 {unreadCount > 0 && onMarkAllNotificationsRead && (
@@ -2915,18 +2918,18 @@ function AppShell({
                 className={notifFilter === "all" ? "active" : ""}
                 onClick={() => setNotifFilter("all")}
               >
-                All ({notifications.length})
+                {notificationState==="ready"?"All ("+notifications.length+")":"All"}
               </button>
               <button
                 type="button"
                 className={notifFilter === "unread" ? "active" : ""}
                 onClick={() => setNotifFilter("unread")}
               >
-                Unread ({unreadCount})
+                {notificationState==="ready"?"Unread ("+unreadCount+")":"Unread"}
               </button>
             </div>
             <div className="notif-panel-list">
-              {visibleNotifs.length === 0 ? (
+              {notificationState==="loading"?<InboxSkeleton/>:notificationState==="unavailable"?<div className="notif-empty">Notifications are unavailable. Refresh campus records.</div>:visibleNotifs.length === 0 ? (
                 <div className="notif-empty">No notifications in this view.</div>
               ) : (
                 visibleNotifs.map((item) => {
@@ -8108,6 +8111,7 @@ function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)
   ];
   return <AppShell role={role} go={go} dark={dark} toggleTheme={toggleTheme} activeNav={nav} onNav={setNav} navItems={navItems} resetOnNavigation
     notifications={notifications} notificationTitle="Notifications"
+    notificationState={!snapshot&&live.state.status==="connecting"&&!live.state.failure?"loading":snapshot?.notifications===undefined?"unavailable":"ready"}
     notificationActionLabel="View records" onOpenNotificationQueue={item=>{const n=notices.find(x=>x.id===item.id);setNav(n?noticeDestination(n,role):"notifications");}}
     onMarkNotificationRead={live.writable?id=>{if(notices.some(n=>n.id===id&&n.read_at===null))void live.store.mutate({kind:"read-notifications",ids:[id]});}:undefined}
     onMarkAllNotificationsRead={live.writable?()=>{const ids=unreadIds(notices);if(ids.length)void live.store.mutate({kind:"read-notifications",ids});}:undefined}>

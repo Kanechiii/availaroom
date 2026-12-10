@@ -45,17 +45,25 @@ async function confirm(p,button){
   await p.locator("dialog.ops-confirm[open]").waitFor({state:"hidden"});
   await p.locator('.ops-status[role="status"]').waitFor({state:"hidden"});
 }
+// After an auth-gated reload, requestedScreen is "auto". Signing out
+// can therefore land on the public home page rather than the login form.
+// Exercise the real navigation; never reset browser storage or bypass auth.
+async function openSignIn(p){
+  const email=".login-page input[type=email]";
+  const entry=".hero-actions .btn-glass";
+  await waitFor(async()=>await visible(p,email)||await visible(p,entry),"Sign-in entry unavailable");
+  if(!await visible(p,email))await p.locator(entry).click();
+  await p.locator(email).waitFor({state:"visible"});
+}
 async function logOut(p){
   if(await visible(p,".workspace"))await p.locator(".sidebar-signout").click();
   else await p.getByRole("button",{name:"Sign out",exact:true}).click();
   await p.locator(".workspace[data-screen]").waitFor({state:"hidden"});
-  await p.locator(".login-page input[type=email]").waitFor({state:"visible"});
+  await openSignIn(p);
 }
 async function logIn(p,a,expected){
-  if(!await visible(p,".login-page input[type=email]")){
-    await p.goto(app+"/",{waitUntil:"domcontentloaded"});
-    await p.locator(".hero-actions .btn-glass").click();
-  }
+  if(p.url()==="about:blank")await p.goto(app+"/",{waitUntil:"domcontentloaded"});
+  await openSignIn(p);
   await p.locator(".login-page input[type=email]").fill(a.email);
   await p.locator('.login-page input[autocomplete="current-password"]').fill(a.password);
   await p.locator(".login-card button[type=submit]").click();
@@ -250,17 +258,29 @@ async function main(){
   check(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Mobile horizontal overflow");
   await a.setViewportSize({width:1440,height:900});
   console.log("PASS R4 offline write gating, reconnect and 390px viewport");
-  stage="round 5: suspend, pending approval and restore original roles";
+  stage="round 5: suspend an authenticated account and revalidate on reload";
   // Suspension while B is still authenticated must block access. Reload
   // revalidates the actual membership; direct API denial is in the API suite.
   await rotate(B,"student","suspended");await b.reload({waitUntil:"domcontentloaded"});
   await see(b,".login-page h1","Access is suspended");
   check(await b.locator(".workspace[data-screen]").count()===0,"Suspended workspace visible");
-  await logOut(b);await logIn(b,B,"suspended");await logOut(b);
+  stage="round 5: sign out from suspended screen after reload";
+  await logOut(b);
+  stage="round 5: suspended password sign-in cannot open a workspace";
+  await logIn(b,B,"suspended");
+  stage="round 5: sign out from suspended password session";
+  await logOut(b);
+  stage="round 5: absent membership requires approval";
   ok(await setup.from("memberships").delete().eq("user_id",B.id),"Remove only disposable B membership");
-  await logIn(b,B,"pending");await logOut(b);
+  await logIn(b,B,"pending");
+  stage="round 5: sign out from pending approval screen";
+  await logOut(b);
+  stage="round 5: restore active membership and verify student access";
   ok(await setup.from("memberships").insert({user_id:B.id,role:"student",status:"active"}),"Restore disposable B");
   await logIn(b,B,"student");await ready(a,"student");
+  stage="round 5: restore original administrator role and verify independent student session";
+  await logOut(b);await rotate(B,"admin");await logIn(b,B,"admin");await ready(a,"student");
+  stage="round 5: independent logout";
   await logOut(b);await ready(a,"student");await logOut(a);
   console.log("PASS R5 suspension, pending gate, restoration and independent logout");
   stage="final evidence";

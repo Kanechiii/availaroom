@@ -32,24 +32,75 @@ AvailaRoom connects students, instructors, security personnel, and administrator
 
 ## Contents
 
+<table align="center">
+  <thead>
+    <tr>
+      <th scope="col">Category</th>
+      <th scope="col">Section</th>
+      <th scope="col">Description</th>
+    </tr>
+  </thead>
+  <tbody>
+  <tr>
+    <td><strong>Overview</strong></td>
+    <td><a href="#what-the-application-does">Features and roles</a></td>
+    <td>User responsibilities and core features</td>
+  </tr>
+  <tr>
+    <td><strong>System design</strong></td>
+    <td><a href="#system-architecture">System architecture</a></td>
+    <td>Frontend, backend and data flow</td>
+  </tr>
+  <tr>
+    <td></td>
+    <td><a href="#authentication-and-access">Authentication and access</a></td>
+    <td>Identity, membership and MFA</td>
+  </tr>
+  <tr>
+    <td></td>
+    <td><a href="#room-discovery-and-availability">Room discovery and availability</a></td>
+    <td>Campus map, room filters and availability rules</td>
+  </tr>
+  <tr>
+    <td></td>
+    <td><a href="#reservation-workflow">Reservation workflow</a></td>
+    <td>Requests, decisions and early release</td>
+  </tr>
+  <tr>
+    <td><strong>Development</strong></td>
+    <td><a href="#local-development">Local development</a></td>
+    <td>Prerequisites, configuration and setup</td>
+  </tr>
+  <tr>
+    <td></td>
+    <td><a href="#repository-structure">Repository structure</a></td>
+    <td>Source code and database migrations</td>
+  </tr>
+  <tr>
+    <td></td>
+    <td><a href="#testing">Testing</a></td>
+    <td>Local checks and automated verification</td>
+  </tr>
+  <tr>
+    <td></td>
+    <td><a href="#release-workflow">Release workflow</a></td>
+    <td>Review, packaging and deployment</td>
+  </tr>
+  <tr>
+    <td><strong>Project information</strong></td>
+    <td><a href="#contributors">Contributors</a></td>
+    <td>Credits and contribution history</td>
+  </tr>
+  <tr>
+    <td></td>
+    <td><a href="#disclaimer">Disclaimer</a></td>
+    <td>Academic purpose and institutional independence</td>
+  </tr>
+  </tbody>
+</table>
+
 <p align="center">
-  <strong>Explore</strong><br>
-  <a href="#what-the-application-does">Features and roles</a> ·
-  <a href="#system-architecture">Architecture</a> ·
-  <a href="#authentication-and-access">Authentication</a> ·
-  <a href="#room-discovery-and-availability">Room discovery</a> ·
-  <a href="#reservation-workflow">Reservations</a>
-</p>
-<p align="center">
-  <strong>Develop</strong><br>
-  <a href="#local-development">Local development</a> ·
-  <a href="#repository-structure">Repository structure</a> ·
-  <a href="#testing">Testing</a> ·
-  <a href="#release-workflow">Release workflow</a>
-</p>
-<p align="center">
-  <a href="#contributors">Contributors</a> ·
-  <a href="#disclaimer">Disclaimer</a>
+  <sub>Select a section to jump to it. Expand the diagram panels to explore individual workflows.</sub>
 </p>
 
 ---
@@ -70,6 +121,9 @@ All roles receive scoped information and relevant notifications.
 
 ## System architecture
 
+<details>
+<summary><strong>01 · System architecture — view diagram</strong></summary>
+
 ```mermaid
 flowchart TD
     U["Students, instructors, security and administrators"] --> UI["React and TypeScript application"]
@@ -85,11 +139,16 @@ flowchart TD
     V["Vercel static hosting"] --> UI
 ```
 
+</details>
+
 **Technology stack:** React 19, TypeScript, Vite, Tailwind CSS, GSAP, Supabase Auth, PostgreSQL, Supabase Realtime, Vercel, and GitHub Actions.
 
 The browser uses one authenticated Supabase client with a publishable key. The database enforces authorization independently of the interface through role checks, row-level security, and constraints. Realtime revision events trigger a fresh `operations_snapshot` request rather than distributing private reservation payloads. The [operations store](src/operations/store.ts) also refreshes periodically and after successful writes.
 
 ## Authentication and access
+
+<details>
+<summary><strong>02 · Authentication and access — view diagram</strong></summary>
 
 ```mermaid
 flowchart TD
@@ -107,6 +166,8 @@ flowchart TD
     D -->|Sign out| H
 ```
 
+</details>
+
 - Every role requires a confirmed identity, active membership, and a server-verified TOTP session. Passkeys and OAuth are first-factor sign-in options, not MFA bypasses; their hosted provider configuration must be enabled separately.
 - Fresh visits open Home. A valid verified session can resume its assigned dashboard without signing out; dashboard refresh retains the verified view. Explicit logout ends the session.
 - Temporary offline operation preserves the last known view while disabling writes. Reconnection triggers access and snapshot revalidation; stale or failed data must be refreshed before changes can be made.
@@ -116,6 +177,9 @@ See [`src/auth`](src/auth) and the [database migrations](supabase/migrations) fo
 ## Room discovery and availability
 
 Explore verified building pins or the campus directory, select a floor, and filter registered rooms by search, building, capacity and requested time. A building without a verified pin remains accessible through the directory. Campus map anchors locate buildings; they are not walking or evacuation directions.
+
+<details>
+<summary><strong>03 · Room discovery and availability — view diagram</strong></summary>
 
 ```mermaid
 flowchart TD
@@ -131,6 +195,8 @@ flowchart TD
     CLEAR --> REQUEST["Student or instructor may submit for review"]
 ```
 
+</details>
+
 | Availability result | Meaning |
 | --- | --- |
 | No approved conflict | A request may be submitted; this is not a guaranteed booking or proof of physical vacancy. |
@@ -141,6 +207,9 @@ flowchart TD
 Availability checks use Asia/Manila time. Physical room observations expire after 15 minutes; the operations store disables writes when its snapshot is stale (over 45 seconds). See [availability rules](src/operations/availability.ts), [campus map](src/operations/CampusMap.tsx), and [operations store](src/operations/store.ts).
 
 ## Reservation workflow
+
+<details>
+<summary><strong>04 · Reservation workflow — view diagram</strong></summary>
 
 ```mermaid
 flowchart TD
@@ -159,6 +228,8 @@ flowchart TD
     S -->|Confirmed| F["Remaining reserved interval released"]
     S -->|Not confirmed| L
 ```
+
+</details>
 
 Pending requests do not reserve a room. Approval is protected against conflicting bookings at the database level. Academic schedules use the same reservation ledger, while class confirmation does not certify physical occupancy. When a room is safety restricted, an administrator can propose an alternative assignment and security must verify it before the relocation is completed.
 
@@ -258,6 +329,9 @@ See [package scripts](package.json) for the maintained command definitions and [
 
 ## Release workflow
 
+<details>
+<summary><strong>05 · Release workflow — view diagram</strong></summary>
+
 ```mermaid
 flowchart TD
     PR["Reviewed pull request"] --> CI["CI and integration checks"]
@@ -272,6 +346,8 @@ flowchart TD
     REVIEW -->|Approved| PROMOTE["Promote to availaroom.vercel.app"]
     PROMOTE --> ACCEPT["Authenticated acceptance and rollback readiness"]
 ```
+
+</details>
 
 The [frontend package workflow](.github/workflows/staging-frontend-package.yml) is manually dispatched on `main`. Use `app_origin: primary` for `https://availaroom.vercel.app/` or `staging` for the protected fallback. Supply the exact reviewed commit (`approved_sha`) and the approved migration digest (`approved_migration_digest`). The workflow builds and verifies a static artifact; it does not automatically deploy it.
 
@@ -313,11 +389,15 @@ Use this as a review reference, not as evidence of completion.
 ## Contributors
 
 <p align="center">
-  <a href="https://github.com/Kanechiii"><img alt="Kanechiii — repository owner" src="https://img.shields.io/badge/GitHub-Kanechiii-475569?style=for-the-badge&amp;logo=github&amp;logoColor=white"></a>
+  <a href="https://github.com/Kanechiii"><img src="https://avatars.githubusercontent.com/u/227350475?v=4" alt="Kanechiii's GitHub profile picture" width="112" height="112"></a>
 </p>
 <p align="center">
-  <strong><a href="https://github.com/Kanechiii">Kanechiii</a></strong> · Repository owner<br>
-  <a href="https://github.com/Kanechiii/availaroom/graphs/contributors">View repository contributors and contribution history</a>
+  <strong><a href="https://github.com/Kanechiii">Kanechiii</a></strong><br>
+  <sub>Repository owner</sub>
+</p>
+<p align="center">
+  <a href="https://github.com/Kanechiii"><img alt="View Kanechiii's GitHub profile" src="https://img.shields.io/badge/GitHub-Profile-475569?style=flat-square&amp;logo=github&amp;logoColor=white"></a>
+  <a href="https://github.com/Kanechiii/availaroom/graphs/contributors"><img alt="View repository contribution history" src="https://img.shields.io/badge/Repository-Contributors-0D766E?style=flat-square&amp;logo=github&amp;logoColor=white"></a>
 </p>
 
 Thank you to everyone who contributed to the project's development, research, design, testing, documentation and feedback. The project also builds on the work of the open-source communities behind its technology stack.

@@ -1,0 +1,82 @@
+name: Staging frontend package
+on:
+  workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: "Exact reviewed main commit with successful post-merge CI"
+        type: string
+        required: true
+      approved_migration_digest:
+        description: "SHA-256 from the successful hosted migration apply"
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: availaroom-staging-frontend-package
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require exact main revision and successful push CI
+        env:
+          APPROVED_SHA: ${{ inputs.approved_sha }}
+          MIGRATION_DIGEST: ${{ inputs.approved_migration_digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$APPROVED_SHA" = "$GITHUB_SHA"
+          [[ "$MIGRATION_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/pre-release-ci.yml/runs" \
+            -f head_sha="$GITHUB_SHA" -f event=push -F per_page=10 |
+            jq -e --arg sha "$GITHUB_SHA" '.workflow_runs[0] | .head_sha == $sha and .event == "push" and .status == "completed" and .conclusion == "success"' >/dev/null
+  package:
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: staging-frontend
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: true
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm install --global --ignore-scripts pnpm@10.34.3
+      - run: pnpm install --frozen-lockfile
+      - name: Verify packaging guard
+        run: node --test scripts/staging-artifact.test.mjs
+      - name: Build and verify reviewed staging artifact
+        env:
+          AVAILAROOM_FRONTEND_APPROVED_SHA: ${{ inputs.approved_sha }}
+          AVAILAROOM_APPROVED_MIGRATION_DIGEST: ${{ inputs.approved_migration_digest }}
+          AVAILAROOM_STAGING_PROJECT_REF: ${{ vars.AVAILAROOM_STAGING_PROJECT_REF }}
+          AVAILAROOM_EXISTING_PROJECT_REF: ${{ vars.AVAILAROOM_EXISTING_PROJECT_REF }}
+          AVAILAROOM_STAGING_APP_URL: ${{ vars.AVAILAROOM_STAGING_APP_URL }}
+          VITE_SUPABASE_URL: https://${{ vars.AVAILAROOM_STAGING_PROJECT_REF }}.supabase.co
+          VITE_APP_URL: ${{ vars.AVAILAROOM_STAGING_APP_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.AVAILAROOM_STAGING_PUBLISHABLE_KEY }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$AVAILAROOM_FRONTEND_APPROVED_SHA"
+          # This is a public client key, not a database or service-role credential.
+          # Do not print it or upload build logs.
+          node --input-type=module -e 'import {buildInputs,sourceMigrationEvidence} from "./scripts/staging-artifact.mjs"; const c=buildInputs(process.env); if(c.approvedDigest!==sourceMigrationEvidence().migrationDigest) process.exit(1)'
+          pnpm run build:staging
+          node scripts/staging-artifact.mjs prepare "$RUNNER_TEMP/availaroom-staging-package"
+          node scripts/staging-artifact.mjs verify "$RUNNER_TEMP/availaroom-staging-package" "$GITHUB_SHA"
+      - name: Upload reviewed static package (not a deployment)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: availaroom-staging-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/availaroom-staging-package/
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 1

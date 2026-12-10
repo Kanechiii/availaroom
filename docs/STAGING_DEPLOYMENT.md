@@ -1,6 +1,6 @@
 # Staging deployment gate
 
-**Status: isolated staging provisioned; initial migration rollout pending.** Green CI is not hosted acceptance. Keep the existing hosted database unchanged.
+**Status: isolated staging provisioned and 12-version migration rollout verified on 2026-12-10. Frontend hosting and acceptance remain pending.** Green CI is not hosted acceptance. Keep the existing hosted database unchanged.
 
 ## 1. Approve an isolated environment
 
@@ -127,6 +127,66 @@ and recovery allowlists in the intended Supabase project (see
 settings using the real staging origin; do not copy production secrets.
 Use the correct HTTPS origin for WebAuthn/passkeys.
 
+### Protected CI build and artifact handoff
+
+A manually dispatched [Staging frontend package](../.github/workflows/staging-frontend-package.yml)
+workflow provides a host-neutral, reviewed artifact, not automatic publication.
+First approve an isolated HTTPS root origin and confirm that the selected
+host can restrict access to invited testers on **every** route and asset,
+including default deployment aliases. Check the hosting plan and costs;
+do not use a public host or disable access control to pass a probe.
+
+Create a separate GitHub environment named `staging-frontend`, restricted
+to main and protected by required reviewers. Add environment variables
+`AVAILAROOM_STAGING_PROJECT_REF`, `AVAILAROOM_EXISTING_PROJECT_REF`, and
+`AVAILAROOM_STAGING_APP_URL`. Add environment secret
+`AVAILAROOM_STAGING_PUBLISHABLE_KEY` containing only the modern staging
+publishable key copied from that project's API Keys settings. The secret
+setting masks incidental CI logs; the key is deliberately public in the
+browser bundle. No database URL, password, service-role key, provider secret
+or host credential belongs in this environment. Independently verify project
+refs, publishable-key association, exact approved origin and migration ledger.
+
+Dispatch from main with the exact approved SHA and the SHA-256 of the
+source migrations recorded in the **successful hosted apply** log. The
+validation job queries GitHub for successful push CI at that SHA. The
+protected package job requires the same source migration digest, runs
+the build guard, builds with pinned Node/pnpm and locked dependencies,
+rejects unapproved project references, known private-credential patterns,
+unexpected files and missing static assets (the staging build excludes the
+known source-only public/.gitattributes file without relaxing hidden-file
+rejection), and verifies a manifest of
+every packaged file's size and SHA-256. The Linux runner anchors traversal
+to open directory descriptors, rejects symlink/hardlink and nonregular
+objects, bounds reads on the open file descriptor, and packages the exact
+inspected byte snapshot rather than reopening the source path. Use a trusted
+parent directory (isolated checkout or private extraction directory). These
+checks do not substitute for
+review of actual hosted schema or proof of API key association.
+
+Download the approved run's uniquely named ZIP from GitHub Actions within
+three days. Extract into a clean directory; it contains `site/` and
+`manifest.json`. With the exact reviewed source checkout and Node 22 on Linux (or WSL on
+Windows) run
+`node scripts/staging-artifact.mjs verify /path/to/extracted-package <approved-sha>`.
+Compare the artifact digest to trusted workflow evidence and record SHA,
+migration digest, artifact ID, file manifest and host deployment ID.
+This is an integrity check against the manifest, not an independent
+signature or authentication of a tampered manifest. Trust only the
+reviewed workflow artifact. Publish **only site/** to the approved protected
+origin. Never publish the manifest, checkout, or CI logs. The artifact may
+be downloadable by authenticated GitHub users with repository read access;
+do not place secrets or private data in it. No automatic host API calls,
+public deployment, domain purchase or recurring monitor is configured.
+
+Verify SPA fallback on /auth/callback and /auth/callback?flow=recovery;
+do not rewrite missing JS/CSS assets to HTML. Ensure HTTPS, protected
+direct/default aliases, noindex, robots.txt, correct MIME types and no
+source maps. Check anonymous access is blocked and an invited tester can
+reach the app; preserve access protection when testing. Use immutable caching
+only for hashed assets and no-cache for HTML. Verify auth URLs/provider
+settings, account and browser acceptance before exposing any real data.
+
 ## 4. Acceptance, evidence and rollback
 
 Run the entire [release acceptance matrix](RELEASE_READINESS.md#staging-acceptance-matrix-unverified-until-exercised)
@@ -153,5 +213,9 @@ hosted recovery gate; never upload a hosted database dump to CI.
 CI exercises the guard with fictional refs and a nonworking publishable
 key, rejects a mismatched endpoint, builds the separate staging artifact,
 and verifies noindex and endpoint isolation. Existing database, browser,
-security and real local multi-account checks remain required. None of these
+security and real local multi-account checks remain required. CodeQL still
+uploads the complete security-extended analysis; CI additionally reports
+SARIF rule counts and fails on any filesystem-race or staging package
+finding. A successful scan upload alone is not a security acceptance result.
+None of these
 checks provisions or certifies a hosted staging environment.

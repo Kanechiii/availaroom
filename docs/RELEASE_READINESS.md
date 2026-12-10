@@ -21,9 +21,10 @@ The subsequent non-retryable stale-conflicts migration is also not recorded.
 A read-only catalog observation confirmed that the auth tables, auth trigger,
 and Realtime revision publication exist. This is not a complete schema diff.
 
-At the original observation, no dedicated staging project existed. A separate
-Singapore staging project has since been provisioned; its application schema
-and migration ledger remain unverified for release. Hosted security advisors reported two intentionally private RLS
+At the original observation, no dedicated staging project existed. The
+separate Singapore staging project now has all 12 migration versions, and
+initial hosted catalog/advisor checks passed on 2026-12-10. Full schema parity
+and hosted user acceptance remain unverified for release. Hosted security advisors reported two intentionally private RLS
 tables without client policies (informational) and disabled leaked-password
 protection (warning). Do not add client access to private audit tables
 to silence the notices. Review the Auth warning and plan availability
@@ -83,7 +84,10 @@ manual schema drift, confirm the project identity, or approve a deployment.
    generated TypeScript types, RLS, function grants, exposed schemas,
    Realtime publication and security/performance advisors. Never use
    disposable database fixtures on staging or production.
-5. Run the live acceptance matrix below on staging with independent
+5. Prepare the protected staging frontend package and publish only its verified
+   site directory to an approved access-controlled HTTPS host; follow the
+   [staging handoff runbook](STAGING_DEPLOYMENT.md#protected-ci-build-and-artifact-handoff).
+   Run the live acceptance matrix below on staging with independent
    fictional accounts and actual sessions. Collect sanitized evidence,
    exact commit, environment, UTC/PHT time and pass/fail results.
 6. Confirm campus policy and authoritative inventory before importing

@@ -9,8 +9,8 @@ import {pathToFileURL} from "node:url";
 
 export const origin="https://availaroom-staging.vercel.app";
 export const api="https://rtljrgqwszfaoooawtld.supabase.co";
-export const build="8b76e55eae480b2fb27d538ac3bc92a0aef5b678";
-export const asset="/assets/index-D0Y2FUFb.js";
+export const build="dc278ad83202ada7a0d41b5cabe80bfaf8b2303a";
+export const asset="/assets/index-Bm1CSgHX.js";
 const roles=new Set(["admin","student","security","instructor"]);
 function check(value){if(!value)throw new Error("CHECK_FAILED");}
 export function options(args,env,tty){

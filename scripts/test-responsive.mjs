@@ -324,6 +324,28 @@ try{
     await waitFor(async()=>!await present(".ops-status[role=status]"),"Operation saved and refreshed");
   }
   async function navOps(index){await click("#dashboard-sidebar nav button:nth-child("+index+")");}
+  // A recognized session enters the existing public landing page without signing out.
+  await setViewport(1440,900);
+  await wd("/url","POST",{url:app+"/?fixtureLive=1&fixtureRole=student&fixtureHome=1"});
+  await waitFor(()=>visible(".landing-nav"),"Fresh visit starts at Home even with a verified session");
+  assert(await hasOpsText(".nav-actions .btn-primary","Open dashboard"),"Returning user sees dashboard action");
+  await click(".nav-actions .btn-primary");
+  await waitFor(()=>visible('.workspace[data-screen="student"] .ops-workspace'),"Home resumes verified dashboard");
+  await waitFor(()=>visible('.ops-sync[data-status="live"]'),"Resumed dashboard loads");
+  await wd("/refresh","POST",{});
+  await waitFor(()=>visible('.workspace[data-screen="student"] .ops-workspace'),"Dashboard refresh retains verified view");
+  assert.equal(await present(".staff-mfa"),false,"No repeated MFA on same verified session");
+  await waitFor(()=>visible('.ops-sync[data-status="live"]'),"Refreshed dashboard loads");
+  // Emulate connection loss; the shared banner remains readable, writes stay blocked,
+  // and raw diagnostics are not part of the page.
+  await wd("/goog/cdp/execute","POST",{cmd:"Network.emulateNetworkConditions",params:{offline:true,latency:0,downloadThroughput:-1,uploadThroughput:-1}});
+  await waitFor(()=>visible('.ops-sync[data-status="offline"]'),"Offline status");
+  assert(await hasOpsText(".ops-status.ops-warning","You are offline"),"Friendly offline message");
+  assert.equal(await hasOpsText(".ops-workspace","Connection diagnostics"),false,"No raw diagnostics");
+  assert.equal(await execute(()=>[...document.querySelectorAll(".ops-room .btn-primary")].every(b=>b.disabled)),true,"Offline room actions remain disabled");
+  await wd("/goog/cdp/execute","POST",{cmd:"Network.emulateNetworkConditions",params:{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1}});
+  await waitFor(()=>visible('.ops-sync[data-status="live"],.ops-sync[data-status="polling"]'),"Reconnect restores automatic updates");
+  console.log("PASS landing first, verified session continuity and readable connection status");
   // Delayed, role-scoped fixtures exercise genuine initial snapshot loading,
   // not fabricated content shown after a denial. No screenshots or file writes.
   for(const [role,section,width,height] of [["student","directory",1440,900],["instructor","directory",390,844],["security","queue",320,568],["admin","reviews",1440,900]]){

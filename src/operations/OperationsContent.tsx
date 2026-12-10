@@ -58,7 +58,7 @@ export function OperationsContent({role,nav,pageTitle,onNav,store,state,now,writ
     if(!confirm&&d?.open)d.close();
   },[confirm]);
   const stale=!!s&&Date.now()-state.receivedAt>MAX_SNAPSHOT_AGE;
-  const syncLabel=state.status==="offline"?"Offline":state.status==="error"?"Updates unavailable":stale?"Outdated information":state.status==="live"?"Live":state.status==="polling"?"Polling · live connection unavailable":"Connecting";
+  const syncLabel=state.status==="offline"?"Offline":state.status==="error"?"Updates unavailable":stale?"Refresh needed":state.status==="live"?"Up to date":state.status==="polling"?"Automatic updates":"Connecting";
   const disable=!writable||stale;
   const fresh=!!s&&!stale&&(state.status==="live"||state.status==="polling");
   const interval=parseFutureWindow(windowDraft,now);
@@ -178,15 +178,14 @@ export function OperationsContent({role,nav,pageTitle,onNav,store,state,now,writ
           <label>End date and time<input aria-label="Availability end" type="datetime-local" value={windowDraft.end} onChange={e=>setWindowDraft(old=>({...old,end:e.target.value}))}/></label>
         </div>
         {!interval&&<p className="ops-reason" role="alert">Choose a future start time and a later end time to check availability.</p>}
-        {!fresh&&<p className="ops-muted">Availability cannot be confirmed until the database information is refreshed.</p>}
+        {!fresh&&<p className="ops-muted">Refresh room information to check availability.</p>}
       </div>;
   return <div className="ops-workspace">
     <div className="page-heading ops-heading"><div><p className="ops-role-context">{operationTitle[role]}</p><h1>{pageTitle}</h1><p className="ops-account-context">{displayName}</p></div><div className="heading-actions ops-heading-actions"><span className="ops-sync" data-status={state.status} role="status"><i/>{syncLabel}{state.refreshing&&!state.busy&&state.status!=="connecting"&&state.status!=="offline"?" · Refreshing":""}</span><Action onClick={()=>void store.refresh()} disabled={state.busy||state.refreshing||state.status==="offline"}>Refresh</Action></div></div>
     {state.notice?.variant==="success"&&<AuthNoticeToast key={state.notice.id} variant="success" message={state.notice.message}/>}
     {state.notice?.variant==="error"&&<div className="ops-status ops-warning ops-write-feedback"><div role="alert" aria-atomic="true"><strong>{state.notice.recovery==="check-status"?"Check action status":"Action needs attention"}</strong><p>{state.notice.message}</p></div><div className="ops-actions">{(state.notice.recovery==="refresh"||state.notice.recovery==="check-status")&&<Action onClick={()=>void store.refresh()} disabled={state.busy||state.refreshing||state.status==="offline"}>Refresh records</Action>}<Action onClick={()=>store.clearNotice()}>Dismiss</Action></div></div>}
     {state.busy&&<p className="ops-status" role="status">Saving and refreshing records…</p>}
-    {(state.failure||stale||state.status==="offline")&&<div className="ops-status ops-warning" role="alert">{state.status==="offline"?"You are offline. Changes are disabled.":stale?"The last information is outdated. Refresh before making changes.":errorText(state)}{s?" Last successful snapshot: "+formatCampusTime(s.server_time)+" PHT.":""}</div>}
-    {(state.failure||stale||state.status==="offline"||state.status==="polling")&&<details className="ops-status"><summary>Connection diagnostics</summary><p className="ops-muted">Session diagnostics for campus support. Revision {s?.revision??"unavailable"}.</p><pre className="ops-muted" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(store.diagnostics(),null,2)}</pre></details>}
+    {(state.failure||stale||state.status==="offline")&&<div className="ops-status ops-warning" role="alert">{state.status==="offline"?(s?"You are offline. You can view the last updated information. Changes will be available when you reconnect.":"You are offline. Reconnect to load room information."):stale?"Room information may be out of date. Refresh before making changes.":errorText(state)}</div>}
     {s&&<p className="ops-updated">Last updated: {formatCampusTime(s.server_time)} PHT</p>}
     {!s?(state.status==="connecting"&&!state.failure?<DashboardSkeleton role={role} nav={nav} title={pageTitle}/>:<Panel title="Room information unavailable"><Empty>Room information is unavailable. Refresh or contact campus support.</Empty></Panel>):
     <>

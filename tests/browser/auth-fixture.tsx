@@ -30,6 +30,10 @@ const initial: AuthState = {
   user: signedOut ? null : { id: "responsive-fixture", email: "student@example.test",
     displayName: "Alexandria Marie Del Rosario Long Test Name" },
 };
+// Role fixtures represent an already-open dashboard unless Home is under test.
+if(initial.status === "active" && query.get("fixtureHome") !== "1") {
+  window.history.replaceState({ ...window.history.state, availaroomView: "dashboard" }, "");
+}
 // Actual QR pattern for the text "AvailaRoom UI preview only". It contains
 // no otpauth URI, credential, real account or authenticator secret.
 const previewMatrix=["1fdb87f","1055141","175ca5d","174a95d","175dd5d","1049141","1fd557f","da00","13f6697","1787634","4f4221","182957e","2e32e9","1b05b16","1e54757","153d16f","1174fff","1011b","1fd3d5d","1054d18","17537f8","1756fc7","1747b73","104855f","1fd9175"];

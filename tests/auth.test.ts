@@ -3,7 +3,7 @@ import { readAuthConfig, readCallback, type AuthConfig } from "../src/auth/confi
 import { AuthController } from "../src/auth/controller";
 import { publicAuthError } from "../src/auth/errors";
 import type { AuthGateway, Membership } from "../src/auth/types";
-import { resolveAuthScreen } from "../src/auth/screen";
+import { initialAuthScreen, resolveAuthScreen } from "../src/auth/screen";
 import { cleanDisplayName, profileDisplayName, providerDisplayName } from "../src/auth/displayName";
 
 const config: AuthConfig = {
@@ -45,7 +45,7 @@ function fixture(href = config.appUrl) {
       return () => {};
     }),
   };
-  const browser = { href: () => href, replace: vi.fn(), navigate: vi.fn() };
+  const browser = { href: () => href, replace: vi.fn(), navigate: vi.fn(), online: vi.fn(() => true) };
   const store = new AuthController(gateway, config, browser);
   stores.push(store);
   return { store, gateway, browser, event: (event: string) => callback(event) };
@@ -399,6 +399,41 @@ describe("recovery and safe errors", () => {
 });
 
 describe("dashboard transitions and profile names", () => {
+  it("opens Home on a fresh visit, restores a dashboard refresh and preserves the callback", async () => {
+    const { store, gateway } = fixture();
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getMembership.mockResolvedValue(membership);
+    await store.start();
+    expect(resolveAuthScreen(store.getSnapshot(), initialAuthScreen("/", null))).toBe("landing");
+    expect(resolveAuthScreen(store.getSnapshot(), initialAuthScreen("/", "dashboard"))).toBe("student");
+    expect(resolveAuthScreen(store.getSnapshot(), initialAuthScreen("/auth/callback", "dashboard"))).toBe("student");
+    expect(initialAuthScreen("/auth/callback/", null)).toBe("login");
+    expect(initialAuthScreen("/", "admin")).toBe("landing");
+    expect(gateway.verifyTotp).not.toHaveBeenCalled();
+    expect(gateway.signOut).not.toHaveBeenCalled();
+    gateway.getAssuranceLevel.mockResolvedValue("aal1");
+    await store.refreshAccess();
+    expect(resolveAuthScreen(store.getSnapshot(), initialAuthScreen("/", "dashboard"))).toBe("login");
+  });
+  it("preserves a verified session offline, rechecks on reconnect, and denies revoked access", async () => {
+    const { store, gateway, browser } = fixture();
+    gateway.getUser.mockResolvedValue(user);
+    gateway.getMembership.mockResolvedValue(membership);
+    await store.start();
+    browser.online.mockReturnValue(false);
+    gateway.getUser.mockClear();
+    await store.refreshAccess(true);
+    expect(gateway.getUser).not.toHaveBeenCalled();
+    expect(store.getSnapshot()).toMatchObject({status:"active",role:"student"});
+    browser.online.mockReturnValue(true);
+    await store.refreshAccess();
+    expect(gateway.getUser).toHaveBeenCalledTimes(1);
+    expect(store.getSnapshot()).toMatchObject({status:"active",role:"student"});
+    expect(gateway.verifyTotp).not.toHaveBeenCalled();
+    gateway.getMembership.mockResolvedValue({...membership,status:"suspended"});
+    await store.refreshAccess();
+    expect(store.getSnapshot()).toMatchObject({status:"suspended",role:null});
+  });
   it("keeps a returning approved OAuth user out of the login and approval panels during verification", async () => {
     const { store, gateway, event } = fixture(`${config.callbackUrl}?code=single-use`);
     const namedUser = { ...user, displayName: "Sample Campus User" };

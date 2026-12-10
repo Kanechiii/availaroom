@@ -368,30 +368,6 @@ The [hosted acceptance runner](tests/playwright/hosted-acceptance.mjs) must be r
 
 ---
 
-<p align="center">
-  <a href="#contents">Back to contents</a> ·
-  <a href="https://availaroom.vercel.app/">Live deployment</a> ·
-  <a href="https://github.com/Kanechiii/availaroom/pulls">Pull requests</a>
-</p>
-
-## CONTRIBUTORS
-
-<p align="center">
-  <a href="https://github.com/Kanechiii"><img src="https://avatars.githubusercontent.com/u/227350475?v=4" alt="Kanechiii's GitHub profile picture" width="112" height="112"></a>
-</p>
-<p align="center">
-  <strong><a href="https://github.com/Kanechiii">Kanechiii</a></strong><br>
-  <sub>Repository owner</sub>
-</p>
-<p align="center">
-  <a href="https://github.com/Kanechiii"><img alt="View Kanechiii's GitHub profile" src="https://img.shields.io/badge/GitHub-Profile-475569?style=flat-square&amp;logo=github&amp;logoColor=white"></a>
-  <a href="https://github.com/Kanechiii/availaroom/graphs/contributors"><img alt="View repository contribution history" src="https://img.shields.io/badge/Repository-Contributors-0D766E?style=flat-square&amp;logo=github&amp;logoColor=white"></a>
-</p>
-
-Thank you to everyone who contributed to the project's development, research, design, testing, documentation and feedback. The project also builds on the work of the open-source communities behind its technology stack.
-
----
-
 ## DISCLAIMER
 
 > [!IMPORTANT]

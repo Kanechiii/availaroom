@@ -1,0 +1,2 @@
+# Small README-only logo is stored directly in Git for reliable Markdown rendering.
+availaroom-logo.png -filter -diff -merge -text

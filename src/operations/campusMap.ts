@@ -29,3 +29,31 @@ export function mapRooms(snapshot:Snapshot,buildingId:string,floor:string){
   return snapshot.rooms.filter(r=>r.building_id===buildingId&&roomIsActive(snapshot,r)&&(!floor||String(r.floor)===floor))
     .sort((a,b)=>a.floor-b.floor||a.code.localeCompare(b.code));
 }
+
+// Owner-designated floor reference from docs/campus-reference.json. Only use
+// these physical levels for matching campus/building identities; actual rooms
+// and newly registered floors always come from the authorized snapshot.
+const campusLevels:ReadonlyArray<{code:string;name:string;floors:readonly number[]}>=[
+  {code:"NAB",name:"New Academic Building",floors:[1,2,3,4,5,6,7]},
+  {code:"IC",name:"Belmonte Hall",floors:[1,2,3,4,5,6]},
+  {code:"BAT",name:"Bautista Building",floors:[0,1,2,3,4,5,6,7,8]},
+  {code:"ADM",name:"Administration Building",floors:[1,2,3,4]},
+];
+export function buildingFloorLevels(snapshot:Snapshot,building:Building):number[]{
+  if(!building.active)return [];
+  const reference=isReferenceCampus(building.campus_name)
+    ?campusLevels.find(b=>b.code===building.code&&b.name===building.name):undefined;
+  return [...new Set([...(reference?.floors??[]),...mapRooms(snapshot,building.id,"").map(r=>r.floor)])].sort((a,b)=>a-b);
+}
+export function floorLabel(floor:number){
+  return floor===0?"Underground":"Floor "+floor;
+}
+export function floorSummary(floors:readonly number[]){
+  if(!floors.length)return "No registered floors";
+  if(floors.includes(0)&&floors.every(f=>f>=0))return floors.length+" levels";
+  return floors.length+" "+(floors.length===1?"floor":"floors");
+}
+export function mapRoomSelection(snapshot:Snapshot,id:string|undefined){
+  const room=id?snapshot.rooms.find(r=>r.id===id&&roomIsActive(snapshot,r)):undefined;
+  return room?{building:room.building_id,floor:String(room.floor),roomId:room.id}:null;
+}

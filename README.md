@@ -1,11 +1,10 @@
 <p align="center">
   <a href="https://availaroom.vercel.app/"><img src="reference/readme/availaroom-logo.png" alt="AvailaRoom project logo" width="184" height="184"></a>
 </p>
-
 <h1 align="center">AVAILAROOM</h1>
 
 <p align="center">
-  <strong>Find rooms. Plan reservations. Coordinate campus spaces.</strong>
+  <strong>No more zoom, just find your room!</strong>
 </p>
 <p align="center">
   An independent academic project exploring campus room availability and reservation management in the context of Quezon City University.

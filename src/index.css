@@ -15063,3 +15063,7 @@ html:has(.login-page) {
 .auth-backdrop, .landing :is(.hero-photo,.hero-overlay,.campus-visual-scrim) {
   -webkit-touch-callout: none;
 }
+
+.login-centered .legal-full-link { display:block; margin-top:4px; color:var(--burgundy); font-size:13px; font-weight:650; text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere; }
+.login-centered .legal-full-link:focus-visible { outline:none; text-decoration-thickness:2px; }
+.theme-dark .login-centered .legal-full-link { color:var(--ink); }

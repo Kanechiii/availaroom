@@ -1279,6 +1279,8 @@ function Landing({
           <a href="#how-it-works">How it works</a>
           <a href="#campus">Campus</a>
           <button onClick={() => go("login")}>Log in</button>
+          <a href="/privacy.html">Privacy Policy</a>
+          <a href="/terms.html">Terms of Service</a>
         </nav>
         <div>
           <b>Quezon City University</b>
@@ -1980,15 +1982,16 @@ function Login({ go, dark, toggleTheme }: {
                 <>
                   <div className="help-guide-item"><b>Campus access</b><p>Use your own approved account and assigned role. Do not impersonate other users, bypass access controls, or interfere with the service.</p></div>
                   <div className="help-guide-item"><b>Account security</b><p>Keep passwords, passkeys and authenticator codes private. Sign out on shared devices and contact the campus administrator if your account is compromised.</p></div>
-                  <div className="help-guide-item"><b>Room requests</b><p>Follow campus reservation rules and verify that a request is actually confirmed before using a room. Current operational requests are not yet sent or saved by the application.</p></div>
+                  <div className="help-guide-item"><b>Room requests</b><p>Follow campus reservation rules. Submitting a request records it but does not grant permission to occupy a room. Check the confirmed room and time, and respect safety restrictions.</p></div>
                 </>
               ) : (
                 <>
-                  <div className="help-guide-item"><b>Account information</b><p>AvailaRoom uses your account identifier, email, display name, role and authentication state for sign-in and access. Supabase provides authentication; Google or Microsoft process sign-in when selected.</p></div>
+                  <div className="help-guide-item"><b>Account information</b><p>AvailaRoom uses your account identifier, email, display name, role and authentication state for sign-in and access. Supabase stores authentication and campus records; Google or Microsoft process sign-in when selected. Google account information is used for authentication and account display.</p></div>
                   <div className="help-guide-item"><b>Device preferences</b><p>The app stores session and profile preferences in browser storage. Remember me optionally stores your email only. Authenticator setup keys and passwords are not stored as browser preferences.</p></div>
                   <div className="help-guide-item"><b>Privacy questions</b><p>Contact the campus administrator through a verified institutional channel for questions about account access, data handling, retention or deletion.</p></div>
                 </>
               )}
+              <a className="legal-full-link" href={helpDialog==="terms"?"/terms.html":"/privacy.html"} target="_blank" rel="noopener noreferrer">Read the full {helpDialog==="terms"?"Terms of Service":"Privacy Policy"} <span aria-hidden="true">↗</span></a>
             </div>
           </div>
         </div>

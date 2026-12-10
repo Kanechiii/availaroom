@@ -38,6 +38,21 @@ test("packages only site files with independent manifest and exact hashes",t=>{
   assert.throws(()=>verifyArtifact(f.dest,"c".repeat(40),evidence),/ARTIFACT_SOURCE_MISMATCH/);
   assert.throws(()=>verifyArtifact(f.dest,commit,{...evidence,migrationDigest:"c".repeat(64)}),/ARTIFACT_SOURCE_MISMATCH/);
 });
+test("allows only the two inert legal HTML pages with a local stylesheet",t=>{
+  const f=fixture(t);
+  writeFileSync(join(f.source,"legal.css"),"body{color:#111}");
+  const policy='<link rel="stylesheet" href="/legal.css"><main><h1>Policy</h1><p>Campus account information.</p></main>';
+  writeFileSync(join(f.source,"privacy.html"),policy);
+  writeFileSync(join(f.source,"terms.html"),policy);
+  const m=prepareArtifact(f.source,f.dest,config,evidence);
+  assert.equal(m.files.length,7);assert.deepEqual(verifyArtifact(f.dest,commit,evidence),m);
+  rmSync(f.dest,{recursive:true,force:true});
+  writeFileSync(join(f.source,"privacy.html"),policy+"<script>alert(1)</script>");
+  assert.throws(()=>prepareArtifact(f.source,f.dest,config,evidence),/UNSAFE_POLICY_HTML/);
+  writeFileSync(join(f.source,"privacy.html"),policy);
+  writeFileSync(join(f.source,"other.html"),policy);
+  assert.throws(()=>prepareArtifact(f.source,f.dest,config,evidence),/UNEXPECTED_ASSET_TYPE/);
+});
 test("rejects incorrect migration evidence",t=>{
   const f=fixture(t);
   assert.throws(()=>prepareArtifact(f.source,f.dest,{...config,approvedDigest:"c".repeat(64)},evidence),/MIGRATION_SOURCE_NOT_REVIEWED/);

@@ -76,7 +76,7 @@ function collect(root){
         const name=prefix+ent.name,child=join(dir,ent.name);
         if(ent.isDirectory()){walk(child,name+"/",depth+1);continue;}
         if(!ent.isFile()||ent.isSymbolicLink())fail("UNSAFE_ASSET_TYPE");
-        if(!["index.html","robots.txt"].includes(name)&&!allowed.test(name))fail("UNEXPECTED_ASSET_TYPE");
+        if(!["index.html","robots.txt","privacy.html","terms.html"].includes(name)&&!allowed.test(name))fail("UNEXPECTED_ASSET_TYPE");
         const data=readRegular(child,Math.min(maxFile,maxTotal-total));
         total+=data.length;
         files.push({path:name,bytes:data.length,sha256:sha256(data),data});
@@ -106,6 +106,11 @@ function inspectSite(files,config){
     if(data.includes(config.existing))fail("EXISTING_PROJECT_REFERENCE_PRESENT");
     if(!/\.(?:html|js|css|svg|txt)$/i.test(f.path))continue;
     const s=data.toString("utf8");
+    if(["privacy.html","terms.html"].includes(f.path)){
+      // Only inert, directly readable policy pages are permitted as extra HTML.
+      if(/<(?:script|iframe|object|embed|form)\b|\son[a-z]+\s*=|javascript\s*:/i.test(s))fail("UNSAFE_POLICY_HTML");
+      if(!/<main\b/i.test(s)||!/<h1\b/i.test(s)||!s.includes("/legal.css")||!names.has("legal.css"))fail("POLICY_PAGE_INCOMPLETE");
+    }
     if(/sb_secret_[A-Za-z0-9_-]{16,}|postgres(?:ql)?:\/\/[^\s"'<>]+@|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i.test(s))fail("PRIVATE_CREDENTIAL_PATTERN");
     for(const match of s.matchAll(/https:\/\/([a-z0-9]{20})\.supabase\.co\b/g)){
       if(match[1]!==config.staging)fail("UNAPPROVED_SUPABASE_REFERENCE");

@@ -958,6 +958,7 @@ try{
       await inspectPanel(".login-dialog");
       if(label==="Terms of Service"||label==="Privacy Policy"){
         assert.equal(await present(".login-dialog .policy-review-note,.login-dialog .modal-submit"),false,"Policy uses only the X close control");
+        assert.equal(await execute(()=>document.querySelector(".login-dialog .legal-full-link")?.getAttribute("href")),label==="Terms of Service"?"/terms.html":"/privacy.html","Direct policy page linked from login");
       }
       if(selector===".login-forgot"){
         assert(await visible(".help-reset-form input[type=email]"),"Recovery email input visible");
@@ -1392,6 +1393,18 @@ try{
   assert.equal(await present(".auth-motion-toggle"),false);
   assert(await visible(".login-nav-controls .icon-btn"),"Theme control remains available");
   console.log("PASS animated campus crossfades and simplified login header");
+  for(const [width,height] of [[1440,900],[390,844],[320,568]]){
+    await setViewport(width,height);
+    for(const [file,title] of [["privacy.html","Privacy Policy"],["terms.html","Terms of Service"]]){
+      await wd("/url","POST",{url:app+"/"+file});
+      await waitFor(()=>visible(".legal-document h2"),"Standalone "+title);
+      assert.equal(await execute(()=>document.querySelector("h1").textContent),title);
+      assert.equal(await execute(()=>document.documentElement.scrollWidth>innerWidth+1),false,title+" horizontal overflow");
+      assert.equal(await present("script,form,.login-card,.workspace"),false,"Policy does not initialize application or auth");
+      assert(await execute(()=>[...document.querySelectorAll(".legal-footer a")].some(a=>a.getAttribute("href")==="/privacy.html")),"Privacy link");
+    }
+    console.log("PASS standalone privacy and terms pages at "+width+"x"+height);
+  }
   const logs=await wd("/log","POST",{type:"browser"});
   assert.deepEqual(logs.filter(log=>log.level==="SEVERE"&&log.source==="javascript"),[],"No uncaught JavaScript errors");
   console.log("Responsive UI audit passed with fictional user context.");

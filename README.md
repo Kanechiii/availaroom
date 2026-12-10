@@ -6,6 +6,8 @@ Campus room availability and reservation management for Quezon City University. 
 
 Access requires an approved account. Hosted availability and identity-provider settings are managed separately from the source code.
 
+[Features and roles](#what-the-application-does) · [Architecture](#system-architecture) · [Authentication](#authentication-and-access) · [Room discovery](#room-discovery-and-availability) · [Reservations](#reservation-workflow) · [Local development](#local-development) · [Testing](#testing) · [Release](#release-workflow)
+
 ## What the application does
 
 | Role | Responsibilities |
@@ -34,7 +36,9 @@ flowchart TD
     V["Vercel static hosting"] --> UI
 ```
 
-The browser uses one authenticated Supabase client with a publishable key. The database enforces authorization independently of the interface. Realtime events invalidate the role-scoped snapshot rather than distributing private reservation payloads. The operations store also refreshes periodically and after successful writes.
+**Technology stack:** React 19, TypeScript, Vite, Tailwind CSS, GSAP, Supabase Auth, PostgreSQL, Supabase Realtime, Vercel, and GitHub Actions.
+
+The browser uses one authenticated Supabase client with a publishable key. The database enforces authorization independently of the interface through role checks, row-level security, and constraints. Realtime revision events trigger a fresh `operations_snapshot` request rather than distributing private reservation payloads. The [operations store](src/operations/store.ts) also refreshes periodically and after successful writes.
 
 ## Authentication and access
 
@@ -60,6 +64,33 @@ flowchart TD
 
 See [`src/auth`](src/auth) and the [database migrations](supabase/migrations) for the actual access controls.
 
+## Room discovery and availability
+
+Explore verified building pins or the campus directory, select a floor, and filter registered rooms by search, building, capacity and requested time. A building without a verified pin remains accessible through the directory. Campus map anchors locate buildings; they are not walking or evacuation directions.
+
+```mermaid
+flowchart TD
+    START["Choose a room and future time in Philippine time"] --> FRESH{"Fresh data, valid time and active inventory?"}
+    FRESH -->|No| UNKNOWN["Availability unconfirmed"]
+    FRESH -->|Yes| COND{"Room condition recorded?"}
+    COND -->|No| UNKNOWN
+    COND -->|Yes| SAFE{"Safety restriction?"}
+    SAFE -->|Yes| BLOCK["Unavailable: safety restriction"]
+    SAFE -->|No| BUSY{"Approved booking overlaps?"}
+    BUSY -->|Yes| OVERLAP["Approved booking overlaps"]
+    BUSY -->|No| CLEAR["No approved conflict"]
+    CLEAR --> REQUEST["Student or instructor may submit for review"]
+```
+
+| Availability result | Meaning |
+| --- | --- |
+| No approved conflict | A request may be submitted; this is not a guaranteed booking or proof of physical vacancy. |
+| Approved booking overlaps | Choose a different time or room. |
+| Safety restriction | The room is unavailable until an administrator clears the restriction; clearance does not confirm vacancy. |
+| Availability unconfirmed | Refresh records or correct the selected time before submitting. |
+
+Availability checks use Asia/Manila time. Physical room observations expire after 15 minutes; the operations store disables writes when its snapshot is stale (over 45 seconds). See [availability rules](src/operations/availability.ts), [campus map](src/operations/CampusMap.tsx), and [operations store](src/operations/store.ts).
+
 ## Reservation workflow
 
 ```mermaid
@@ -74,7 +105,7 @@ flowchart TD
     P -->|Eligible owner or administrator cancellation| K["Cancelled"]
     B -->|Eligible future cancellation| K
     B -->|Booking period ends| E["Time slot ends"]
-    B -->|Owner proposes early release| L["Release requested"]
+    B -->|Owner proposes release during active booking| L["Release requested"]
     L --> S{"Security verifies physical vacancy"}
     S -->|Confirmed| F["Remaining reserved interval released"]
     S -->|Not confirmed| L
@@ -155,7 +186,13 @@ flowchart TD
 
 The [frontend package workflow](.github/workflows/staging-frontend-package.yml) is manually dispatched on `main`. Use `app_origin: primary` for `https://availaroom.vercel.app/` or `staging` for the protected fallback. Supply the exact reviewed commit (`approved_sha`) and the approved migration digest (`approved_migration_digest`). The workflow builds and verifies a static artifact; it does not automatically deploy it.
 
-Verify the downloaded artifact digest and manifest using [`scripts/staging-artifact.mjs`](scripts/staging-artifact.mjs). Prepare only the verified site files and routing configuration for the intended Vercel project. Stage a prebuilt production deployment without assigning the domain, verify its routing and assets, then promote the exact candidate. Verify authenticated workflows on the canonical domain after promotion; the application's auth configuration rejects mismatched origins.
+Verify the downloaded artifact digest and manifest using [`scripts/staging-artifact.mjs`](scripts/staging-artifact.mjs), replacing the placeholders with the extracted package directory and reviewed commit SHA:
+
+```sh
+node scripts/staging-artifact.mjs verify <extracted-package> <approved-sha>
+```
+
+Prepare only the verified site files and routing configuration for the intended Vercel project. Stage a prebuilt production deployment without assigning the domain, verify its routing and assets, then promote the exact candidate. Verify authenticated workflows on the canonical domain after promotion; the application's auth configuration rejects mismatched origins.
 
 Keep secrets in protected environments. Verify the Supabase Site URL, exact callback and recovery URLs, OAuth providers, SMTP, passkey relying party and MFA configuration. Keep deployment protection enabled until release is authorized. Preserve a compatible rollback deployment and do not modify applied migrations or repair the hosted migration ledger without reconciliation and authorization.
 

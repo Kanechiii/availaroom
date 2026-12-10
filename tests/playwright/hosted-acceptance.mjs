@@ -161,6 +161,9 @@ async function fixtures(admin,student,f){
   console.log("PASS-SUBCHECK R04_CROSS_CONTEXT_UPDATE_WITHOUT_MANUAL_REFRESH");
   // A disabled approval button is not evidence of a concurrent RPC race.
   console.log("STEP cancel fictional requests");
+  // Current review intentionally excludes cancelled history in newer builds.
+  const reviewView=a.locator("[data-review-view]");
+  if(await reviewView.count()===1)await reviewView.selectOption("all");
   for(const title of f.titles){
     await confirm(s,record(s,title).getByRole("button",{name:"Cancel reservation",exact:true}));
     await state(s,title,"Cancelled");

@@ -1,34 +1,162 @@
 # AvailaRoom
 
-Campus room availability, reservations, academic schedules, room inspections, relocations, notifications and administration for Quezon City University.
+Campus room availability and reservation management for Quezon City University. AvailaRoom connects students, instructors, security personnel, and administrators through a shared campus directory, verified room observations, and a conflict-checked booking system.
 
-## Development and verification
+**Application:** [availaroom.vercel.app](https://availaroom.vercel.app/) · **Verification:** [GitHub Actions](https://github.com/Kanechiii/availaroom/actions/workflows/pre-release-ci.yml)
 
-Use Node.js 22, pnpm 10.34.3, and the committed lockfile. Pull Git LFS assets before building.
+Access requires an approved account. Hosted availability and identity-provider settings are managed separately from the source code.
+
+## What the application does
+
+| Role | Responsibilities |
+| --- | --- |
+| Student | Browse the campus map and room availability, request reservations, track decisions, cancel eligible future bookings, and propose early release. |
+| Instructor | Request academic bookings, view assigned class occurrences, confirm current sessions, and propose early release. |
+| Security | Inspect physical room conditions, flag safety issues, confirm vacancy and release, and verify relocation proposals. |
+| Administrator | Manage building and room inventory, approve or reject reservations, publish academic schedules and announcements, clear resolved safety restrictions, coordinate relocations, and generate reports. |
+
+All roles receive scoped information and relevant notifications. Room condition and reservation availability are distinct: a vacant room can still have a future booking, and an approved reservation does not prove physical occupancy.
+
+## System architecture
+
+```mermaid
+flowchart TD
+    U["Students, instructors, security and administrators"] --> UI["React and TypeScript application"]
+    UI --> A["Auth controller"]
+    UI --> O["Role-specific operations store"]
+    A --> SA["Supabase Auth"]
+    O --> G["Authenticated Supabase gateway"]
+    G --> P["PostgREST RPCs and permitted inventory writes"]
+    P --> DB["PostgreSQL: policies, constraints and records"]
+    DB --> RT["Realtime revision notifications"]
+    RT --> O
+    O -->|Fetch current snapshot| G
+    V["Vercel static hosting"] --> UI
+```
+
+The browser uses one authenticated Supabase client with a publishable key. The database enforces authorization independently of the interface. Realtime events invalidate the role-scoped snapshot rather than distributing private reservation payloads. The operations store also refreshes periodically and after successful writes.
+
+## Authentication and access
+
+```mermaid
+flowchart TD
+    H["Campus landing page"] --> C{"Existing verified session?"}
+    C -->|Yes| V["Recheck identity and assigned membership"]
+    C -->|No| S["Password, Google, Microsoft or registered passkey"]
+    S --> V
+    V --> M{"Active approved membership?"}
+    M -->|No| X["Access pending or suspended"]
+    M -->|Yes| T{"Verified TOTP session?"}
+    T -->|No| F["Enroll or verify authenticator code"]
+    F --> V
+    T -->|Yes| D["Assigned role dashboard"]
+    D -->|Refresh or reconnect| V
+    D -->|Sign out| H
+```
+
+- Every role requires a confirmed identity, active membership, and a server-verified TOTP session. Passkeys and OAuth are first-factor sign-in options, not MFA bypasses; their hosted provider configuration must be enabled separately.
+- Fresh visits open Home. A valid verified session can resume its assigned dashboard without signing out; dashboard refresh retains the verified view. Explicit logout ends the session.
+- Temporary offline operation preserves the last known view while disabling writes. Reconnection triggers access and snapshot revalidation; stale or failed data must be refreshed before changes can be made.
+
+See [`src/auth`](src/auth) and the [database migrations](supabase/migrations) for the actual access controls.
+
+## Reservation workflow
+
+```mermaid
+flowchart TD
+    R["Student or instructor selects room and time"] --> Q["Submit request"]
+    Q --> P["Pending request"]
+    P --> A{"Administrator decision"}
+    A -->|Reject| N["Rejected"]
+    A -->|Approve| C{"Server checks permissions, versions, room and conflicts"}
+    C -->|Blocked| P
+    C -->|Valid| B["Approved booking"]
+    P -->|Eligible owner or administrator cancellation| K["Cancelled"]
+    B -->|Eligible future cancellation| K
+    B -->|Booking period ends| E["Time slot ends"]
+    B -->|Owner proposes early release| L["Release requested"]
+    L --> S{"Security verifies physical vacancy"}
+    S -->|Confirmed| F["Remaining reserved interval released"]
+    S -->|Not confirmed| L
+```
+
+Pending requests do not reserve a room. Approval is protected against conflicting bookings at the database level. Academic schedules use the same reservation ledger, while class confirmation does not certify physical occupancy. When a room is safety restricted, an administrator can propose an alternative assignment and security must verify it before the relocation is completed.
+
+The [operations gateway](src/operations/gateway.ts) routes changes to database functions, including `submit_room_request`, `set_reservation_status`, `propose_room_release`, `confirm_room_release`, and the academic and relocation functions.
+
+## Local development
+
+### Prerequisites
+
+Node.js 22, pnpm 10.34.3, Git and Git LFS. Use the committed lockfile.
 
 ```sh
+git clone https://github.com/Kanechiii/availaroom.git
+cd availaroom
+git lfs pull
 pnpm install --frozen-lockfile
+```
+
+Copy [`.env.example`](.env.example) to `.env.local`, then configure an authorized development backend. Never put a service-role key, database password, OAuth secret or other private credential in a `VITE_*` variable.
+
+| Public configuration | Purpose |
+| --- | --- |
+| `VITE_SUPABASE_URL` | Supabase project HTTPS URL. |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Public client key beginning with `sb_publishable_`. |
+| `VITE_APP_URL` | Exact application origin and base URL; local default in the example is `http://localhost:8443/`. |
+
+```sh
+pnpm run dev --host localhost
+```
+
+Open <http://localhost:8443/>. The configured application URL must match the browser origin. Configure the corresponding callback URL in Supabase for sign-in and recovery; an unconfigured gateway does not supply fictional room records.
+
+## Repository structure
+
+| Location | Responsibility |
+| --- | --- |
+| [`src/App.tsx`](src/App.tsx) | Landing page, sign-in and application navigation. |
+| [`src/auth/`](src/auth) | Auth configuration, verified session state, authenticator and account security. |
+| [`src/operations/`](src/operations) | Campus map, room directory, booking operations, schedules, relocations, notifications and reports. |
+| [`supabase/migrations/`](supabase/migrations) | Versioned PostgreSQL schema, row-level security, constraints and database functions. |
+| [`reference/campus-reference.json`](reference/campus-reference.json) | Physical campus reference and verified map anchors. |
+| [`tests/`](tests) and [`scripts/`](scripts) | Unit tests, database checks, browser tests and release verification. |
+| [`.github/workflows/`](.github/workflows) | Automated CI, integration tests and reviewed release packaging. |
+
+The campus reference is not a live availability feed. Verify the physical inventory and room capacities with the campus data owner; unknown capacities remain null. Preserve verified map anchors.
+
+## Testing
+
+```sh
 pnpm run typecheck
 pnpm test
 pnpm run build
 pnpm run test:responsive
 ```
 
-The responsive suite uses an isolated loopback Vite server and Chrome/ChromeDriver. The application uses its configured Supabase gateway; a missing gateway must not substitute fixture records. The two-account integration workflow starts a disposable local Supabase stack and validates real Auth, TOTP, scoped database operations and Realtime. Never point disposable test runners or seeds at hosted data.
+The responsive audit uses Chrome and ChromeDriver with an isolated loopback Vite server. [Multi-account integration](.github/workflows/multi-account-integration.yml) runs real Auth, TOTP, role-scoped operations and Realtime tests against disposable local Supabase, including independent Playwright browser sessions. Never run disposable reset or seed operations against hosted data.
 
-## Access and campus records
+## Release workflow
 
-Account access requires a confirmed identity, active assigned membership and verified TOTP. Google, Microsoft, password and passkey sign-in all retain the authenticator requirement. Administrators retain room and building registration, editing and archival controls. Reservation approval and safety restrictions remain server-enforced. Do not change role permissions, membership or recovery settings to bypass authentication.
+```mermaid
+flowchart TD
+    PR["Reviewed pull request"] --> CI["CI and integration checks"]
+    CI -->|All required checks pass| MAIN["Merge to main"]
+    MAIN --> POST{"Exact main commit passes push CI?"}
+    POST -->|No| FIX["Correct failure and recheck"]
+    FIX --> PR
+    POST -->|Yes| PKG["Protected frontend packaging workflow"]
+    PKG --> HASH["Verify migration digest, artifact manifest and file hashes"]
+    HASH --> CAND["Stage prebuilt Vercel production candidate"]
+    CAND --> REVIEW["Verify assets, routing, auth configuration and protection"]
+    REVIEW -->|Approved| PROMOTE["Promote to availaroom.vercel.app"]
+    PROMOTE --> ACCEPT["Authenticated acceptance and rollback readiness"]
+```
 
-The owner-designated physical building and room reference is in [reference/campus-reference.json](reference/campus-reference.json). It is not a live availability source. Verify physical room inventory and capacities with the campus data owner before official operation. Unknown capacities remain null. Campus map positions must use verified anchors.
+The [frontend package workflow](.github/workflows/staging-frontend-package.yml) is manually dispatched on `main`. Use `app_origin: primary` for `https://availaroom.vercel.app/` or `staging` for the protected fallback. Supply the exact reviewed commit (`approved_sha`) and the approved migration digest (`approved_migration_digest`). The workflow builds and verifies a static artifact; it does not automatically deploy it.
 
-## Deployment and recovery
+Verify the downloaded artifact digest and manifest using [`scripts/staging-artifact.mjs`](scripts/staging-artifact.mjs). Prepare only the verified site files and routing configuration for the intended Vercel project. Stage a prebuilt production deployment without assigning the domain, verify its routing and assets, then promote the exact candidate. Verify authenticated workflows on the canonical domain after promotion; the application's auth configuration rejects mismatched origins.
 
-- Use the dedicated protected staging project. Keep the existing hosted project separate. Do not change applied migrations or repair the migration ledger without reconciliation and separate authorization.
-- Require successful CI on the exact reviewed main commit. Run the protected [staging frontend package workflow](.github/workflows/staging-frontend-package.yml) using that commit and the approved migration digest from the successful migration rollout. The reviewed migration set is unchanged by frontend-only changes.
-- Keep environment secrets in the protected environment, never in source or logs. The frontend receives only the staging publishable key. Validate the actual configured site/callback origins, OAuth providers, SMTP, passkey origin, session settings and MFA.
-- Verify the downloaded artifact digest and file manifest; run `node scripts/staging-artifact.mjs verify <extracted-package> <approved-sha>`. Publish only the verified site files to the protected staging project. Preserve the current working deployment until routing, assets and protection have been verified on the new candidate.
-- Validate the authenticated workflows and independent sessions on the actual candidate. The guarded hosted browser runner must be updated to the candidate's reviewed commit and asset before use. Do not run remote reset or seed operations.
-- Keep sanitized evidence and verified rollback artifacts. A frontend rollback must remain schema-compatible. Hosted backup restoration, database changes and production promotion require separate authorization. Keep real user data out of test fixtures.
+Keep secrets in protected environments. Verify the Supabase Site URL, exact callback and recovery URLs, OAuth providers, SMTP, passkey relying party and MFA configuration. Keep deployment protection enabled until release is authorized. Preserve a compatible rollback deployment and do not modify applied migrations or repair the hosted migration ledger without reconciliation and authorization.
 
-Detailed operating procedures and prior verification evidence are retained in the repository's reviewed history, not in the working tree: [deployment](https://github.com/Kanechiii/availaroom/blob/b4c566fe61cfb82c8cc24cc8957250c7ac9fe7d4/docs/STAGING_DEPLOYMENT.md), [Auth configuration](https://github.com/Kanechiii/availaroom/blob/b4c566fe61cfb82c8cc24cc8957250c7ac9fe7d4/docs/SUPABASE_AUTH_SETUP.md), [hosted acceptance](https://github.com/Kanechiii/availaroom/blob/b4c566fe61cfb82c8cc24cc8957250c7ac9fe7d4/docs/HOSTED_ACCEPTANCE.md), [disposable integration](https://github.com/Kanechiii/availaroom/blob/b4c566fe61cfb82c8cc24cc8957250c7ac9fe7d4/docs/MULTI_ACCOUNT_E2E.md), [recovery](https://github.com/Kanechiii/availaroom/blob/b4c566fe61cfb82c8cc24cc8957250c7ac9fe7d4/docs/BACKUP_RECOVERY.md), [monitoring](https://github.com/Kanechiii/availaroom/blob/b4c566fe61cfb82c8cc24cc8957250c7ac9fe7d4/docs/OPERATIONS_MONITORING.md). Historical commit IDs and recorded results in these procedures must be reconciled with the current candidate; they do not authorize production release.
+The [hosted acceptance runner](tests/playwright/hosted-acceptance.mjs) must be reviewed and pinned to the actual candidate's commit, origin and asset before use. Keep real user data out of fixtures. For historical operator procedures, consult the [reviewed documentation archive](https://github.com/Kanechiii/availaroom/tree/b4c566fe61cfb82c8cc24cc8957250c7ac9fe7d4/docs); reconcile old configuration and evidence with the current release.

@@ -55,6 +55,9 @@ jobs:
       - name: Static staging liveness probe regression tests
         if: matrix.mode == 'preview'
         run: node --test scripts/check-frontend-health.test.mjs
+      - name: Staging frontend package guard tests
+        if: matrix.mode == 'preview'
+        run: node --test scripts/staging-artifact.test.mjs
       - name: Authentication regression tests
         if: matrix.mode == 'preview'
         run: pnpm test
@@ -90,6 +93,13 @@ jobs:
             exit 1
           fi
           echo 'PASS staging build isolation; no hosted project was contacted or deployed.'
+          # Exercise the actual generated static site, not merely synthetic files.
+          export AVAILAROOM_FRONTEND_APPROVED_SHA="$GITHUB_SHA"
+          export AVAILAROOM_APPROVED_MIGRATION_DIGEST
+          AVAILAROOM_APPROVED_MIGRATION_DIGEST=$(node --input-type=module -e 'import {sourceMigrationEvidence} from "./scripts/staging-artifact.mjs"; console.log(sourceMigrationEvidence().migrationDigest)')
+          node scripts/staging-artifact.mjs prepare "$RUNNER_TEMP/availaroom-staging-fixture-package"
+          node scripts/staging-artifact.mjs verify "$RUNNER_TEMP/availaroom-staging-fixture-package" "$GITHUB_SHA"
+          echo 'PASS actual fixture staging artifact manifest and integrity; no artifact uploaded from PR CI.'
       - name: Start server and verify React in headless Chrome
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.mode == 'dev' || steps.build.outcome == 'success') }}
         shell: bash

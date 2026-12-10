@@ -156,12 +156,18 @@ rejects unapproved project references, known private-credential patterns,
 unexpected files and missing static assets (the staging build excludes the
 known source-only public/.gitattributes file without relaxing hidden-file
 rejection), and verifies a manifest of
-every packaged file's size and SHA-256. These checks do not substitute for
+every packaged file's size and SHA-256. The Linux runner anchors traversal
+to open directory descriptors, rejects symlink/hardlink and nonregular
+objects, bounds reads on the open file descriptor, and packages the exact
+inspected byte snapshot rather than reopening the source path. Use a trusted
+parent directory (isolated checkout or private extraction directory). These
+checks do not substitute for
 review of actual hosted schema or proof of API key association.
 
 Download the approved run's uniquely named ZIP from GitHub Actions within
 three days. Extract into a clean directory; it contains `site/` and
-`manifest.json`. With the exact reviewed source checkout and Node 22 run
+`manifest.json`. With the exact reviewed source checkout and Node 22 on Linux (or WSL on
+Windows) run
 `node scripts/staging-artifact.mjs verify /path/to/extracted-package <approved-sha>`.
 Compare the artifact digest to trusted workflow evidence and record SHA,
 migration digest, artifact ID, file manifest and host deployment ID.

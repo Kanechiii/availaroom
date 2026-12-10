@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mkdtempSync,mkdirSync,writeFileSync,rmSync,symlinkSync,readFileSync} from "node:fs";
+import fs, {mkdtempSync,mkdirSync,writeFileSync,rmSync,symlinkSync,readFileSync,renameSync,linkSync,existsSync} from "node:fs";
+import {syncBuiltinESMExports} from "node:module";
+import {execFileSync} from "node:child_process";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {buildInputs,prepareArtifact,verifyArtifact} from "./staging-artifact.mjs";
@@ -74,4 +76,74 @@ test("detects modified, removed or extra site files",t=>{
   writeFileSync(css,"body{margin:0}");rmSync(css);assert.throws(()=>verifyArtifact(f.dest,commit,evidence),/ARTIFACT_FILE_INTEGRITY/);
   writeFileSync(css,"body{margin:0}");writeFileSync(join(f.dest,"site/assets/extra.js"),"fixture");
   assert.throws(()=>verifyArtifact(f.dest,commit,evidence),/ARTIFACT_FILE_INTEGRITY/);
+});
+
+test("refuses linked directories, hard-linked assets and unsafe manifest objects",t=>{
+  const f=fixture(t),outside=join(f.source,"../outside"),link=join(f.source,"../linked-source");
+  mkdirSync(outside);symlinkSync(f.source,link,"dir");
+  assert.throws(()=>prepareArtifact(link,f.dest,config,evidence),/UNSAFE_DIRECTORY/);
+  symlinkSync(outside,join(f.source,"linked-dir"),"dir");
+  assert.throws(()=>prepareArtifact(f.source,f.dest,config,evidence),/UNSAFE_ASSET_TYPE/);
+  rmSync(join(f.source,"linked-dir"));
+  const js=join(f.source,"assets/index-test.js"),hard=join(f.source,"assets/hard.js");
+  linkSync(js,hard);assert.throws(()=>prepareArtifact(f.source,f.dest,config,evidence),/UNSAFE_ASSET_TYPE/);rmSync(hard);
+  prepareArtifact(f.source,f.dest,config,evidence);
+  const manifest=join(f.dest,"manifest.json"),saved=join(outside,"manifest.json");
+  renameSync(manifest,saved);symlinkSync(saved,manifest);
+  assert.throws(()=>verifyArtifact(f.dest,commit,evidence),/UNSAFE_MANIFEST/);
+  rmSync(manifest);linkSync(saved,manifest);
+  assert.throws(()=>verifyArtifact(f.dest,commit,evidence),/UNSAFE_MANIFEST/);
+  rmSync(manifest);renameSync(saved,manifest);
+  const site=join(f.dest,"site"),moved=join(outside,"site");
+  renameSync(site,moved);symlinkSync(moved,site,"dir");
+  assert.throws(()=>verifyArtifact(f.dest,commit,evidence),/UNSAFE_DIRECTORY/);
+});
+test("rejects oversized or nonregular inputs without unbounded reads",t=>{
+  const f=fixture(t),huge=join(f.source,"assets/large.js");
+  fs.closeSync(fs.openSync(huge,"wx"));fs.truncateSync(huge,32*1024*1024+1);
+  assert.throws(()=>prepareArtifact(f.source,f.dest,config,evidence),/ASSET_SIZE_LIMIT/);
+  rmSync(huge);
+  execFileSync("mkfifo",[join(f.source,"assets/pipe.js")]);
+  assert.throws(()=>prepareArtifact(f.source,f.dest,config,evidence),/UNSAFE_ASSET_TYPE/);
+  assert.equal(existsSync(f.dest),false);
+});
+test("detects same-length in-place mutation during descriptor read",t=>{
+  const f=fixture(t);
+  prepareArtifact(f.source,f.dest,config,evidence);
+  const manifest=join(f.dest,"manifest.json"),original=readFileSync(manifest);
+  const read=fs.readSync;let changed=false;
+  const mocked=t.mock.method(fs,"readSync",(...args)=>{
+    const n=read(...args);
+    if(!changed){
+      changed=true;
+      const replacement=Buffer.from(original);replacement[0]=32;
+      writeFileSync(manifest,replacement);
+    }
+    return n;
+  });
+  syncBuiltinESMExports();
+  try{assert.throws(()=>verifyArtifact(f.dest,commit,evidence),/FILE_CHANGED_DURING_READ/);assert.equal(changed,true);}
+  finally{mocked.mock.restore();syncBuiltinESMExports();}
+});
+test("a pathname swapped during reading cannot redirect the open descriptor",t=>{
+  const f=fixture(t);prepareArtifact(f.source,f.dest,config,evidence);
+  const manifest=join(f.dest,"manifest.json"),saved=join(f.dest,"../saved-manifest.json"),replacement=join(f.dest,"../replacement.json");
+  writeFileSync(replacement,"{}");
+  const read=fs.readSync;let swapped=false;
+  const mocked=t.mock.method(fs,"readSync",(...args)=>{
+    if(!swapped){
+      swapped=true;renameSync(manifest,saved);symlinkSync(replacement,manifest);
+    }
+    return read(...args);
+  });
+  syncBuiltinESMExports();
+  try{
+    // A rename changes inode ctime on Linux; reject the altered snapshot.
+    // If unchanged on a filesystem, the original open descriptor is still
+    // used, never the replacement pathname.
+    try{assert.equal(verifyArtifact(f.dest,commit,evidence).commit,commit);}
+    catch(error){assert.match(error.message,/FILE_CHANGED_DURING_READ/);}
+    assert.equal(swapped,true);
+  }finally{mocked.mock.restore();syncBuiltinESMExports();}
+  assert.throws(()=>verifyArtifact(f.dest,commit,evidence),/UNSAFE_MANIFEST/);
 });

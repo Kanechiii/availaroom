@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createHmac, randomUUID, randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createClient } from "@supabase/supabase-js";
+import {verifyFirstFactor,verifyVerifiedRole} from "./check-hosted-role.mjs";
 
 const check=(condition,label)=>{if(!condition)throw new Error(label);};
 const code=e=>/^[A-Z0-9_]{1,40}$/i.test(String(e?.code??""))?e.code:"unknown";
@@ -70,6 +71,8 @@ async function run(){
     check(signed.user.id===user.id,"Identity mismatch "+name);
     const membership=ok(await client.from("memberships").select("user_id,role,status"),"Read own membership "+name);
     check(membership.length===(role?1:0)&&(!role||(membership[0].user_id===user.id&&membership[0].role===role)),"Membership not isolated "+name);
+    const initialId=await verifyFirstFactor(client,name==="pending"||name==="suspended"?name:role);
+    check(initialId===user.id,"Role probe identity mismatch "+name);
     deny(await client.rpc("operations_snapshot"),"AAL1 snapshot "+name);
     const factor=ok(await client.auth.mfa.enroll({factorType:"totp",friendlyName:"Disposable authenticator"}),"Enroll "+name);
     const challenge=ok(await client.auth.mfa.challenge({factorId:factor.id}),"Challenge "+name);
@@ -80,6 +83,7 @@ async function run(){
     const session=ok(await client.auth.getSession(),"Read verified session "+name).session;
     check(session?.user.id===user.id,"Verified session identity mismatch "+name);
     await client.realtime.setAuth(session.access_token);
+    await verifyVerifiedRole(client,name==="pending"||name==="suspended"?name:role,initialId);
     accounts[name]={client,id:user.id,name};
     if(name==="pending"||name==="suspended")deny(await client.rpc("operations_snapshot"),"Unapproved AAL2 snapshot "+name);
     else ok(await client.rpc("operations_snapshot"),"Verified snapshot "+name);
@@ -135,6 +139,7 @@ async function run(){
       throw new Error(error.message+" (expected="+revision+", missing="+missing+")");
     }
   };
+  console.log("PASS shared hosted role verifier exercised with seven real disposable Auth sessions");
   stage="same-role privacy and competing bookings";
   const start=new Date(Date.now()+86400000).toISOString();
   const end=new Date(Date.parse(start)+3600000).toISOString();

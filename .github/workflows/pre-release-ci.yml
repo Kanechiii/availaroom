@@ -61,6 +61,9 @@ jobs:
       - name: Hosted Auth configuration preflight regression tests (fictional settings only)
         if: matrix.mode == 'preview'
         run: node --test scripts/check-staging-auth.test.mjs
+      - name: Hosted role probe guard tests (fictional inputs only)
+        if: matrix.mode == 'preview'
+        run: node --test scripts/check-hosted-role.test.mjs
       - name: Authentication regression tests
         if: matrix.mode == 'preview'
         run: pnpm test

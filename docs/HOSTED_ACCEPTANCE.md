@@ -62,6 +62,55 @@ Read-only audit of the staging project and main commit
    campus coordinates, import real records, grant extra database access or
    bypass the existing membership and TOTP checks.
 
+## Operator-run hosted role boundary smoke test
+
+Use a dedicated password-based staging fixture that already has exactly
+one verified TOTP factor. Test the expected role (student, instructor,
+security, admin, pending or suspended); do not use a real personal account
+or change an existing person's permissions for this test. This script signs
+in, checks AAL1 denial and the membership boundary, prompts for the current
+TOTP code, checks AAL2 and the role-specific snapshot/report boundary, and
+signs out only its own session. It never enrolls or removes factors, sends
+mail, creates accounts or writes operational data. It uses the pinned
+Supabase SDK and staging publishable key; no management, service-role or
+secret key. A fixed origin/path/method guard refuses redirects and
+unrelated requests. The shared assertions are exercised against seven
+real disposable accounts in CI; CI does not contact hosted staging.
+
+From a reviewed local checkout with locked dependencies installed, use
+PowerShell (Node 24 supports system CA trust; use normal Node 22 TLS
+trust when available). Set the intended role explicitly:
+
+```powershell
+$expected = "student"
+$env:AVAILAROOM_HOSTED_ROLE_CHECK = "1"
+$env:AVAILAROOM_STAGING_PUBLISHABLE_KEY = Read-Host "Staging publishable key"
+$env:AVAILAROOM_TEST_EMAIL = Read-Host "Dedicated staging test email"
+$password = Read-Host "Dedicated staging test password" -AsSecureString
+try {
+  $env:AVAILAROOM_TEST_PASSWORD = [System.Net.NetworkCredential]::new("", $password).Password
+  node --use-system-ca scripts/check-hosted-role.mjs $expected
+} finally {
+  Remove-Item Env:AVAILAROOM_TEST_PASSWORD,Env:AVAILAROOM_TEST_EMAIL,Env:AVAILAROOM_STAGING_PUBLISHABLE_KEY,Env:AVAILAROOM_HOSTED_ROLE_CHECK -ErrorAction SilentlyContinue
+  Remove-Variable password -ErrorAction SilentlyContinue
+}
+```
+
+Enter the authenticator code only at the local hidden-input prompt. Use
+the verified staging publishable key, never a secret. Do not record the
+terminal session or share credentials. Repeat separately for each
+authorized fixture. Stop on BLOCKED and inspect sanitized output; no
+automatic retries. For pending/suspended TOTP fixtures, a trusted operator
+must first enroll through the approved active-account workflow, then remove
+or suspend membership as appropriate, before this check. Never bypass
+TOTP enrollment or edit Auth internals. A failed local sign-out requires
+operator follow-up; a cleared local session does not prove previously issued
+access JWTs are revoked. Empty inventory is sufficient for basic admission
+checks, but cannot demonstrate cross-owner row filtering or operations
+behavior on nonempty records. The script is only partial evidence for
+A04/A08; browser workflows, separate identity comparisons, negative writes,
+reservation conflicts and hosted Realtime remain mandatory.
+
 ## Ordered acceptance scenarios
 
 All cases initially PENDING. Run against the exact candidate deployment.

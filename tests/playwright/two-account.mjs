@@ -198,19 +198,27 @@ async function main(){
   check(rooms.length===2,"Expected exactly two rooms");
   await see(a,".ops-room","PW-101");
   console.log("PASS R1 administrator inventory and student directory");
-  stage="round 1: registered rooms on reference floor";
+  stage="round 1: open registered reference building";
   await nav(a,"Campus map");
   await a.locator(".campus-reference-explorer").getByRole("button",{name:"Open Bautista Building",exact:true}).click();
+  stage="round 1: select registered reference floor";
   await a.locator(".campus-reference-explorer .stack-floor-rail").getByRole("button",{name:"1st Floor",exact:true}).click();
   await a.locator(".campus-reference-explorer").getByRole("button",{name:"Open 1st Floor plan",exact:false}).click();
+  stage="round 1: verify registered floor inventory";
   await waitFor(async()=>await a.locator(".campus-reference-explorer [data-reference-room-card]").count()===2,"Registered rooms missing on floor");
   check(await a.locator(".campus-reference-explorer .fp-room[data-reference-room]").count()===2,"Registered rooms missing on plan");
   const mapCard=a.locator(".campus-reference-explorer [data-reference-room-card]").filter({hasText:"PW-101"});
+  stage="round 1: synchronize reference room selection";
   await mapCard.getByRole("button",{name:"Locate PW-101 on plan",exact:true}).click();
   check(await a.locator(".campus-reference-explorer .fp-room.selected").count()===1,"Card and plan selection not synchronized");
+  stage="round 1: request registered room from floor card";
   await mapCard.getByRole("button",{name:"Request room",exact:true}).click();
-  await a.locator(".ops-form").getByLabel("Room",{exact:true}).waitFor({state:"visible"});
-  check(await a.locator(".ops-form").getByLabel("Room",{exact:true}).inputValue()===rooms[0].id,"Existing request action not linked to selected real room");
+  stage="round 1: verify preselected reservation room";
+  // A wrapping <label> also contains <option> text. Exact getByLabel("Room")
+  // does not match that DOM text; the accessible combobox name is "Room".
+  const mapRequestRoom=a.locator(".ops-form").getByRole("combobox",{name:"Room",exact:true});
+  await mapRequestRoom.waitFor({state:"visible"});
+  check(await mapRequestRoom.inputValue()===rooms[0].id,"Existing request action not linked to selected real room");
   console.log("PASS R1 live registered rooms and original reservation action on restored reference floor");
 
   stage="round 1: submit, review, approve and overlapping conflict";

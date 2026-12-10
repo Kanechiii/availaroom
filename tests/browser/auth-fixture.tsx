@@ -70,11 +70,13 @@ export function AuthProvider({children}: {children: ReactNode}) {
       if (query.get("fixtureLookup") === "fail" || (query.get("fixtureLookup") === "retry" && lookupAttempts.current === 1)) return null;
       return {totp:enrollment?[]:[{id:"test-factor",name:"Test authenticator"}],otherVerified:false};
     },
-    enrollMfa: async () => enrollment ? {
+    // The isolated fixture always returns the same noncredential enrollment
+    // object when called. URL-selected scenarios only choose which UI to render.
+    enrollMfa: async () => ({
       factorId:"test-enrollment", setupKey:"FICTIONAL-KEY-FOR-LAYOUT-ONLY",
       // Harmless local image to test the QR slot, not a real scannable credential.
       qrCode:authenticatorQrImage("data:image/svg+xml;utf8,"+previewSvg)
-    } : null,
+    }),
     verifyMfa: async () => { await simulatePending("Test verification declined. Try again."); return false; },
     signOut: async () => setState({...initial, status:"signed-out", user:null, role:null}),
   }}>{children}</Context.Provider>;

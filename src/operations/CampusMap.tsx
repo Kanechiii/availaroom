@@ -50,7 +50,8 @@ export function CampusMap({snapshot,role,fresh,disabled,interval,renderRoom,time
     {!fresh&&<p className="ops-status ops-warning">Showing last known locations. Availability cannot be confirmed until the database is refreshed.</p>}
     <div className="ops-map-heading"><div><h3>QCU San Bartolome Campus</h3><p className="ops-muted">Building locations only · not a walking, floor-plan or evacuation map.</p></div><span className="ops-pill">{pins.length} mapped {pins.length===1?"building":"buildings"}</span></div>
     {referenceBuildings.length>0?<div className="ops-map-frame">
-      <div className="ops-map-stage">
+      <div className="ops-map-stage" data-image-loading={!imageReady&&!imageError} aria-busy={!imageReady&&!imageError}>
+        {!imageReady&&!imageError&&<span className="ops-skeleton-block ops-map-image-skeleton" aria-hidden="true"/>}
         {imageError?<p className="ops-empty">The aerial reference could not be loaded. Use the building list below.</p>:<img src={aerial} width={1376} height={768} draggable={false} alt="Aerial view of QCU San Bartolome Campus" onLoad={()=>setImageReady(true)} onError={()=>{setImageReady(false);setImageError(true);}}/>}
         {imageReady&&<div className="ops-map-pins" aria-label="Verified building positions">
           {editing&&!stale&&!disabled&&<div className="ops-map-pick" aria-hidden="true" onClick={e=>{

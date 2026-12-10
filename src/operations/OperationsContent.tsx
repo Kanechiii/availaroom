@@ -16,6 +16,7 @@ import { roomIsActive } from "./inventory";
 import { floorLabel } from "./campusMap";
 import { reviewCounts, reviewRecords, type ReviewView } from "./reviewQueue";
 import "./campus-reference.css";
+import { DashboardSkeleton } from "./Skeletons";
 
 export const operationTitle:Record<AppRole,string>={student:"Student reservations",instructor:"Academic reservations",security:"Campus verification",admin:"Reservation operations"};
 type Props={role:AppRole;nav:string;pageTitle:string;onNav:(id:string)=>void;store:OperationsStore;state:OperationsState;now:number;writable:boolean;displayName:string};
@@ -187,7 +188,7 @@ export function OperationsContent({role,nav,pageTitle,onNav,store,state,now,writ
     {(state.failure||stale||state.status==="offline")&&<div className="ops-status ops-warning" role="alert">{state.status==="offline"?"You are offline. Changes are disabled.":stale?"The last information is outdated. Refresh before making changes.":errorText(state)}{s?" Last successful snapshot: "+formatCampusTime(s.server_time)+" PHT.":""}</div>}
     {(state.failure||stale||state.status==="offline"||state.status==="polling")&&<details className="ops-status"><summary>Connection diagnostics</summary><p className="ops-muted">Session diagnostics for campus support. Revision {s?.revision??"unavailable"}.</p><pre className="ops-muted" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(store.diagnostics(),null,2)}</pre></details>}
     {s&&<p className="ops-updated">Last updated: {formatCampusTime(s.server_time)} PHT</p>}
-    {!s?<Panel title={state.status==="connecting"?"Loading campus records":"Room information unavailable"}><Empty>{state.status==="connecting"?"Retrieving your authorized records.":"Room information is unavailable. Refresh or contact campus support."}</Empty></Panel>:
+    {!s?(state.status==="connecting"&&!state.failure?<DashboardSkeleton role={role} nav={nav} title={pageTitle}/>:<Panel title="Room information unavailable"><Empty>Room information is unavailable. Refresh or contact campus support.</Empty></Panel>):
     <>
     {nav==="reports"&&role==="admin"&&<ReportsPage snapshot={s} now={now} fresh={fresh&&!state.busy} store={store}/>}
     {nav==="notifications"&&<NotificationPage snapshot={s} role={role} now={now} disabled={disable} store={store} onNav={onNav} confirm={showConfirm}/>}

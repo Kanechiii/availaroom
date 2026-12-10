@@ -1,8 +1,9 @@
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {formatCampusTime,type Snapshot} from "./model";
 import {describeOperationsError} from "./errors";
-import {ACTIVITY_KEYS,activityLabels,campusDate,defaultReportInput,hours,reportBuildingLabel,reportCsv,reportInputValid,type AdminReport,type ReportInput,type Activity} from "./reports";
+import {ACTIVITY_KEYS,activityLabels,campusDate,dayNumber,defaultReportInput,hours,reportBuildingLabel,reportCsv,reportInputValid,type AdminReport,type ReportInput,type Activity} from "./reports";
 import type {OperationsStore} from "./store";
+import {ReportResultsSkeleton} from "./Skeletons";
 
 type Props={snapshot:Snapshot;now:number;fresh:boolean;store:OperationsStore};
 const count=(n:number)=>n.toLocaleString("en-PH");
@@ -41,7 +42,7 @@ export function ReportsPage({snapshot,now,fresh,store}:Props){
       {!reportInputValid(draft,now)&&<p className="ops-reason" role="alert">Choose a valid date range ending no later than today.</p>}
       <div className="ops-actions"><button data-report-generate type="submit" className="btn btn-primary ops-action" disabled={!fresh||loading||!reportInputValid(draft,now)}>{loading?"Generating…":"Generate report"}</button><button data-report-export type="button" className="btn btn-ghost ops-action" onClick={download} disabled={!report||!!stale||!!changed||loading}>Export CSV</button></div>
     </form>
-    {loading&&<p className="ops-status" role="status">Retrieving authorized aggregate records…</p>}
+    {loading&&<ReportResultsSkeleton days={dayNumber(draft.p_end)-dayNumber(draft.p_start)+1}/> }
     {error&&<p className="ops-status ops-warning" role="alert">{error}</p>}
     {!report&&!loading&&!error&&<p className="ops-empty">Choose a date range and generate a report.</p>}
     {report&&<>

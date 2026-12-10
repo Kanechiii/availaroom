@@ -29,6 +29,18 @@ describe("role-scoped realtime operations store",()=>{
     expect(store.getSnapshot().status).toBe("polling");
     store.stop();expect(f.unsub).toHaveBeenCalledOnce();expect(store.getSnapshot().snapshot).toBeNull();
   });
+  it("keeps authorized records during refresh without fabricating an initial snapshot",async()=>{
+    const f=fake(),first=deferred<Snapshot>(),store=new OperationsStore(f.gateway,"student");
+    vi.mocked(f.gateway.snapshot).mockReturnValueOnce(first.promise);
+    store.start();
+    expect(store.getSnapshot()).toMatchObject({status:"connecting",snapshot:null});
+    const initial=store.refresh();first.resolve(makeSnapshot());await initial;
+    const previous=store.getSnapshot().snapshot;
+    const next=deferred<Snapshot>();vi.mocked(f.gateway.snapshot).mockReturnValueOnce(next.promise);
+    const refresh=store.refresh();expect(store.getSnapshot().snapshot).toBe(previous);
+    next.resolve(makeSnapshot(2));await refresh;expect(store.getSnapshot().snapshot?.revision).toBe(2);
+    store.stop();expect(store.getSnapshot().snapshot).toBeNull();
+  });
   it("coalesces invalidations and rejects older snapshots",async()=>{
     const f=fake(),pending=deferred<Snapshot>();
     vi.mocked(f.gateway.snapshot).mockReturnValueOnce(pending.promise).mockResolvedValueOnce(makeSnapshot(2));

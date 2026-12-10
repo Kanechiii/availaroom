@@ -1,0 +1,39 @@
+/* Use the same theme tokens and layout grids as the loaded dashboard.
+   Placeholder blocks have no focusable controls or fake business values. */
+.ops-skeleton-stack { display:grid; gap:14px; min-width:0; }
+.ops-skeleton-block {
+  display:block; min-width:0; max-width:100%; flex-shrink:0; border-radius:5px;
+  background-color:var(--soft);
+  background-image:linear-gradient(100deg,transparent 22%,color-mix(in srgb,var(--card) 75%,transparent) 50%,transparent 78%);
+  background-size:220% 100%;
+  background-repeat:no-repeat;
+  animation:ops-skeleton-shimmer 1.65s ease-in-out infinite;
+}
+@keyframes ops-skeleton-shimmer { from { background-position:200% 0; } to { background-position:-120% 0; } }
+.ops-skeleton-pill { border-radius:999px; }
+.ops-skeleton-card {
+  min-width:0; display:grid; align-content:start; gap:10px;
+  border:1px solid var(--line); background:var(--card); border-radius:var(--radius-md); padding:15px;
+}
+.ops-skeleton-card .ops-skeleton-lines { flex:1 1 160px; min-width:0; }
+.ops-skeleton-lines { display:grid; gap:8px; min-width:0; }
+.ops-skeleton-fields:not(.ops-two) { display:grid; gap:12px; min-width:0; }
+.ops-skeleton-field { display:grid; gap:6px; min-width:0; font-size:13px; font-weight:700; color:var(--ink); }
+.ops-skeleton-caption { color:var(--muted); font-size:13px; line-height:1.4; }
+.ops-skeleton-building { min-height:112px; }
+.ops-skeleton-class { padding:clamp(16px,2vw,24px); border-radius:var(--radius-lg); gap:14px; }
+.ops-skeleton-class .ops-skeleton-actions { border-top:1px solid var(--line); padding-top:14px; }
+.ops-skeleton-map { width:100%; aspect-ratio:1376/768; border-radius:var(--radius-sm); }
+.ops-map-stage .ops-map-image-skeleton { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; border-radius:var(--radius-sm); }
+.ops-map-stage[data-image-loading="true"] > img { visibility:hidden; }
+.ops-skeleton-inbox { display:grid; gap:10px; padding:12px; min-width:0; }
+.ops-skeleton-inbox .ops-skeleton-card { padding:12px; }
+.ops-skeleton-card .ops-report-value .ops-skeleton-block { flex-shrink:1; }
+@media(max-width:480px) {
+  .ops-skeleton-actions .ops-skeleton-block { flex:1 1 110px; min-width:0; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .ops-skeleton-block { animation:none; background-image:none; }
+}
+
+.ops-skeleton-inventory { min-height:66px; padding:10px 12px; gap:6px; }

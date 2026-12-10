@@ -4,6 +4,7 @@ import type { OperationsGateway, Snapshot, NotificationRecord, NoticeAudience } 
 import {campusDate,dayNumber,type AdminReport,type Activity} from "../../src/operations/reports";
 import { CAMPUS_MAP_REFERENCE, isReferenceCampus, overlaps, roomConflict } from "../../src/operations/model";
 import { inventoryBlockReason } from "../../src/operations/inventory";
+import campusReference from "../../reference/campus-reference.json";
 import { relocationEligible,relocationDestinationIssue,relocationVerificationIssue } from "../../src/operations/relocation";
 const building="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const room="aaaaaaaa-0000-0000-0000-000000000001";
@@ -54,6 +55,22 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
     Object.assign(seed.buildings[0],{campus_name:"San Bartolome Campus",map_x:null,map_y:null,map_reference:null,map_verified_at:null});
     seed.rooms.push({...seed.rooms[0],id:"aaaaaaaa-0000-0000-0000-000000000002",code:"FIX-201",name:"Second floor fixture",floor:2});
     seed.conditions.push({...seed.conditions[0],room_id:"aaaaaaaa-0000-0000-0000-000000000002"});
+  }
+  if(caseId==="map-reference"){
+    // Public physical anchors only; private room and operational records are
+    // not copied. Each building gets one isolated fictional room.
+    const exampleRoom=seed.rooms[0],exampleCondition=seed.conditions[0];
+    seed.buildings=campusReference.buildings.map((b,i)=>({
+      id:"bbbbbbbb-0000-4000-8000-"+String(i+1).padStart(12,"0"),
+      campus_name:campusReference.campus,code:b.code,name:b.name,active:true,
+      created_at:baseTime(),inventory_version:0,map_x:b.pin.x,map_y:b.pin.y,
+      map_reference:CAMPUS_MAP_REFERENCE,map_verified_at:baseTime(),
+    }));
+    seed.rooms=seed.buildings.map((b,i)=>({...exampleRoom,
+      id:"cccccccc-0000-4000-8000-"+String(i+1).padStart(12,"0"),
+      building_id:b.id,code:b.code+"-CHECK",name:"Fixture room for "+b.code,floor:1,
+    }));
+    seed.conditions=seed.rooms.map(r=>({...exampleCondition,room_id:r.id}));
   }
   const read=():StoredSnapshot=>{const stored=localStorage.getItem(key);return stored?JSON.parse(stored):structuredClone(seed)};
   const write=(s:StoredSnapshot)=>{s.revision++;localStorage.setItem(key,JSON.stringify(s));for(const fn of listeners)fn();};

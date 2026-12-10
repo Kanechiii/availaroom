@@ -617,6 +617,63 @@ try{
   assert.equal(await present(".ops-map-pin"),false);
   await click(".ops-map-building");await waitFor(()=>visible(".ops-map-rooms .ops-room"),"Unpinned building retains real rooms");
   console.log("PASS verified campus map, role visibility, image-relative pins, map-to-reservation, restrictions and unpinned fallback");
+  // Four owner-designated image anchors, using only a separate fixture.
+  // Verify the rendered image and pin geometry, not just CSS percentages.
+  // Use native pointer hit testing at both narrow and wide viewports.
+  const reviewedPins=[
+    {id:"bbbbbbbb-0000-4000-8000-000000000001",code:"NAB",name:"New Academic Building",x:35,y:21.5,floors:7},
+    {id:"bbbbbbbb-0000-4000-8000-000000000002",code:"IC",name:"Belmonte Hall",x:58.5,y:24.5,floors:6},
+    {id:"bbbbbbbb-0000-4000-8000-000000000003",code:"BAT",name:"Bautista Building",x:26.5,y:45.5,floors:9},
+    {id:"bbbbbbbb-0000-4000-8000-000000000004",code:"ADM",name:"Administration Building",x:72.5,y:50.5,floors:4},
+  ];
+  for(const [role,index] of [["student",4],["instructor",4],["security",3],["admin",5]]){
+    await setViewport(1440,900);
+    await openOperations(role,"map-reference");await navOps(index);
+    await waitFor(()=>execute(()=>{const img=document.querySelector(".ops-map-stage > img");return !!img&&img.complete&&img.naturalWidth>0&&document.querySelectorAll(".ops-map-pin").length===4;}),role+" complete campus map");
+    const viewports=role==="student"?sizes:[[1440,900],[320,568]];
+    for(const [width,height] of viewports){
+      await setViewport(width,height);
+      const issues=await execute(expected=>{
+        const img=document.querySelector(".ops-map-stage > img"),r=img.getBoundingClientRect(),errors=[];
+        if(img.naturalWidth!==1376||img.naturalHeight!==768||!img.currentSrc)errors.push("Wrong aerial image dimensions");
+        if(Math.abs(r.height-r.width*768/1376)>1.5)errors.push("Aerial image distorted or cropped");
+        if(r.left<0||r.right>innerWidth+1||document.documentElement.scrollWidth>innerWidth+1)errors.push("Map overflows");
+        if(document.querySelector(".ops-map-image-skeleton")||document.querySelector(".ops-map-stage").getAttribute("aria-busy")!=="false")errors.push("Loading layer remains after image load");
+        if(document.querySelectorAll(".ops-map-pin").length!==expected.length)errors.push("Wrong pin count");
+        for(const p of expected){
+          const pin=[...document.querySelectorAll(".ops-map-pin")].find(e=>e.dataset.mapPin===p.id);
+          if(!pin){errors.push("Missing "+p.code);continue;}
+          const q=pin.getBoundingClientRect(),x=q.left+q.width/2,y=q.top+q.height/2;
+          if(Math.abs(x-(r.left+r.width*p.x/100))>1.5||Math.abs(y-(r.top+r.height*p.y/100))>1.5)errors.push("Pin drift "+p.code);
+          if(pin.style.left!==p.x+"%"||pin.style.top!==p.y+"%")errors.push("Anchor changed "+p.code);
+          if(q.width<32||q.height<32||q.left<0||q.right>innerWidth+1)errors.push("Unusable pin "+p.code);
+          if(pin.getAttribute("aria-label")!=="Select mapped building "+p.name||pin.disabled)errors.push("Inaccessible pin "+p.code);
+          if(getComputedStyle(pin.querySelector(".ops-map-pin-label")).pointerEvents!=="none")errors.push("Pin label intercepts clicks "+p.code);
+        }
+        return errors;
+      },reviewedPins);
+      assert.deepEqual(issues,[],role+" map geometry "+width+"x"+height);
+      if(width===1440||width===320){
+        for(const p of reviewedPins){
+          await click('[data-map-pin="'+p.id+'"]');
+          await waitFor(()=>hasOpsText(".ops-map-details h3",p.code+" · "+p.name),"Correct selected building "+p.code);
+          assert.equal(await execute(id=>document.querySelector('[data-map-building="'+id+'"]').getAttribute("aria-pressed"),p.id),"true","Map and building list selection agree");
+          assert.equal(await execute(()=>document.querySelectorAll('.ops-map-pin[aria-pressed="true"]').length),1);
+          assert.equal(await execute(()=>document.querySelectorAll(".ops-map-details select option").length),p.floors+1,"Original physical floors retained");
+          await waitFor(()=>hasOpsText(".ops-map-rooms",p.code+"-CHECK"),"Correct building room filter");
+          assert.equal(await present("[data-map-edit]"),role==="admin","Only admin may edit map positions");
+        }
+      }
+    }
+    // Refresh must not replace the photograph, reset selection, or restore a
+    // loading overlay when authorized inventory is already present.
+    await click(".ops-heading-actions button");
+    await waitFor(()=>execute(()=>document.querySelector(".ops-heading-actions button")?.disabled===false&&document.querySelectorAll(".ops-map-pin").length===4),"Map refresh complete");
+    assert.equal(await present(".ops-skeleton-panel,.ops-map-image-skeleton"),false);
+    assert(await hasOpsText(".ops-map-details h3","ADM · Administration Building"),"Refresh retains the selected building");
+    console.log("PASS four original map anchors, responsive image, native pin clicks and refresh: "+role);
+  }
+  await setViewport(1440,900);
   // Academic schedule publication uses the same isolated role fixture.
   await openOperations("admin","academic");await navOps(6);
   await waitFor(()=>visible(".ops-academic-form"),"Academic publishing form");

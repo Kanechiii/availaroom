@@ -6,6 +6,8 @@ const good={
   external_email_enabled:true,mailer_autoconfirm:false,mailer_allow_unverified_email_sign_ins:false,password_min_length:12,
   external_anonymous_users_enabled:false,mfa_totp_enroll_enabled:true,mfa_totp_verify_enabled:true,
   refresh_token_rotation_enabled:true,jwt_exp:3600,sessions_single_per_user:false,security_captcha_enabled:false,
+  rate_limit_email_sent:30,rate_limit_otp:360,rate_limit_verify:360,rate_limit_token_refresh:1800,
+  security_refresh_token_reuse_interval:10,
   external_google_enabled:true,external_google_client_id:"fixture-client",external_google_skip_nonce_check:false,external_google_email_optional:false,
   external_azure_enabled:true,external_azure_client_id:"fixture-azure",external_azure_email_optional:false,
   external_azure_url:"https://login.microsoftonline.com/12345678-1234-1234-1234-123456789abc",
@@ -46,6 +48,45 @@ test("security and session controls fail closed for missing, unsafe or wrong typ
     ["INDEPENDENT_SESSIONS",{sessions_single_per_user:true}],
     ["CAPTCHA_FLOW_COMPATIBILITY",{security_captcha_enabled:true}]
   ]){const r=result(patch);assert.equal(r.ok,false);assert.equal(status(r,id),"BLOCKED");}
+});
+test("rate-limit settings must be positive safe integers and require capacity review",()=>{
+  const entries=[
+    ["EMAIL_RATE_LIMIT_CONFIGURED","rate_limit_email_sent"],
+    ["OTP_RATE_LIMIT_CONFIGURED","rate_limit_otp"],
+    ["VERIFY_RATE_LIMIT_CONFIGURED","rate_limit_verify"],
+    ["TOKEN_RATE_LIMIT_CONFIGURED","rate_limit_token_refresh"]
+  ];
+  for(const [id,field] of entries){
+    assert.equal(status(result({}),id),"PASS");
+    for(const value of [undefined,null,0,-1,1.5,"30",true,NaN,Infinity,Number.MAX_SAFE_INTEGER+1]){
+      const report=result({[field]:value});
+      assert.equal(status(report,id),"BLOCKED");
+      assert.equal(report.ok,false);
+    }
+  }
+  assert.equal(status(result({}),"REVIEW_RATE_LIMIT_CAPACITY_AND_LIVE_ENFORCEMENT"),"REVIEW");
+});
+test("disabled CAPTCHA is compatibility only and enabled CAPTCHA requires a client rollout",()=>{
+  const disabled=result({});
+  assert.equal(status(disabled,"CAPTCHA_FLOW_COMPATIBILITY"),"PASS");
+  assert.equal(status(disabled,"CAPTCHA_PROTECTION_NOT_ENABLED"),"REVIEW");
+  const enabled=result({security_captcha_enabled:true});
+  assert.equal(enabled.ok,false);
+  assert.equal(status(enabled,"CAPTCHA_FLOW_COMPATIBILITY"),"BLOCKED");
+  assert.equal(status(enabled,"CAPTCHA_REQUIRES_CLIENT_INTEGRATION_AND_ACCEPTANCE"),"REVIEW");
+  assert.equal(result({security_captcha_enabled:null}).ok,false);
+});
+test("refresh token reuse configuration is typed and nondefault values require review",()=>{
+  assert.equal(status(result({}),"REFRESH_TOKEN_REUSE_INTERVAL_CONFIGURED"),"PASS");
+  assert.equal(status(result({}),"REFRESH_TOKEN_REUSE_INTERVAL_DIFFERS_FROM_RECOMMENDED_DEFAULT"),undefined);
+  for(const value of [undefined,null,-1,"10",1.5,Infinity]){
+    assert.equal(status(result({security_refresh_token_reuse_interval:value}),"REFRESH_TOKEN_REUSE_INTERVAL_CONFIGURED"),"BLOCKED");
+  }
+  for(const value of [0,60]){
+    const r=result({security_refresh_token_reuse_interval:value});
+    assert.equal(r.ok,true);
+    assert.equal(status(r,"REFRESH_TOKEN_REUSE_INTERVAL_DIFFERS_FROM_RECOMMENDED_DEFAULT"),"REVIEW");
+  }
 });
 test("providers, single tenant, passkey origin and SMTP are independently checked",()=>{
   for(const [id,patch] of [

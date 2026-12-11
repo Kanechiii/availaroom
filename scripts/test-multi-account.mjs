@@ -1,7 +1,6 @@
 // Real Auth/PostgREST/Realtime integration. Disposable local stack ONLY.
 import { readFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { rehearseSessionRevocationUpgrade } from "./test-session-revocation-upgrade-local.mjs";
 import { createHmac, randomUUID, randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createClient } from "@supabase/supabase-js";
@@ -305,19 +304,10 @@ async function run(){
   check(row(await snapshot(B),idB),"Independent Student B session lost");
   console.log("PASS scoped logout, revoked refresh token and independent same-account AAL1 session.");
 
-  // The normal migration and application tests above remain unchanged. Only
-  // this isolated stack receives the proposed SQL, after all baseline tests.
-  // The candidate is not copied into the migration directory or hosted ledger.
+  // Rehearse an actual versioned upgrade after the populated baseline tests.
+  // The generated migration and ledger exist only in the disposable stack.
+  // No source migration files or hosted schema are modified.
   stage="disposable live-session revocation candidate";
-  const dbUrl=new URL(config.DB_URL);
-  check(process.env.AVAILAROOM_DISPOSABLE_E2E==="1"&&
-    ["postgresql:","postgres:"].includes(dbUrl.protocol)&&
-    ["127.0.0.1","localhost"].includes(dbUrl.hostname)&&
-    dbUrl.port==="54322"&&dbUrl.pathname==="/postgres"&&
-    !dbUrl.search&&!dbUrl.hash&&dbUrl.username==="postgres",
-    "Refusing non-disposable database target");
-  const candidatePath=fileURLToPath(new URL("../supabase/tests/session_revocation_candidate.sql",import.meta.url));
-  const dbEnv=Object.fromEntries(Object.entries(process.env).filter(([name])=>!/^PG/i.test(name)));
   // Reuse the guarded SDK transport, not a raw request constructed from
   // status-file credentials. A token-only client sends exactly the captured
   // JWT without signing in again, refreshing it, or reading auth storage.
@@ -334,9 +324,7 @@ async function run(){
   const oldStatus=await withToken(firstSession.access_token);
   check([200,401,403].includes(oldStatus),"Unexpected pre-candidate replay response");
   console.log("BASELINE signed-out access token "+(oldStatus===200?"remains usable":"already denied")+" in disposable stack");
-  const apply=spawnSync("psql",["-X","-w","-q","-v","ON_ERROR_STOP=1","--dbname",dbUrl.href,"--file",candidatePath],
-    {encoding:"utf8",env:dbEnv,timeout:30000});
-  check(apply.status===0&&!apply.error,"Disposable revocation candidate install failed");
+  rehearseSessionRevocationUpgrade(process.argv[2]);
   // Positive controls must pass; a broken predicate that denies everyone is
   // not a valid fix. Existing signed-in users need no token replacement.
   for(const account of [B,I,S,D]){

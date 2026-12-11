@@ -19,7 +19,8 @@ test("reject unrelated project, transaction pooler, URL overrides and incomplete
   assert.throws(()=>validateTarget(direct,staging,staging,"/tmp/cert"));
   assert.throws(()=>validateTarget(direct,staging,"bad","/tmp/cert"));
 });
-const files=migrationFiles(), versions=files.map(f=>f.split("_")[0]);
+import { SESSION_UPGRADE_FILE, sessionBaselineFiles, assertSessionSource, assertSessionLedger, assertSessionCatalog } from "./session-revocation-upgrade.mjs";
+const source=migrationFiles(),files=sessionBaselineFiles(source), versions=files.map(f=>f.split("_")[0]);
 test("require exact dry-run filenames and order",()=>{
   const output="Would push these migrations:\n"+files.map(f=>" • "+f).join("\n");
   assert.doesNotThrow(()=>assertPlan(output,files));
@@ -70,4 +71,25 @@ test("inventory catalog rejects grant drift, broadened predicates and missing re
     assert.throws(()=>assertInventoryState({...state,policies:changed},"before"));
   }
   assert.throws(()=>assertInventoryState(state,"after"));
+});
+
+test("session upgrade requires exact baseline and one new source migration",()=>{
+  assert.deepEqual(assertSessionSource(source,migrationFingerprint(files.slice(0,-1))),[SESSION_UPGRADE_FILE]);
+  for(const invalid of [files,source.slice(1),[...source,"20261212000000_extra.sql"],[...files,"20261211054459_other.sql"]])
+    assert.throws(()=>sessionBaselineFiles(invalid));
+  assert.throws(()=>assertSessionSource(source,"invalid-digest"));
+  assert.doesNotThrow(()=>assertSessionLedger(versions,"before"));
+  assert.doesNotThrow(()=>assertSessionLedger(source.map(f=>f.split("_")[0]),"after"));
+  for(const invalid of [[],versions.slice(1),versions.slice(0,-1),source.map(f=>f.split("_")[0])])
+    assert.throws(()=>assertSessionLedger(invalid,"before"));
+});
+test("session planning requires a secure baseline and rejects already-applied or drifted catalog",()=>{
+  const state={db:"postgres",role:"postgres",helper_exists:false,totp_gate:true,can_read_auth:true,client_auth_read:false,
+    anon_auth_read:false,required_auth_columns:9,rls_missing:0,public_definers:0,membership_write:false,helper_secure:false};
+  assert.doesNotThrow(()=>assertSessionCatalog(state,"before"));
+  assert.doesNotThrow(()=>assertSessionCatalog({...state,helper_exists:true,helper_secure:true},"after"));
+  for(const change of [{db:"other"},{role:"anon"},{helper_exists:true},{totp_gate:false},{can_read_auth:false},
+    {client_auth_read:true},{anon_auth_read:true},{required_auth_columns:8},{rls_missing:1},{public_definers:1},{membership_write:true}])
+    assert.throws(()=>assertSessionCatalog({...state,...change},"before"));
+  assert.throws(()=>assertSessionCatalog({...state,helper_exists:true},"after"));
 });

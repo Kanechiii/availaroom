@@ -8,6 +8,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { compareHistory, readMigrationVersions } from "./check-migration-history.mjs";
 import { BASELINE_VERSIONS, assertInventorySource, assertInventoryLedger, assertInventoryState, inventoryStateSql } from "./inventory-policy-upgrade.mjs";
 
+import { sessionBaselineFiles, assertSessionSource, assertSessionLedger, assertSessionCatalog, sessionCatalogSql } from "./session-revocation-upgrade.mjs";
+
 const fail = message => { throw new Error(message); };
 const sourceDir = fileURLToPath(new URL("../supabase/migrations/", import.meta.url));
 const refPattern = /^[a-z0-9]{20}$/;
@@ -96,8 +98,9 @@ export function migrationFingerprint(files) {
 
 function main(mode) {
   const scope=process.env.AVAILAROOM_STAGING_SCOPE??"initial";
-  if (!["initial","inventory-policy-upgrade"].includes(scope)) fail("Invalid staging rollout scope.");
-  const upgrade=scope==="inventory-policy-upgrade";
+  if (!["initial","inventory-policy-upgrade","session-revocation-plan"].includes(scope)) fail("Invalid staging rollout scope.");
+  const upgrade=scope==="inventory-policy-upgrade",sessionPlan=scope==="session-revocation-plan";
+  if(sessionPlan&&mode!=="plan")fail("Session revocation is plan-only until staged rollout and recovery are approved.");
   if (!["plan","apply"].includes(mode)) fail("Usage: node scripts/staging-rollout.mjs plan|apply");
   if (mode === "apply" && process.env.AVAILAROOM_STAGING_APPLY !== "approved") fail("Explicit staging apply approval is required.");
   const work = mkdtempSync(join(tmpdir(),"availaroom-staging-"));
@@ -119,11 +122,17 @@ function main(mode) {
       if (exists !== "t") fail("Could not determine migration ledger state.");
       return JSON.parse(sql("select coalesce(json_agg(version order by version),'[]'::json) from supabase_migrations.schema_migrations"));
     };
-    const files = migrationFiles(), versions = readMigrationVersions();
-    const pending=upgrade?assertInventorySource(files,migrationFingerprint(files.slice(0,-1))):files;
+    const source=migrationFiles(),baseline=sessionBaselineFiles(source);
+    // Legacy inventory rollout remains limited to its original reviewed version set.
+    const files=upgrade?baseline:source, versions=files.map(f=>f.split("_")[0]);
+    const pending=sessionPlan?assertSessionSource(source,migrationFingerprint(baseline.slice(0,-1))):
+      upgrade?assertInventorySource(files,migrationFingerprint(files.slice(0,-1))):files;
     const verifyBefore=()=>{
       const recorded=ledger();
-      if(upgrade){
+      if(sessionPlan){
+        assertSessionLedger(recorded,"before");
+        assertSessionCatalog(JSON.parse(sql(sessionCatalogSql)),"before");
+      }else if(upgrade){
         assertInventoryLedger(recorded,"before");
         assertVerified(JSON.parse(sql(verifiedSql)),recorded,BASELINE_VERSIONS);
         assertInventoryState(JSON.parse(sql(inventoryStateSql)),"before");

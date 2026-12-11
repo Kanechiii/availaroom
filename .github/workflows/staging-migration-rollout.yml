@@ -9,9 +9,9 @@ on:
         default: plan
         required: true
       scope:
-        description: "Initial rollout or exact pre-acceptance inventory-policy upgrade"
+        description: "Initial rollout, pre-acceptance inventory upgrade, or session revocation dry run only"
         type: choice
-        options: [initial, inventory-policy-upgrade]
+        options: [initial, inventory-policy-upgrade, session-revocation-plan]
         default: initial
         required: true
       approved_sha:
@@ -33,11 +33,14 @@ jobs:
       - name: Require main, exact approved revision and successful push CI
         env:
           APPROVED_SHA: ${{ inputs.approved_sha }}
+          ROLLOUT_SCOPE: ${{ inputs.scope }}
+          ROLLOUT_MODE: ${{ inputs.mode }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main
           test "$APPROVED_SHA" = "$GITHUB_SHA"
+          if [ "$ROLLOUT_SCOPE" = session-revocation-plan ]; then test "$ROLLOUT_MODE" = plan; fi
           # Fail closed before the rollout job can access database credentials.
           gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/pre-release-ci.yml/runs" \
             -f head_sha="$GITHUB_SHA" -f branch=main -f event=push -F per_page=10 |

@@ -273,6 +273,8 @@ jobs:
         run: npm install --global --ignore-scripts "pnpm@$PNPM_VERSION"
       - name: Audit production and development dependencies
         run: pnpm audit --audit-level moderate
+      - name: Audit locked Playwright test dependencies
+        run: npm audit --prefix tests/playwright --package-lock-only --ignore-scripts --audit-level moderate
 
   secret-scan:
     name: Secret scan
@@ -319,23 +321,17 @@ jobs:
         with:
           category: /language:javascript-typescript
           output: results
-      - name: Verify CodeQL staging security findings
+      - name: Enforce zero CodeQL security findings
         shell: bash
         run: |
           set -euo pipefail
           sarif=results/javascript.sarif
-          # Do not equate a successful analysis upload with zero findings.
-          # Keep the complete security-extended suite and GitHub alert upload.
+          # Analysis and upload success do not imply zero findings.
+          # Keep the security-extended query suite and publish results before gating.
           jq -e '.version == "2.1.0" and (.runs | type == "array" and length > 0 and all(.[]; (.results | type == "array")))' "$sarif" >/dev/null
           jq -r '"CodeQL total findings: \([.runs[].results[]] | length)", ([.runs[].results[] | .ruleId] | group_by(.)[] | "CodeQL rule: \(.[0]) findings=\(length)")' "$sarif"
-          jq -e '
-            def package_location($run):
-              any(.locations[]?;
-                (.physicalLocation.artifactLocation // {}) as $loc |
-                ($loc.uri // (if ($loc.index | type) == "number" then $run.artifacts[$loc.index].location.uri else "" end) // "") |
-                test("(^|/)scripts/staging-artifact(\\.test)?\\.mjs$"));
-            [ .runs[] as $run | $run.results[] |
-              select(.ruleId == "js/file-system-race" or package_location($run)) ] |
-            length == 0
-          ' "$sarif" >/dev/null
-          echo 'PASS CodeQL: no filesystem-race findings or staging package findings.'
+          if ! jq -e '[.runs[].results[]] | length == 0' "$sarif" >/dev/null; then
+            echo "::error::CodeQL findings require security review before merging or releasing."
+            exit 1
+          fi
+          echo 'PASS CodeQL: no findings in the security-extended analysis.'

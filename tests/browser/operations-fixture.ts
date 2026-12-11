@@ -56,7 +56,7 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
     seed.rooms.push({...seed.rooms[0],id:"aaaaaaaa-0000-0000-0000-000000000002",code:"FIX-201",name:"Second floor fixture",floor:2});
     seed.conditions.push({...seed.conditions[0],room_id:"aaaaaaaa-0000-0000-0000-000000000002"});
   }
-  if(caseId==="map-reference"){
+  if(caseId==="map-reference" || caseId==="ui-refinement"){
     // Public physical anchors only; private room and operational records are
     // not copied. Each building gets one isolated fictional room.
     const exampleRoom=seed.rooms[0],exampleCondition=seed.conditions[0];
@@ -71,6 +71,29 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
       building_id:b.id,code:b.code+"-CHECK",name:"Fixture room for "+b.code,floor:1,
     }));
     seed.conditions=seed.rooms.map(r=>({...exampleCondition,room_id:r.id}));
+  }
+  if (caseId === "ui-refinement") {
+    const sample = seed.rooms[0];
+    seed.rooms = campusReference.buildings.flatMap((b, i) =>
+      b.rooms.map((r, j) => ({...sample, code:r.code,name:r.name,floor:r.floor,capacity:r.referenceCapacity,
+        id:"cccccccc-0000-4000-8000-"+String((i+1)*1000+j).padStart(12,"0"), building_id:seed.buildings[i].id})));
+    seed.conditions = seed.rooms.map(r => ({...seed.conditions[0], room_id:r.id}));
+    const assignedRoom = seed.rooms.find(r => r.code === "IL401A")!;
+    const classId = "11111111-0000-4000-8000-000000000008";
+    seed.reservations.push({id:classId, room_id:assignedRoom.id, starts_at:start(), ends_at:end(), status:"approved",
+      updated_at:baseTime(),release_requested_at:null,released_at:null,course:"Object-Oriented Programming",
+      purpose:"Scheduled class",academic_series_id:"30000000-0000-4000-8000-000000000001",
+      academic_occurrence_no:1,academic_section:"BSIT 3A",academic_instructor_id:instructorId});
+    seed.owners[classId]="instructor";
+    const bookedRoom = seed.rooms.find(r => r.code === "IL301A")!;
+    const bookingId = "11111111-0000-4000-8000-000000000009";
+    seed.reservations.push({id:bookingId,room_id:bookedRoom.id,starts_at:start(),ends_at:end(),status:"approved",
+      updated_at:baseTime(),release_requested_at:null,released_at:null,course:"",purpose:"Study group"});
+    seed.owners[bookingId]="student";
+    const occupied = seed.rooms.find(r => r.code === "IL303A")!;
+    const check = seed.conditions.find(c => c.room_id === occupied.id)!;
+    check.state="occupied";
+    check.observed_at=baseTime();
   }
   const read=():StoredSnapshot=>{const stored=localStorage.getItem(key);return stored?JSON.parse(stored):structuredClone(seed)};
   const write=(s:StoredSnapshot)=>{s.revision++;localStorage.setItem(key,JSON.stringify(s));for(const fn of listeners)fn();};

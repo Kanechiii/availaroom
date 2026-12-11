@@ -1,3 +1,4 @@
+import { referenceBuilding } from "../campusBuildings";
 import type { Building, Room, Snapshot } from "./model";
 import { roomIsActive } from "./inventory";
 import { intervalAvailability, matchesCapacity, type Interval } from "./availability";
@@ -11,11 +12,11 @@ export type InventoryView="active"|"archived"|"all";
 export type RoomFilters={query:string;building:string;floor:string;capacity:string;onlyClear:boolean};
 const buildingOrder=(a:Building,b:Building)=>natural.compare(a.campus_name,b.campus_name)||natural.compare(a.name,b.name)||a.id.localeCompare(b.id);
 const roomOrder=(a:Room,b:Room)=>a.floor-b.floor||natural.compare(a.code,b.code)||a.id.localeCompare(b.id);
-const matchBuilding=(b:Building,q:string)=>normalized([b.code,b.name,b.campus_name].join(" ")).includes(normalized(q));
+const matchBuilding=(b:Building,q:string)=>normalized([b.code,referenceBuilding(b)?.short,b.name,b.campus_name].join(" ")).includes(normalized(q));
 export function matchesRoomQuery(r:Room,b:Building|undefined,query:string){
   const q=normalized(query);
   if(!q)return true;
-  const text=normalized([r.code,r.name,b?.code,b?.name,b?.campus_name,floorLabel(r.floor),r.capacity===null?"Capacity unlisted":r.capacity+" seats"].filter(Boolean).join(" "));
+  const text=normalized([r.code,r.name,b && referenceBuilding(b)?.short,b?.code,b?.name,b?.campus_name,floorLabel(r.floor),r.capacity===null?"Capacity unlisted":r.capacity+" seats"].filter(Boolean).join(" "));
   const token=compact(q);
   return text.includes(q)||!!token&&compact(r.code).includes(token);
 }

@@ -340,7 +340,7 @@ try{
   console.log("PASS landing first, verified session continuity and readable connection status");
   // Delayed, role-scoped fixtures exercise genuine initial snapshot loading,
   // not fabricated content shown after a denial. No screenshots or file writes.
-  for(const [role,section,width,height] of [["student","directory",1440,900],["instructor","directory",390,844],["security","queue",320,568],["admin","reviews",1440,900]]){
+  for(const [role,section,width,height] of [["student","map",1440,900],["instructor","academic",390,844],["security","queue",320,568],["admin","reviews",1440,900]]){
     await setViewport(width,height);
     await wd("/url","POST",{url:app+"/?fixtureLive=1&fixtureRole="+role+"&fixtureOpsCase=loading"});
     await waitFor(()=>visible('.ops-skeleton-panel[data-skeleton-section="'+section+'"]'),role+" loading skeleton");
@@ -362,20 +362,20 @@ try{
     await waitFor(()=>visible('.ops-sync[data-status="live"]'),role+" data loaded");
     assert.equal(await present(".ops-skeleton-panel"),false,"Skeleton removed after first snapshot");
     if(role==="student"){
-      const count=await execute(()=>document.querySelectorAll(".ops-room[data-room-id]").length);
-      assert(count>0,"Actual loaded room data");
+      const count=await execute(()=>document.querySelectorAll(".ops-map-building").length);
+      assert(count>0,"Actual loaded building data");
       await waitFor(()=>execute(()=>!document.querySelector(".ops-heading-actions button").disabled),"Initial refresh completed");
       await click(".ops-heading-actions button");
       await waitFor(()=>execute(()=>document.querySelector(".ops-heading-actions button").disabled),"Refresh action locked while request is pending");
       assert(await hasOpsText(".ops-sync","Refreshing"),"Refresh progress is explicit");
-      assert.equal(await present(".ops-skeleton-panel"),false,"Refresh keeps existing room cards");
-      assert.equal(await execute(()=>document.querySelectorAll(".ops-room[data-room-id]").length),count);
+      assert.equal(await present(".ops-skeleton-panel"),false,"Refresh keeps existing buildings");
+      assert.equal(await execute(()=>document.querySelectorAll(".ops-map-building").length),count);
       await waitFor(()=>execute(()=>!document.querySelector(".ops-heading-actions button").disabled),"Refresh action unlocks on completion");
     }
     console.log("PASS "+role+" skeleton, real-data transition and responsive bounds");
   }
   await setViewport(1440,900);
-  await openOperations("student","flow");
+  await openOperations("student","flow");await navOps(1);
   for(const [width,height] of [[1440,900],[390,844],[640,360]]){
     await setViewport(width,height);
     await click(".notif-trigger");
@@ -401,7 +401,7 @@ try{
     assert(await visible(".ops-room"));
   }
   await setViewport(1440,900);
-  await openOperations("student","directory-large");
+  await openOperations("student","directory-large");await navOps(1);
   await waitFor(()=>hasOpsText(".ops-directory-pages","Showing 1–12 of 14 rooms"),"Large inventory first page");
   assert.equal(await execute(()=>document.querySelectorAll(".ops-room").length),12,"Bounded room-card rendering");
   await click("[data-directory-next]");
@@ -424,13 +424,17 @@ try{
   await waitFor(()=>hasOpsText(".ops-heading h1","Campus Directory"),"Directory title restored");
   await openOperations("admin","reports");
   assert(await hasOpsText(".ops-heading h1","Reservation review"),"Administrator review title");
+  await click('.ops-analytics .view-switch button:last-child');
+  assert(await hasOpsText('.ops-analytics .admin-pie-legend','Approved1'),"Pie totals use loaded reservations");
+  await click('.ops-analytics .view-switch button:first-child');
+  assert(await hasOpsText('.ops-analytics .admin-bar-list','Approved1 (100%)'),"Bar view uses the same totals");
   await waitFor(()=>hasOpsText(".ops-panel","No current requests or bookings."),"Historical bookings hidden by default");
   assert.equal(await present(".ops-record"),false,"History absent from current queue");
   const reviewSelect=await wd("/element","POST",{using:"css selector",value:"[data-review-view]"});
   await wd("/element/"+reviewSelect["element-6066-11e4-a52e-4f735466cecf"]+"/value","POST",{text:"\uE015\uE015",value:["\uE015","\uE015"]});
   await waitFor(()=>execute(()=>document.querySelector("[data-review-view]").value==="history"),"History view selected");
   await waitFor(()=>hasOpsText(".ops-record","Private fixture subject"),"Authorized historical reservation accessible");
-  await openOperations("student","write-failure");
+  await openOperations("student","write-failure");await navOps(1);
   await click(".ops-room .btn-primary");
   await waitFor(()=>visible(".ops-request-preview"),"Request shows selected time availability");
   await typeValue(".ops-form input[maxlength='120']","Recovery fixture");
@@ -446,7 +450,7 @@ try{
   await waitFor(async()=>!await present(".ops-write-feedback"),"Explicit dismissal of write feedback");
   await navOps(3);
   await waitFor(()=>hasOpsText(".ops-panel","You have no reservations"),"No simulated booking on write failure");
-  await openOperations("student","flow");
+  await openOperations("student","flow");await navOps(1);
   assert(await hasOpsText(".ops-slot-summary","No approved conflict"),"Future interval has no approved conflict");
   const chosenInterval=await execute(()=>[document.querySelector('[aria-label="Availability start"]').value,document.querySelector('[aria-label="Availability end"]').value]);
   await typeValue('.ops-filters input[type="number"]',"31");
@@ -486,14 +490,14 @@ try{
   await waitFor(()=>hasOpsText(".ops-record","Verified occupied"),"Occupancy recorded");
   await confirmOps(".ops-record .ops-flag button");
   await waitFor(()=>hasOpsText(".ops-record","Safety restricted"),"Safety flag recorded");
-  await openOperations("student","flow");
+  await openOperations("student","flow");await navOps(1);
   await waitFor(()=>hasOpsText(".ops-room","Safety restricted"),"Student sees safety restriction");
   assert.equal(await execute(()=>document.querySelector(".ops-room .btn-primary").disabled),true);
   await openOperations("admin","flow");await navOps(3);
   await waitFor(()=>hasOpsText(".ops-room","Safety restricted"),"Admin sees safety restriction");
   await confirmOps(".ops-room button");
   await waitFor(()=>hasOpsText(".ops-panel","No active safety restrictions"),"Restriction cleared");
-  await openOperations("student","flow");
+  await openOperations("student","flow");await navOps(1);
   await waitFor(()=>hasOpsText(".ops-room","Not verified"),"Clearance did not fabricate vacancy");
   await openOperations("instructor","release");
   await navOps(3);await waitFor(()=>hasOpsText(".ops-record","Fixture class"),"Instructor sees own active reservation");
@@ -574,7 +578,7 @@ try{
   }
   await chooseInventoryArchive();
   await waitFor(()=>hasOpsText(".ops-history-list","Room deactivated"),"Deactivation history visible");
-  await openOperations("student","empty");
+  await openOperations("student","empty");await navOps(1);
   await waitFor(()=>hasOpsText(".ops-panel","No active rooms are registered."),"Inactive room absent from student directory");
   assert.equal(await present(".ops-room"),false);
   assert.equal(await present(".ops-maintenance"),false);
@@ -586,7 +590,7 @@ try{
   await waitFor(()=>visible(".ops-inventory-list summary"),"Active inventory restored");
   await click(".ops-inventory-list summary");
   await waitFor(()=>hasOpsText(".ops-inventory-list li","Active"),"Active room restored");
-  await openOperations("student","empty");
+  await openOperations("student","empty");await navOps(1);
   await waitFor(()=>hasOpsText(".ops-room","New fixture room"),"New verified inventory visible to student");
   // A server-side inventory rejection remains visible inside the native modal.
   await openOperations("admin","inventory-write-failure");await navOps(4);
@@ -651,10 +655,10 @@ try{
   // Verify the rendered image and pin geometry, not just CSS percentages.
   // Use native pointer hit testing at both narrow and wide viewports.
   const reviewedPins=[
-    {id:"bbbbbbbb-0000-4000-8000-000000000001",code:"NAB",name:"New Academic Building",x:35,y:21.5,floors:7},
-    {id:"bbbbbbbb-0000-4000-8000-000000000002",code:"IC",name:"Belmonte Hall",x:58.5,y:24.5,floors:6},
-    {id:"bbbbbbbb-0000-4000-8000-000000000003",code:"BAT",name:"Bautista Building",x:26.5,y:45.5,floors:9},
-    {id:"bbbbbbbb-0000-4000-8000-000000000004",code:"ADM",name:"Administration Building",x:72.5,y:50.5,floors:4},
+    {id:"bbbbbbbb-0000-4000-8000-000000000001",code:"NAB",display:"IL",name:"New Academic Building",x:35,y:21.5,floors:7},
+    {id:"bbbbbbbb-0000-4000-8000-000000000002",code:"IC",display:"BH",name:"Belmonte Hall",x:58.5,y:24.5,floors:6},
+    {id:"bbbbbbbb-0000-4000-8000-000000000003",code:"BAT",display:"IL",name:"Bautista Building",x:26.5,y:45.5,floors:9},
+    {id:"bbbbbbbb-0000-4000-8000-000000000004",code:"ADM",display:"AB",name:"Administration Building",x:72.5,y:50.5,floors:4},
   ];
   for(const [role,index] of [["student",4],["instructor",4],["security",3],["admin",5]]){
     await setViewport(1440,900);
@@ -681,6 +685,7 @@ try{
       await click(pin + " .campus-pin-cta");
       await waitFor(() => hasOpsText(".ops-map-details h3", "New Academic Building"), "Preview opens registered floors");
       await waitFor(() => execute(() => document.activeElement.matches(".ops-map-details")), "Floor control panel receives focus");
+      await click(".ops-floor-explorer > button");
       await execute(() => document.querySelector(".ops-map-stage").scrollIntoView({block:"center",behavior:"instant"}));
       await moveOver(shortcut);
       await waitFor(() => hasOpsText(".ops-map-pin.is-hovered .campus-pin-card", "Belmonte Hall"), "Shortcut previews the matching building");
@@ -720,12 +725,12 @@ try{
       if(width===1440||width===320){
         for(const p of reviewedPins){
           await click('[data-map-pin="'+p.id+'"]');
-          await waitFor(()=>hasOpsText(".ops-map-details h3",p.code+" · "+p.name),"Correct selected building "+p.code);
+          await waitFor(()=>hasOpsText(".ops-map-details h3",p.display+" · "+p.name),"Correct selected building "+p.code);
           assert.equal(await execute(id=>document.querySelector('[data-map-building="'+id+'"]').getAttribute("aria-pressed"),p.id),"true","Map and building list selection agree");
           assert.equal(await execute(()=>document.querySelectorAll('.ops-map-pin[aria-pressed="true"]').length),1);
           assert.equal(await execute(()=>document.querySelectorAll(".ops-map-details select option").length),p.floors+1,"Original physical floors retained");
-          await waitFor(()=>hasOpsText(".ops-map-rooms",p.code+"-CHECK"),"Correct building room filter");
-          if (role === "student") {
+          assert.equal(await visible(".ops-map-frame"),false,"Floor explorer replaces the aerial map");
+          {
             const room = p.code + "-CHECK";
             await click('.ops-floor-stack button:last-child');
             if (await present(".ops-floor-inspector button")) await click(".ops-floor-inspector button");
@@ -759,15 +764,18 @@ try{
             await click(".ops-floor-explorer > button");
           }
           assert.equal(await present("[data-map-edit]"),role==="admin","Only admin may edit map positions");
+          await click(".ops-floor-explorer > button");
+          await waitFor(()=>visible(".ops-map-frame"),"Back restores the campus map");
         }
       }
     }
     // Refresh must not replace the photograph, reset selection, or restore a
     // loading overlay when authorized inventory is already present.
+    await click('[data-map-pin="'+reviewedPins[3].id+'"]');
     await click(".ops-heading-actions button");
     await waitFor(()=>execute(()=>document.querySelector(".ops-heading-actions button")?.disabled===false&&document.querySelectorAll(".ops-map-pin").length===4),"Map refresh complete");
     assert.equal(await present(".ops-skeleton-panel,.ops-map-image-skeleton"),false);
-    assert(await hasOpsText(".ops-map-details h3","ADM · Administration Building"),"Refresh retains the selected building");
+    assert(await hasOpsText(".ops-map-details h3","AB · Administration Building"),"Refresh retains the selected building");
     console.log("PASS four original map anchors, responsive image, native pin clicks and refresh: "+role);
   }
   await setViewport(1440,900);
@@ -796,7 +804,7 @@ try{
   await openOperations("instructor","academic");await navOps(5);
   await waitFor(()=>hasOpsText(".ops-academic-list","2 of 2 class occurrences"),"Instructor sees assigned weekly classes");
   assert.equal(await present(".ops-academic-form"),false,"Instructor cannot publish a schedule");
-  await openOperations("student","academic");
+  await openOperations("student","academic");await navOps(1);
   assert.equal(await present(".ops-academic"),false);
   await waitFor(()=>visible(".ops-slot-summary"),"Student sees approved room interval");
   assert.equal(await hasOpsText(".ops-room","Fixture scheduled course"),false,"Other user's class details private");

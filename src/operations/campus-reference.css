@@ -159,33 +159,26 @@
 
 .ops-floor-explorer { display:grid; gap:12px; min-width:0; }
 .ops-floor-explorer > button { justify-self:start; }
-.ops-floor-overview { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); align-items:center; gap:18px; background-size:cover; background-position:center; padding:clamp(14px,3vw,36px); border-radius:16px; }
-.ops-floor-stack { display:grid; padding-block:22px; }
-.ops-floor-stack button { display:flex; align-items:center; position:relative; min-height:44px; background:none; border:0; color:white; cursor:pointer; }
-.ops-floor-cutaway { flex:1; position:relative; height:44px; pointer-events:none; }
-.ops-floor-cutaway svg { position:absolute; width:100%; height:90px; inset:auto 0 -16px; }
-.ops-floor-cutaway text { display:none; }
-.ops-floor-stack b { background:#201b39; border-radius:12px; padding:4px 8px; z-index:1; }
-.ops-floor-stack button:is(:hover,:focus-visible,[aria-pressed=true]) .ops-floor-cutaway { filter:brightness(1.4) drop-shadow(0 0 5px #e0b85c); }
-.ops-floor-inspector { display:grid; gap:8px; padding:16px; background:var(--card); border-radius:14px; }
 .ops-floor-explorer .ops-floor-plan { position:relative; inset:auto; display:grid; gap:10px; width:100%; min-width:0; height:auto; }
 .ops-floor-plan .fp-canvas { height:clamp(340px,46vw,580px); }
 .ops-floor-plan .fp-legend i.restricted { background:var(--fp-occupied); border-color:var(--fp-occupied-line); }
 .ops-floor-plan .fp-legend i.unconfirmed { background:var(--fp-zone); border-color:var(--line); }
 .ops-floor-plan .fp-room.restricted .fp-room-shape { fill:var(--fp-occupied); stroke:var(--fp-occupied-line); }
 .ops-floor-plan .fp-room.unconfirmed .fp-room-shape { fill:var(--fp-zone); }
-@media(max-width:700px) { .ops-floor-overview { grid-template-columns:minmax(0,1fr); } .ops-floor-plan .fp-legend { position:absolute; bottom:100px; flex-wrap:wrap; } }
 
 .ops-plan-switcher { display:flex; flex-wrap:wrap; gap:4px; }
 .ops-plan-switcher button { min-height:40px; min-width:40px; }
 
 .ops-floor-explorer { container-type:inline-size; }
-.ops-plan-workspace { display:grid; grid-template-columns:70px minmax(0,1fr) minmax(205px,33%); gap:10px; align-items:stretch; }
+.ops-plan-workspace { display:grid; grid-template-columns:64px minmax(0,1fr) minmax(255px,30%); gap:10px; align-items:stretch; }
 .ops-plan-workspace .mini-floor-stack { position:static; width:100%; padding:14px 2px; z-index:auto; }
-.ops-plan-workspace .mini-floor { width:56px; }
-.ops-plan-workspace .mini-slab { width:38px; height:20px; }
+.ops-plan-workspace .mini-floor { width:54px; margin-top:0; flex-shrink:0; filter:none; }
+.ops-plan-workspace .mini-floor:is(:hover,.selected) { transform:none; }
+.ops-plan-workspace .mini-floor:is(:hover,.selected) .mini-slab { transform:translateX(2px); }
+.ops-plan-workspace .mini-stack-exit { flex-direction:column; padding:8px 4px; }
+.ops-plan-workspace .mini-slab { width:31px; height:18px; top:6px; transition:background .2s,transform .2s; }
 .ops-plan-center,.ops-plan-panel { min-width:0; padding:12px; background:var(--card); border:1px solid var(--line); border-radius:14px; }
-.ops-plan-center { display:flex; flex-direction:column; gap:8px; }
+.ops-plan-center { container-type:inline-size; display:flex; flex-direction:column; gap:8px; }
 .ops-plan-center .fp-stage-head,.ops-plan-workspace .ops-plan-panel > header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; }
 .ops-plan-center .ops-plan-switcher button { min-width:30px; min-height:32px; }
 .ops-plan-center .ops-floor-plan { flex:1; }
@@ -207,21 +200,19 @@
 .ops-plan-badge::before { content:""; display:inline-block; border-radius:50%; width:6px; height:6px; background:var(--status); margin-right:4px; }
 .ops-plan-reserve { border:0; background:#690c27; color:white; font-weight:700; }
 .ops-plan-room .ops-room { margin-top:8px; }
-@container (max-width:740px) {
+@container (max-width:780px) {
   .ops-plan-workspace { grid-template-columns:minmax(0,1fr); }
   .ops-plan-workspace .mini-floor-stack { display:none; }
   .ops-plan-panel { max-height:none; }
   .ops-plan-center,.ops-plan-panel { padding:8px; }
+  .ops-plan-workspace .ops-plan-switcher button { min-height:38px; min-width:38px; }
+  .ops-plan-room { scroll-margin-top:90px; }
 }
 
 .ops-campus-map [hidden] { display:none; }
 .ops-campus-map .ops-map-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 .ops-map-time summary { width:fit-content; padding:10px 0; cursor:pointer; font-weight:650; }
 .ops-map-details:has(.ops-floor-explorer) { padding:0; border:0; }
-.ops-plan-workspace { grid-template-columns:64px minmax(0,1fr) minmax(200px,27%); }
-@container (max-width:740px) {
-  .ops-plan-workspace { grid-template-columns:minmax(0,1fr); }
-}
 .ops-analytics .admin-bar-fill { min-width:0; }
 .ops-verification-actions .ops-action { border-radius:999px; }
 .ops-verification-actions .ops-action:first-child:not(:disabled) { background:#14743c; color:#fff; }
@@ -234,4 +225,80 @@
   .ops-analytics .admin-analytics-head { align-items:flex-start; flex-direction:column; }
   .ops-analytics .admin-charts-grid { grid-template-columns:minmax(0,1fr); }
   .ops-chart-ring { width:82px; }
+}
+
+/* Direct plan and live room inspector */
+.ops-floor-explorer > button svg { transform:rotate(180deg); }
+.ops-plan-center .ops-plan-switcher { max-width:100%; border-radius:20px; padding:4px; background:var(--soft); }
+.ops-plan-center .ops-plan-switcher button { border-radius:18px; min-width:34px; min-height:34px; transition:background .18s,color .18s,transform .18s; }
+.ops-plan-switcher button:active { transform:scale(.94); }
+.ops-plan-workspace .fp-tooltip { pointer-events:none; max-width:calc(100% - 16px); overflow-wrap:anywhere; }
+.ops-plan-workspace .mini-stack-list { max-height:510px; overflow-y:auto; }
+.ops-plan-panel .ops-plan-rooms { align-content:start; grid-template-columns:minmax(0,1fr); }
+.ops-plan-room { scroll-margin:8px; transition:border-color .18s,box-shadow .18s; }
+.ops-plan-room:is(:hover,:focus-within) { border-color:var(--status); box-shadow:0 3px 12px #1613300e; }
+.ops-plan-room-head { gap:8px; }
+.ops-plan-room-head > button { min-width:0; flex:1; padding:5px 0; font-size:14px; line-height:1.35; }
+.ops-plan-room-head small { display:block; font-size:12px; font-weight:450; color:var(--muted); margin-top:4px; }
+.ops-plan-room-head > div { flex:none; max-width:48%; }
+.ops-plan-badge,.ops-plan-reserve { line-height:1.35; text-align:center; }
+.ops-plan-reserve { min-height:32px; padding:6px 12px; transition:transform .2s,background .2s; }
+.ops-plan-reserve:hover { background:#8d173b; transform:translateY(-2px); }
+.ops-plan-room[data-expanded=true] {
+  color:white; background:linear-gradient(142deg,#0b0b2c 6%,#281638 48%,#690c27);
+  border-color:transparent; padding:14px; border-radius:16px;
+  box-shadow:0 8px 22px #150b291a;
+}
+.ops-plan-room[data-expanded=true] .ops-plan-room-head { padding:0; border:0; align-items:flex-start; }
+.ops-plan-room[data-expanded=true] .ops-plan-room-head > button { color:white; font-size:17px; }
+.ops-plan-room[data-expanded=true] .ops-plan-room-head small { color:#ede6f2; }
+.ops-plan-room[data-expanded=true] .ops-plan-badge { background:#fff; color:#15122d; }
+.ops-room-close { width:32px; height:32px; border:0; background:#ffffff21; color:white; font-size:20px; border-radius:50%; }
+.ops-room-close:hover { background:#ffffff42; }
+.ops-plan-room .ops-room { color:white; background:none; border:0; padding:0; gap:10px; box-shadow:none; }
+.ops-room-facts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; padding:12px 0; border-block:1px solid #ffffff36; overflow-wrap:anywhere; }
+.ops-room-facts div:first-child,.ops-room-facts div:nth-child(4) { grid-column:1/-1; }
+.ops-room-facts dt { font-size:10px; letter-spacing:.08em; text-transform:uppercase; color:#d6cddd; font-weight:700; }
+.ops-room-facts dd { margin:4px 0 0; font-size:13px; font-weight:650; }
+.ops-plan-room .ops-room :is(p,.ops-muted,label,.ops-reason) { color:#f8edf5; overflow-wrap:anywhere; }
+.ops-plan-room .ops-slot-summary { background:#ffffff10; color:white; border-color:#ffffff2e; }
+.ops-plan-room .ops-slot-summary strong { color:white; }
+.ops-plan-room .ops-actions .ops-action,.ops-plan-room .ops-flag .ops-action { background:white; color:#4b0d28; min-height:38px; flex:auto; }
+.ops-plan-room .ops-actions .ops-action:hover:not(:disabled) { background:#ffecc2; }
+.ops-plan-room .ops-flag { display:grid; grid-template-columns:minmax(0,1fr); }
+.ops-plan-room button:focus-visible { outline:3px solid #deb34e; outline-offset:2px; }
+@container (max-width:510px) {
+  .ops-plan-workspace .fp-canvas { height:clamp(346px,100cqw,495px); }
+  .ops-plan-workspace .fp-viewport { inset:65px 6px 104px; }
+  .ops-plan-workspace .fp-legend { inset:6px 6px auto; flex-wrap:wrap; padding:6px 8px; gap:4px 8px; max-width:none; font-size:10px; }
+  .ops-plan-workspace .fp-controls { bottom:7px; right:7px; }
+}
+.ops-workspace .ops-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin:0; min-width:0; }
+.ops-metrics .admin-kpi-card { min-width:0; padding:18px !important; gap:12px !important; color:var(--ink); }
+.ops-metrics .admin-kpi-body { overflow-wrap:anywhere; }
+.ops-metrics .admin-kpi-body small { color:var(--muted); font-weight:450; }
+.ops-analytics .admin-analytics-head p { font-size:13px; color:var(--muted); margin:5px 0 0; }
+.ops-analytics .admin-bar-fill { transition:width .42s ease-out; transform-origin:left; }
+@media(max-width:1250px) {
+  .ops-workspace .ops-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:560px) {
+  .ops-workspace .ops-metrics { gap:8px; }
+  .ops-metrics .admin-kpi-card { padding:12px !important; display:grid; gap:8px !important; align-content:start; }
+  .ops-metrics .admin-kpi-card .metric-icon { height:34px; width:34px; border-radius:10px; }
+  .ops-metrics .admin-kpi-body > b { font-size:25px !important; }
+  .ops-metrics .admin-kpi-body > span { font-size:13px !important; }
+}
+@keyframes opsPlanEnter { from { opacity:0; transform:translateY(8px) scale(.985); } }
+@keyframes opsRoomEnter { from { opacity:0; transform:translateX(8px); } }
+@keyframes opsBars { from { transform:scaleX(0); } }
+@keyframes opsRing { from { opacity:0; transform:scale(.85) rotate(-24deg); } }
+@media (prefers-reduced-motion:no-preference) {
+  .ops-floor-plan,.ops-plan-workspace,.ops-metrics .admin-kpi-body { animation:opsPlanEnter .3s cubic-bezier(.2,.8,.2,1); }
+  .ops-plan-rooms,.ops-plan-room .ops-room,.ops-analytics .admin-pie-legend { animation:opsRoomEnter .25s ease-out; }
+  .ops-analytics .admin-bar-fill { animation:opsBars .45s ease-out; }
+  .ops-analytics .ops-chart-ring { animation:opsRing .4s ease-out; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .ops-workspace :is(.ops-metrics,.ops-plan-workspace,.ops-analytics) * { transition:none !important; animation:none !important; }
 }

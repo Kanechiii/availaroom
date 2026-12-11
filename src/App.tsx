@@ -3896,7 +3896,7 @@ function FloorPlan({
   const [dragging, setDragging] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [hover, setHover] = useState<{
+  const [pointer, setHover] = useState<{
     room: FloorRoom;
     x: number;
     y: number;
@@ -3913,7 +3913,7 @@ function FloorPlan({
     setPan({ x: 0, y: 0 });
   };
   const trackHover = (event: React.PointerEvent, room: FloorRoom) => {
-    if (suppressClick.current && drag.current) return;
+    if (event.pointerType === "touch" || (suppressClick.current && drag.current)) return;
     const bounds = canvasRef.current?.getBoundingClientRect();
     if (!bounds) return;
     setHover({
@@ -3924,6 +3924,8 @@ function FloorPlan({
       h: bounds.height,
     });
   };
+  const hoveredRoom = pointer && rooms.find(room => room.name === pointer.room.name);
+  const hover = pointer && hoveredRoom ? {...pointer,room:hoveredRoom} : null;
   const hoverDetails = hover && !operational ? getRoomDetails(hover.room) : null;
 
   return (
@@ -4158,62 +4160,74 @@ function FloorPlan({
 }
 
 function LiveBuildingView({ building, levels, rooms, initialRoomId, floor, setFloor, availability, occupiedNow, renderRoom, reserve, back }: BuildingViewProps) {
-  const [picked, setPicked] = useState<number>(levels[0]);
-  const level = floor !== "" ? Number(floor) : levels.includes(picked) ? picked : levels[0];
-  const planOpen = floor !== "" && levels.includes(level);
+  const level = floor !== "" && levels.includes(Number(floor)) ? Number(floor) : levels[0];
   const registered = rooms.filter(room => room.floor === level);
+  const [selectedId, setSelectedId] = useState(initialRoomId);
+  const selected = registered.find(room => room.id === selectedId);
+  const selectRoom = (id: string) => {
+    setSelectedId(id);
+    requestAnimationFrame(() => {
+      const target = document.getElementById("map-room-" + id);
+      target?.focus({preventScroll:true});
+      target?.closest(".ops-plan-room")?.scrollIntoView({block:"nearest",behavior:"instant"});
+    });
+  };
   const labels = { clear: "Available", conflict: "Reserved", restricted: "Restricted", unconfirmed: "Unconfirmed" };
   const planRooms = registered.map(room => {
     const slot = availability(room);
     return {name:room.code, type:room.name, seats:room.capacity,
       status:slot === "clear" && occupiedNow(room) ? "Occupied" : labels[slot]};
   });
-  const [selected, setSelected] = useState<string | null>(() => registered.find(room => room.id === initialRoomId)?.code ?? null);
   const switchLevel = (n: number) => {
-    setPicked(n);
-    setSelected(null);
+    if (n === level) return;
+    setSelectedId(undefined);
     setFloor(String(n));
   };
   return <section className="ops-floor-explorer" aria-label={building.name + " floor explorer"}>
-    <button className="btn btn-ghost" onClick={() => planOpen ? setFloor("") : back()}>
-      ← {planOpen ? "Building overview" : "Campus map"}
+    <button type="button" className="btn btn-ghost" onClick={back}>
+      <Icon name="arrow" size={16}/> Campus map
     </button>
-    {planOpen ? <div className="ops-plan-workspace">
+    {levels.length === 0 ? <p className="ops-empty" role="status">No active rooms are registered in this building.</p> :
+    <div className="ops-plan-workspace">
       <MiniFloorStack building={{ ...building, floors: levels }} selectedFloor={level}
         onSelect={switchLevel} onExit={back} />
       <section className="ops-plan-center">
-        <header className="fp-stage-head"><h3>{building.short} · {level === 0 ? "Underground" : "Floor "+level}</h3>
+        <header className="fp-stage-head"><h3>{building.inventoryCode} · {level === 0 ? "Underground" : "Floor "+level}</h3>
           <nav className="fp-floor-switcher ops-plan-switcher" aria-label="Switch floor">
             {levels.map(n => <button key={n} aria-pressed={n === level} className={n === level ? "active" : ""}
               onClick={() => switchLevel(n)}>{floorCode(n)}</button>)}
           </nav>
         </header>
-        {registered.length ? <div className="floor-plan-stage ops-floor-plan" aria-label="Schematic floor layout">
+        {registered.length ? <div key={level} className="floor-plan-stage ops-floor-plan" aria-label="Schematic floor layout">
           <FloorPlan key={level} operational building={building} floor={level} rooms={planRooms}
-            selectedName={selected} isMatch={() => true} onSelect={code => {
+            selectedName={selected?.code ?? null} isMatch={() => true} onSelect={code => {
               const room = registered.find(item => item.code === code);
-              if (room) {
-                setSelected(code);
-                document.getElementById("map-room-" + room.id)?.focus();
-              }
+              if (room) selectRoom(room.id);
             }} />
         </div> : <p className="ops-empty">No rooms are registered on this floor.</p>}
       </section>
       <aside className="ops-plan-panel" aria-label={"Rooms on " + floorCode(level)}>
         <header><h3>Rooms on {floorCode(level)}</h3>
-          <button type="button" className="icon-btn" aria-label="Back to building" onClick={() => setFloor("")}>×</button>
+          <button type="button" className="icon-btn" aria-label="Return to campus map" onClick={back}>×</button>
         </header>
         <figure><BuildingPhoto src={building.photo} /><figcaption>{building.name}</figcaption></figure>
-        <div className="ops-plan-rooms">{registered.map(room => {
+        <div key={level} className="ops-plan-rooms">{registered.map(room => {
           const status = availability(room);
           const occupied = occupiedNow(room);
-          const expanded = selected === room.code;
-          return <div key={room.id} className="ops-plan-room" data-status={occupied && status === "clear" ? "occupied" : status}>
+          const expanded = selected?.id === room.id;
+          return <div key={room.id} className="ops-plan-room" data-expanded={expanded} data-status={occupied && status === "clear" ? "occupied" : status}>
             <div className="ops-plan-room-head">
               <button type="button" id={"map-room-" + room.id} aria-expanded={expanded}
-                onClick={() => setSelected(expanded ? null : room.code)}>{room.code}</button>
+                aria-label={(expanded ? "Collapse " : "Show ") + room.code + " details"}
+                onClick={() => expanded ? setSelectedId(undefined) : selectRoom(room.id)}>
+                <strong>{room.code}</strong><small>{room.name}{room.capacity !== null && " · " + room.capacity + " seats"}</small>
+              </button>
               <div>{occupied && <span className="ops-plan-badge ops-occupied-now">Occupied now</span>}
                 {(!occupied || status !== "clear") && <span className="ops-plan-badge">{labels[status]}</span>}
+                {expanded && <button type="button" className="ops-room-close" aria-label="Collapse room details" onClick={() => {
+                  setSelectedId(undefined);
+                  document.getElementById("map-room-" + room.id)?.focus();
+                }}>×</button>}
                 {reserve && status === "clear" && !expanded && <button type="button" className="ops-plan-reserve"
                   aria-label={"Reserve " + room.code} onClick={() => reserve(room.id)}>{occupied ? "Reserve for later" : "Reserve"}</button>}
               </div>
@@ -4222,23 +4236,7 @@ function LiveBuildingView({ building, levels, rooms, initialRoomId, floor, setFl
           </div>;
         })}</div>
       </aside>
-    </div> : <>
-      <div className="ops-floor-overview" style={{ backgroundImage: `linear-gradient(#0b0b2caa,#0b0b2cdd),url(${building.photo})` }}>
-        <div className="ops-floor-stack" aria-label="Building floors">
-          {[...levels].reverse().map(n => <button key={n} aria-label={getFloorLabel(building,n)} aria-pressed={n === level}
-            onClick={() => n === level ? setFloor(String(n)) : setPicked(n)}>
-            <span className="ops-floor-cutaway" aria-hidden="true">
-              {building.id === "bautista" ? <HologramLabFloor /> : building.id === "nab"
-                ? <HologramAcademicFloor rooms={[]} /> : <HologramWingFloor variant={building.id} rooms={[]} />}
-            </span><b>{floorCode(n)}</b>
-          </button>)}
-        </div>
-        <div className="ops-floor-inspector"><small>{building.buildingType}</small><h3>{building.name}</h3>
-          <p>{floorName(level)} · {registered.length} registered rooms</p>
-          <button className="btn btn-primary" onClick={() => setFloor(String(level))}>Open {floorName(level)} plan</button>
-        </div>
-      </div>
-    </>}
+    </div>}
   </section>;
 }
 

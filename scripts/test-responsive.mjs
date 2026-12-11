@@ -422,6 +422,35 @@ try{
   await waitFor(()=>execute(()=>window.scrollY<=1&&document.activeElement===document.querySelector("#dashboard-main")),"Section navigation resets scroll and focuses content");
   await navOps(1);
   await waitFor(()=>hasOpsText(".ops-heading h1","Campus Directory"),"Directory title restored");
+  await openOperations("student","ui-refinement");
+  await click('[data-map-pin="bbbbbbbb-0000-4000-8000-000000000001"]');
+  await waitFor(()=>visible(".ops-plan-switcher"),"Direct academic building plan");
+  assert.deepEqual(await execute(()=>[...document.querySelectorAll(".ops-plan-switcher button")].map(b=>b.textContent)),["3F","4F","5F","6F","7F"]);
+  await click(".ops-floor-plan .fp-room");
+  await click(".ops-plan-switcher button:nth-child(2)");
+  await waitFor(()=>hasOpsText(".ops-plan-panel","IL401A"),"New floor room data");
+  assert.equal(await present(".ops-plan-room[data-expanded=true]"),false,"Floor switch clears selection");
+  await click(".ops-floor-explorer > button");
+  await click('[data-map-pin="bbbbbbbb-0000-4000-8000-000000000003"]');
+  await click('.ops-floor-plan .fp-room[aria-label^="LAB 103,"]');
+  const selectedLab='.ops-plan-room[data-expanded=true]';
+  assert(await hasOpsText(selectedLab,"Available"),"Pending requests do not block the time slot");
+  const planTab=await wd("/window","GET");
+  const reviewTab=(await wd("/window/new","POST",{type:"tab"})).handle;
+  await wd("/window","POST",{handle:reviewTab});
+  await openOperations("admin","ui-refinement");
+  await click(".ops-metrics button:nth-child(3)");
+  await waitFor(()=>hasOpsText(".ops-record","Chemistry workshop"),"Pending metric opens the review filter");
+  assert.equal(await execute(()=>document.querySelector("[data-review-view]").value),"pending");
+  await confirmOps(".ops-record .btn-primary");
+  await waitFor(()=>hasOpsText(".ops-panel","No pending requests."),"Pending queue updates on approval");
+  await click(".ops-metrics button:nth-child(2)");
+  await waitFor(()=>execute(()=>document.querySelectorAll(".ops-record").length===4),"Active and upcoming approvals only");
+  await wd("/window","DELETE");
+  await wd("/window","POST",{handle:planTab});
+  await waitFor(()=>hasOpsText(selectedLab,"Reserved"),"Approval updates the open room without navigation");
+  assert(await execute(()=>document.querySelector(".ops-plan-room[data-expanded=true] .btn-primary").disabled),"Conflicting room action disabled");
+  console.log("PASS direct populated plans, admin metric filters and synchronized approval");
   await openOperations("admin","reports");
   assert(await hasOpsText(".ops-heading h1","Reservation review"),"Administrator review title");
   await click('.ops-analytics .view-switch button:last-child');
@@ -728,18 +757,11 @@ try{
           await waitFor(()=>hasOpsText(".ops-map-details h3",p.display+" · "+p.name),"Correct selected building "+p.code);
           assert.equal(await execute(id=>document.querySelector('[data-map-building="'+id+'"]').getAttribute("aria-pressed"),p.id),"true","Map and building list selection agree");
           assert.equal(await execute(()=>document.querySelectorAll('.ops-map-pin[aria-pressed="true"]').length),1);
-          assert.equal(await execute(()=>document.querySelectorAll(".ops-map-details select option").length),p.floors+1,"Original physical floors retained");
+          assert.deepEqual(await execute(()=>[...document.querySelectorAll(".ops-plan-switcher button")].map(b=>b.textContent)),["1F"],"Only the populated floor is selectable");
+          assert.equal(await present(".ops-floor-overview"),false,"Building opens directly into the plan");
           assert.equal(await visible(".ops-map-frame"),false,"Floor explorer replaces the aerial map");
           {
             const room = p.code + "-CHECK";
-            await click('.ops-floor-stack button:last-child');
-            if (await present(".ops-floor-inspector button")) await click(".ops-floor-inspector button");
-            if (p.code === "BAT") {
-              await waitFor(() => hasOpsText(".ops-floor-explorer", "No rooms are registered"), "Empty underground floor");
-              await click(".ops-floor-explorer > button");
-              await click(".ops-floor-stack button:nth-last-child(2)");
-              await click(".ops-floor-inspector button");
-            }
             await waitFor(() => visible(".ops-floor-plan .fp-room"), "Room appears on the live floor plan");
             assert(await hasOpsText(".ops-floor-plan .fp-room",room), "Uses registered room code");
             await click('.ops-floor-plan [aria-label="Zoom in"]');
@@ -759,9 +781,9 @@ try{
             assert(paneLayout, "Floor rail, plan and room cards fit the layout");
             await click(".ops-floor-plan .fp-room");
             assert(await execute(() => document.activeElement.id.startsWith("map-room-")), "Plan opens the operational room card");
-            await click(".ops-plan-switcher button:last-child");
-            await waitFor(() => hasOpsText(".ops-floor-explorer", "No rooms are registered"), "Floor switch clears previous rooms");
-            await click(".ops-floor-explorer > button");
+            assert(await hasOpsText(".ops-plan-room[data-expanded=true]", "Fixture room for "+p.code),"Expanded card shows live room name");
+            await click(".ops-room-close");
+            assert.equal(await present(".ops-plan-room[data-expanded=true]"),false,"Collapse keeps plan open");
           }
           assert.equal(await present("[data-map-edit]"),role==="admin","Only admin may edit map positions");
           await click(".ops-floor-explorer > button");

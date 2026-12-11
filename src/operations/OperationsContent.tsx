@@ -11,7 +11,7 @@ import { CampusMap, type BuildingViewComponent } from "./CampusMap";
 import { AcademicSchedule } from "./AcademicSchedule";
 import { RelocationPage } from "./RelocationPage";
 import { NotificationPage } from "./NotificationPage";
-import { QueueAnalytics } from "./QueueAnalytics";
+import { ReviewMetrics, QueueAnalytics } from "./QueueAnalytics";
 import { ReportsPage } from "./ReportsPage";
 import { academicLabel,canConfirmClass } from "./academic";
 import { roomIsActive } from "./inventory";
@@ -40,6 +40,7 @@ export function OperationsContent({BuildingView,role,nav,pageTitle,onNav,store,s
   const owner=role==="student"||role==="instructor";
   const [query,setQuery]=useState("");
   const [directoryPage,setDirectoryPage]=useState(1);
+  const reviewFilter=useRef<HTMLSelectElement>(null);
   const [reviewView,setReviewView]=useState<ReviewView>("current");
   const [building,setBuilding]=useState("");
   const [floor,setFloor]=useState("");
@@ -101,25 +102,32 @@ export function OperationsContent({BuildingView,role,nav,pageTitle,onNav,store,s
   const requestAvailability=s&&requestRoom&&requestInterval?intervalAvailability(s,requestRoom,requestInterval,fresh):null;
   const filtered=useMemo(()=>s?filterDirectory(s,activeRooms,{query,building,floor,capacity,onlyClear},interval,fresh):[],[s,activeRooms,building,floor,capacity,query,onlyClear,interval?.start,interval?.end,fresh]);
   const page=roomPage(filtered,directoryPage);
+  const restrictedRooms=role==="admin"&&s?s.rooms.filter(r=>s.conditions.some(c=>c.room_id===r.id&&c.state==="restricted")):[];
   const reviewSummary=role==="admin"&&nav==="reviews"&&s?reviewCounts(s.reservations,now):null;
   const visibleReviews=reviewSummary&&s?reviewRecords(s.reservations,reviewView,now):[];
   const overview=useMemo(()=>s?directorySummary(s,activeRooms,interval,fresh):null,[s,activeRooms,interval?.start,interval?.end,fresh]);
   const floors=useMemo(()=>[...new Set(s?.rooms.filter(r=>roomIsActive(s,r)&&(!building||r.building_id===building)).map(r=>r.floor)??[])].sort((a,b)=>a-b),[s,building]);
-  const renderRoom=(r:Room)=>{
+  const renderRoom=(r:Room,mode?:"plan")=>{
     if(!s)return null;
     const c=s.conditions.find(x=>x.room_id===r.id);
     const physical=conditionLabel(c,now);
     const activeInventory=roomIsActive(s,r);
     const historical=stale||state.status==="offline"||state.status==="error";
-    const current=s.busy.some(b=>b.room_id===r.id&&Date.parse(b.starts_at)<=now&&now<Date.parse(b.ends_at));
+    const current=s.busy.find(b=>b.room_id===r.id&&Date.parse(b.starts_at)<=now&&now<Date.parse(b.ends_at));
     const next=s.busy.filter(b=>b.room_id===r.id&&Date.parse(b.starts_at)>now).sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at))[0];
     const availability=intervalAvailability(s,r,interval,fresh);
     const conflicts=interval?approvedIntervals(s,r.id,interval):[];
     const availabilityLabel=availability==="clear"?"No approved conflict":availability==="conflict"?"Approved booking overlaps":availability==="restricted"?"Unavailable · safety restriction":"Availability unconfirmed";
     return <article className="ops-room" key={r.id} data-room-id={r.id}>
-      <div className="ops-row-head"><div><h3>{r.code} · {r.name}</h3><p>{location(s,r)}</p></div><Pill kind={statusKind(physical)}>{historical?"Last known: ":""}{physical}</Pill></div>
-      {c?.observed_at&&<p className="ops-muted">Last checked {formatCampusTime(c.observed_at)} PHT</p>}
+      {mode==="plan" ? <dl className="ops-room-facts">
+        <div><dt>Schedule</dt><dd>{!fresh?"Last known schedule":current?"Booked until "+formatCampusTime(current.ends_at)+" PHT":"No booking in progress"}</dd></div>
+        <div><dt>Room check</dt><dd>{historical?"Last known · ":""}{physical}</dd></div>
+        <div><dt>Location</dt><dd>{s.buildings.find(b=>b.id===r.building_id)?.code} · {floorLabel(r.floor)}</dd></div>
+        {next && <div><dt>Next booking</dt><dd>{formatCampusTime(next.starts_at)} PHT</dd></div>}
+      </dl> : <><div className="ops-row-head"><div><h3>{r.code} · {r.name}</h3><p>{location(s,r)}</p></div><Pill kind={statusKind(physical)}>{historical?"Last known: ":""}{physical}</Pill></div>
       <p>{current?"Approved reservation in progress":"No active approved reservation"}{next?" · Next: "+formatCampusTime(next.starts_at)+" PHT":""}</p>
+      </>}
+      {c?.observed_at&&<p className="ops-muted">Last checked {formatCampusTime(c.observed_at)} PHT</p>}
       {c?.restriction_reason&&<p className="ops-reason">{c.restriction_reason}</p>}
       {(nav==="directory"||nav==="map")&&<div className="ops-slot-summary" data-availability={availability}>
         <div className="ops-row-head"><strong>Selected interval</strong><Pill kind={availability==="clear"?"positive":availability==="conflict"?"warning":availability==="restricted"?"danger":"neutral"}>{availabilityLabel}</Pill></div>
@@ -203,7 +211,7 @@ export function OperationsContent({BuildingView,role,nav,pageTitle,onNav,store,s
       <div className="ops-filter-footer"><label className="ops-filter-check"><input type="checkbox" checked={onlyClear} onChange={e=>{setOnlyClear(e.target.checked);setDirectoryPage(1);}}/> No approved conflict in selected interval</label><span role="status" className="ops-muted">{filtered.length} of {activeRooms.length} rooms</span><Action onClick={()=>{setQuery("");setBuilding("");setFloor("");setCapacity("");setOnlyClear(false);setDirectoryPage(1);}}>Clear filters</Action></div>
       {overview&&capacity!==""&&overview.unlisted>0&&<p className="ops-muted">{overview.unlisted} registered {overview.unlisted===1?"room has":"rooms have"} no recorded capacity and {overview.unlisted===1?"is":"are"} excluded from this capacity filter.</p>}
       {page.pages>1&&<nav className="ops-directory-pages" aria-label="Room result pages"><p role="status">Showing {page.start}–{page.end} of {filtered.length} rooms</p><div><button type="button" className="btn btn-ghost ops-action" data-directory-prev disabled={page.page===1} onClick={()=>setDirectoryPage(page.page-1)}>Previous</button><span>Page {page.page} of {page.pages}</span><button type="button" className="btn btn-ghost ops-action" data-directory-next disabled={page.page===page.pages} onClick={()=>setDirectoryPage(page.page+1)}>Next</button></div></nav>}
-      {filtered.length?<div className="ops-room-grid">{page.items.map(renderRoom)}</div>:<Empty>{activeRooms.length?"No rooms match your filters.":"No active rooms are registered."}</Empty>}
+      {filtered.length?<div className="ops-room-grid">{page.items.map(room=>renderRoom(room))}</div>:<Empty>{activeRooms.length?"No rooms match your filters.":"No active rooms are registered."}</Empty>}
     </Panel>}
     {nav==="request"&&owner&&<Panel title={role==="instructor"?"Request academic booking":"Request a room"} description="Times are in PHT. Requests need administrator approval.">
       <form className="ops-form" aria-busy={state.busy} onSubmit={e=>void submit(e)}>
@@ -223,13 +231,22 @@ export function OperationsContent({BuildingView,role,nav,pageTitle,onNav,store,s
     {nav==="queue"&&role==="security"&&<Panel title="Verification & release queue" description="Inspect the room before confirming its condition.">
       {s.tasks.filter(r=>r.status==="pending"&&Date.parse(r.starts_at)>now||r.status==="approved"&&Date.parse(r.ends_at)>now).length?s.tasks.filter(r=>r.status==="pending"&&Date.parse(r.starts_at)>now||r.status==="approved"&&Date.parse(r.ends_at)>now).map(r=>renderTask(r,"queue")):<Empty>No active verification or release tasks.</Empty>}
     </Panel>}
-    {nav==="reviews"&&role==="admin"&&reviewSummary&&<><QueueAnalytics reservations={s.reservations}/><Panel title="Reservation queue">
+    {nav==="reviews"&&role==="admin"&&reviewSummary&&<>
+      <ReviewMetrics rooms={activeRooms.length} booked={reviewSummary.booked} pending={reviewSummary.pending}
+        restricted={restrictedRooms.length}
+        onNav={onNav} onReview={view=>{
+          setReviewView(view);
+          reviewFilter.current?.focus({preventScroll:true});
+          reviewFilter.current?.scrollIntoView({block:"center",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+        }}/>
+      <QueueAnalytics reservations={s.reservations} updated={formatCampusTime(s.server_time)} fresh={fresh}/>
+      <Panel title="Reservation queue">
       <dl className="ops-directory-overview ops-review-overview" aria-label="Reservation summary"><div><dt>Pending requests</dt><dd>{reviewSummary.pending}</dd></div><div><dt>Active or upcoming</dt><dd>{reviewSummary.booked}</dd></div><div><dt>History</dt><dd>{reviewSummary.history}</dd></div></dl>
-      <div className="ops-filters ops-review-filters"><label>Show reservations<select data-review-view value={reviewView} onChange={e=>setReviewView(e.target.value as ReviewView)}><option value="current">Current requests and bookings</option><option value="pending">Pending requests</option><option value="history">History</option><option value="all">All records</option></select></label><p className="ops-muted" role="status">{visibleReviews.length} of {reviewSummary.total} loaded reservations{!fresh?" · Last known":""}</p></div>
-      {visibleReviews.length?visibleReviews.map(r=>renderTask(r,"review")):<Empty>{reviewView==="current"?"No current requests or bookings.":reviewView==="pending"?"No pending requests.":reviewView==="history"?"No reservation history.":"No reservations to review."}</Empty>}
+      <div className="ops-filters ops-review-filters"><label>Show reservations<select ref={reviewFilter} data-review-view value={reviewView} onChange={e=>setReviewView(e.target.value as ReviewView)}><option value="current">Current requests and bookings</option><option value="pending">Pending requests</option><option value="history">History</option><option value="booked">Active or upcoming</option><option value="all">All records</option></select></label><p className="ops-muted" role="status">{visibleReviews.length} of {reviewSummary.total} loaded reservations{!fresh?" · Last known":""}</p></div>
+      {visibleReviews.length?visibleReviews.map(r=>renderTask(r,"review")):<Empty>{reviewView==="current"?"No current requests or bookings.":reviewView==="pending"?"No pending requests.":reviewView==="history"?"No reservation history.":reviewView==="booked"?"No active or upcoming bookings.":"No reservations to review."}</Empty>}
     </Panel></>}
     {nav==="restrictions"&&role==="admin"&&<Panel title="Safety restrictions" description="Clear restrictions only after the responsible campus team resolves the issue.">
-      {s.rooms.filter(r=>s.conditions.some(c=>c.room_id===r.id&&c.state==="restricted")).length?s.rooms.filter(r=>s.conditions.some(c=>c.room_id===r.id&&c.state==="restricted")).map(renderRoom):<Empty>No active safety restrictions.</Empty>}
+      {restrictedRooms.length?restrictedRooms.map(room=>renderRoom(room)):<Empty>No active safety restrictions.</Empty>}
     </Panel>}
     {nav==="academic"&&(role==="admin"||role==="instructor")&&<AcademicSchedule snapshot={s} role={role} now={now} disabled={disable} store={store} renderRecord={r=>renderTask(r,role==="admin"?"review":"reservation")}/>}
     {nav==="inventory"&&role==="admin"&&<Inventory snapshot={s} disabled={disable} store={store} now={now} confirm={showConfirm}/>}

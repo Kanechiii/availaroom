@@ -57,7 +57,10 @@ export function DashboardSkeleton({role,nav,title}:{role:AppRole;nav:string;titl
   let content:ReactNode;
   switch(nav){
     case "directory":content=<><Summary labels={["Active buildings","Registered rooms","No approved conflict","Safety restrictions"]}/><SkeletonBlock width="82%"/><SlotControls/><Fields labels={["Search rooms","Building","Floor","Minimum capacity"]}/><div className="ops-filter-footer"><SkeletonBlock width="220px"/><SkeletonBlock width="96px" height={44} pill/></div><Records role={role} kind="room" grid count={4}/></>;break;
-    case "reviews":content=<><Summary review labels={["Pending requests","Active or upcoming","History"]}/><Fields labels={["Show reservations"]}/><Records role={role}/></>;break;
+    case "reviews":content=<>
+      <div className="ops-metrics">{Array.from({length:4},(_,i)=><SkeletonBlock key={i} height={128}/>)}</div>
+      <SkeletonBlock height={230}/>
+      <Summary review labels={["Pending requests","Active or upcoming","History"]}/><Fields labels={["Show reservations"]}/><Records role={role}/></>;break;
     case "request":content=<FormShape><Fields labels={["Room"]} columns={false}/><Fields labels={["Start date and time","End date and time"]}/><Fields labels={["Course (optional)"]} columns={false}/><div className="ops-skeleton-field"><span>Purpose</span><SkeletonBlock height={88}/></div></FormShape>;break;
     case "map":content=<><Lines/><div className="ops-map-frame"><div className="ops-skeleton-map ops-skeleton-block"/></div><Fields labels={["Find a building"]} columns={false}/><div className="ops-campus-building-grid">{Array.from({length:4},(_,i)=><Record key={i} role={role} kind="building"/>)}</div></>;break;
     case "inventory":content=<><div className="ops-inventory"><FormShape title="Register building"><Fields labels={["Campus name","Building code","Building name"]} columns={false}/></FormShape><FormShape title="Register room"><Fields labels={["Building","Room code","Room name"]} columns={false}/><Fields labels={["Floor","Capacity (optional)"]}/></FormShape></div><Fields labels={["Find inventory","Inventory view"]}/><Records role={role} kind="inventory" count={4}/></>;break;

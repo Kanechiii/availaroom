@@ -2,7 +2,7 @@ import { describe,expect,it } from "vitest";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { CAMPUS_MAP_REFERENCE, parseSnapshot, type Building, type Snapshot } from "../src/operations/model";
-import { activeBuildings, buildingFloorLevels, floorLabel, floorSummary, mapRoomSelection, mapRooms, parsePoint, pointFromImage, supportsMapEditing, verifiedPoint } from "../src/operations/campus-map-utils";
+import { activeBuildings, buildingFloorLevels, floorLabel, floorSummary, mapRoomSelection, mapRooms, roomLevels, parsePoint, pointFromImage, supportsMapEditing, verifiedPoint } from "../src/operations/campus-map-utils";
 import campusReference from "../reference/campus-reference.json";
 const time="2026-12-09T04:00:00Z";
 const building:Building={id:"b",code:"B",name:"Building",campus_name:"San Bartolome Campus",active:true,created_at:time,inventory_version:0,map_x:null,map_y:null,map_reference:null,map_verified_at:null};
@@ -70,6 +70,8 @@ describe("verified campus map",()=>{
     const bat={...building,code:"BAT",name:"Bautista Building"};
     s.buildings=[bat];
     s.rooms=[{id:"new",building_id:"b",code:"NEW",name:"New room",floor:9,capacity:null,active:true,created_at:time},{id:"old",building_id:"b",code:"OLD",name:"Archived",floor:10,capacity:null,active:false,created_at:time}];
+    expect(roomLevels(s.rooms)).toEqual([9]);
+    expect(roomLevels([])).toEqual([]);
     expect(buildingFloorLevels(s,bat)).toEqual([0,1,2,3,4,5,6,7,8,9]);
     expect(buildingFloorLevels(s,{...bat,name:"Different building"})).toEqual([9]);
     expect(buildingFloorLevels(s,{...bat,campus_name:"Other campus"})).toEqual([9]);

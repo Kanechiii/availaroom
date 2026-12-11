@@ -18,7 +18,15 @@ export function fixtureServerConfig(port=auditPort){
     envDir:false,
     // Do not load .env files or expose inherited VITE_* settings.
     envPrefix:[],
-    plugins:[react(),tailwindcss()],
+    plugins:[react(),tailwindcss(),{
+      name:"reload-dashboard-fixtures",
+      // The provider and its consumers must share one React context after an edit.
+      handleHotUpdate({file,server}){
+        if(![resolve(root,"tests/browser/operations-fixture.ts"),resolve(root,"tests/browser/auth-fixture.tsx")].includes(resolve(file)))return;
+        server.ws.send({type:"full-reload"});
+        return [];
+      },
+    }],
     resolve:{alias:[
       {find:"./auth/AuthProvider",replacement:resolve(root,"tests/browser/auth-fixture.tsx")},
       {find:"@",replacement:resolve(root,"src")},

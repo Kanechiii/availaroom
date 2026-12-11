@@ -1,5 +1,5 @@
 import { referenceBuilding } from "../campusBuildings";
-import { CAMPUS_MAP_REFERENCE, isReferenceCampus, validMapCoordinate, type Building, type Snapshot } from "./model";
+import { CAMPUS_MAP_REFERENCE, isReferenceCampus, validMapCoordinate, type Building, type Room, type Snapshot } from "./model";
 import { roomIsActive } from "./inventory";
 
 export type MapPoint={x:number;y:number};
@@ -29,6 +29,11 @@ export function activeBuildings(snapshot:Snapshot){
 export function mapRooms(snapshot:Snapshot,buildingId:string,floor:string){
   return snapshot.rooms.filter(r=>r.building_id===buildingId&&roomIsActive(snapshot,r)&&(!floor||String(r.floor)===floor))
     .sort((a,b)=>a.floor-b.floor||a.code.localeCompare(b.code));
+}
+
+// Physical levels describe a building. Only active inventory can open a plan.
+export function roomLevels(rooms: readonly Room[]) {
+  return [...new Set(rooms.filter(room => room.active).map(room => room.floor))].sort((a,b)=>a-b);
 }
 
 export function buildingFloorLevels(snapshot:Snapshot,building:Building):number[]{

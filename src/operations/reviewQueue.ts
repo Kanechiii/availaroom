@@ -1,6 +1,6 @@
 import type { Task } from "./model";
 
-export type ReviewView = "current" | "pending" | "history" | "all";
+export type ReviewView = "current" | "pending" | "history" | "booked" | "all";
 type ReviewGroup = "pending" | "booked" | "history";
 
 // Expired pending requests still require a decision and remain visible.

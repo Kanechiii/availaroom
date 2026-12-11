@@ -12,7 +12,7 @@ const baseTime=()=>new Date().toISOString();
 const instructorId="22222222-2222-2222-2222-222222222222";
 const error=(code:string,message:string):never=>{throw {code,message}};
 export function createFixtureOperations(role:AppRole,caseId:string):OperationsGateway{
-  const key="availaroom-test-operations-"+caseId;
+  const key="availaroom-test-operations-"+caseId+(caseId==="ui-refinement"?"-v2":"");
   const start=()=>new Date(Date.now()-60_000).toISOString();
   const end=()=>new Date(Date.now()+3600000).toISOString();
   type FixtureNotice=NotificationRecord & {audience:NoticeAudience|"staff";withdrawn_at:string|null};
@@ -77,6 +77,15 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
     seed.rooms = campusReference.buildings.flatMap((b, i) =>
       b.rooms.map((r, j) => ({...sample, code:r.code,name:r.name,floor:r.floor,capacity:r.referenceCapacity,
         id:"cccccccc-0000-4000-8000-"+String((i+1)*1000+j).padStart(12,"0"), building_id:seed.buildings[i].id})));
+    const names: Record<string,string> = {
+      IL301A:"Multimedia Lecture Hall", IL302A:"Programming Lab", IL303A:"Seminar Room",
+      IL304A:"Learning Studio", IL305A:"Network Systems Lab", IL306A:"Collaboration Room",
+      IL401A:"Software Design Studio", "IC 102":"Training Room", "IC 103":"Digital Skills Lab",
+      "ADM 201":"Conference Room", "ADM 202":"Meeting Room", "ADM 203":"Planning Studio",
+    };
+    for (const room of seed.rooms) room.name=names[room.code]??room.name;
+    const lab=seed.rooms.find(room=>room.code==="LAB 101")!;
+    seed.rooms.push({...lab,id:"cccccccc-0000-4000-8000-000000003999",code:"OFF 105",name:"Faculty Office",capacity:12});
     seed.conditions = seed.rooms.map(r => ({...seed.conditions[0], room_id:r.id}));
     const assignedRoom = seed.rooms.find(r => r.code === "IL401A")!;
     const classId = "11111111-0000-4000-8000-000000000008";
@@ -90,10 +99,22 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
     seed.reservations.push({id:bookingId,room_id:bookedRoom.id,starts_at:start(),ends_at:end(),status:"approved",
       updated_at:baseTime(),release_requested_at:null,released_at:null,course:"",purpose:"Study group"});
     seed.owners[bookingId]="student";
-    const occupied = seed.rooms.find(r => r.code === "IL303A")!;
-    const check = seed.conditions.find(c => c.room_id === occupied.id)!;
-    check.state="occupied";
-    check.observed_at=baseTime();
+    for (const code of ["IL303A","LAB 101"]) {
+      const occupied=seed.rooms.find(r=>r.code===code)!;
+      const check=seed.conditions.find(c=>c.room_id===occupied.id)!;
+      check.state="occupied";
+      check.observed_at=baseTime();
+    }
+    // One upcoming booking and one request that can be approved from another tab.
+    for (const [code,status,course] of [["LAB 102","approved","Computer networks"],["LAB 103","pending","Chemistry workshop"]] as const) {
+      const id=crypto.randomUUID();
+      seed.reservations.push({id,room_id:seed.rooms.find(r=>r.code===code)!.id,
+        starts_at:new Date(Date.now()+30*60_000).toISOString(),ends_at:new Date(Date.now()+90*60_000).toISOString(),
+        status,course,purpose:"Laboratory exercises",updated_at:baseTime(),release_requested_at:null,released_at:null});
+      seed.owners[id]="student";
+    }
+    // Share the same IDs and time windows before any role makes its first edit.
+    if (!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify(seed));
   }
   const read=():StoredSnapshot=>{const stored=localStorage.getItem(key);return stored?JSON.parse(stored):structuredClone(seed)};
   const write=(s:StoredSnapshot)=>{s.revision++;localStorage.setItem(key,JSON.stringify(s));for(const fn of listeners)fn();};

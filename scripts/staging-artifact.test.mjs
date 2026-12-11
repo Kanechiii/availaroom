@@ -6,6 +6,9 @@ import {execFileSync} from "node:child_process";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {buildInputs,prepareArtifact,verifyArtifact} from "./staging-artifact.mjs";
+import {buildOutputConfig,outputConfigFile,outputConfigText} from "./vercel-output-config.mjs";
+import {baselineHeaders,inspectSecurityHeaders} from "./frontend-security-headers.mjs";
+import {createHash} from "node:crypto";
 const commit="a".repeat(40),staging="s".repeat(20),existing="e".repeat(20),api="https://"+staging+".supabase.co",app="https://staging.example.invalid/",key="sb_publishable_fixture";
 const evidence={migrationVersions:["202612080001"],migrationDigest:"b".repeat(64)};
 const env={AVAILAROOM_STAGING_PROJECT_REF:staging,AVAILAROOM_EXISTING_PROJECT_REF:existing,AVAILAROOM_STAGING_APP_URL:app,VITE_APP_URL:app,VITE_SUPABASE_URL:api,VITE_SUPABASE_PUBLISHABLE_KEY:key,AVAILAROOM_FRONTEND_APPROVED_SHA:commit,AVAILAROOM_APPROVED_MIGRATION_DIGEST:evidence.migrationDigest};
@@ -31,7 +34,10 @@ test("only approved exact public staging configuration",()=>{
 });
 test("packages only site files with independent manifest and exact hashes",t=>{
   const f=fixture(t),m=prepareArtifact(f.source,f.dest,config,evidence);
-  assert.equal(m.files.length,4);assert.equal(m.commit,commit);assert.equal(m.environment,"staging");
+  assert.equal(m.files.length,4);assert.equal(m.commit,commit);assert.equal(m.environment,"staging");assert.equal(m.format,2);
+  assert.deepEqual(m.outputConfig,{path:outputConfigFile,bytes:Buffer.byteLength(outputConfigText()),sha256:createHash("sha256").update(outputConfigText()).digest("hex")});
+  assert.equal(readFileSync(join(f.dest,outputConfigFile),"utf8"),outputConfigText());
+  assert(!existsSync(join(f.dest,"site",outputConfigFile)));
   assert(!readFileSync(join(f.dest,"manifest.json"),"utf8").includes(key));
   assert.deepEqual(verifyArtifact(f.dest,commit,evidence),m);
   assert.throws(()=>prepareArtifact(f.source,f.dest,config,evidence));
@@ -148,4 +154,76 @@ test("a pathname swapped during reading cannot redirect the open descriptor",t=>
     assert.equal(swapped,true);
   }finally{mocked.mock.restore();syncBuiltinESMExports();}
   assert.throws(()=>verifyArtifact(f.dest,commit,evidence),/UNSAFE_MANIFEST/);
+});
+
+test("prebuilt routing has the reviewed baseline, exact callback, and filesystem precedence",()=>{
+  const config=buildOutputConfig();
+  assert.deepEqual(config,{version:3,routes:[
+    {src:"^/.*$",headers:{...baselineHeaders},continue:true},
+    {src:"^/auth/callback$",headers:{"Cache-Control":"no-store"},continue:true},
+    {handle:"filesystem"},
+    {src:"^/(?:auth/callback)?$",dest:"/index.html"},
+  ]});
+  assert.deepEqual(JSON.parse(outputConfigText()),config);
+  // Local model of the documented routing phases, not a hosted Vercel test.
+  const files=new Set(["/index.html","/robots.txt","/assets/index-test.js","/assets/index-test.css"]);
+  const route=value=>{
+    const path=new URL(value,"https://fixture.invalid").pathname;
+    const headers=new Headers();
+    for(const rule of config.routes){
+      if(rule.handle==="filesystem"){
+        if(files.has(path))return {status:200,path,headers};
+        continue;
+      }
+      if(!new RegExp(rule.src).test(path))continue;
+      for(const [name,val] of Object.entries(rule.headers??{}))headers.set(name,val);
+      if(rule.dest)return {status:200,path:rule.dest,headers};
+    }
+    return {status:404,path,headers};
+  };
+  for(const path of ["/","/auth/callback","/auth/callback?flow=recovery","/auth/callback?code=fixture"]){
+    const response=route(path);
+    assert.equal(response.status,200);assert.equal(response.path,"/index.html");
+    assert(inspectSecurityHeaders(response.headers,new URL(path,"https://fixture.invalid").pathname).every(c=>c.ok));
+  }
+  for(const path of ["/robots.txt","/assets/index-test.js","/assets/index-test.css"]){
+    const response=route(path);
+    assert.equal(response.status,200);assert.equal(response.path,path);
+    assert(inspectSecurityHeaders(response.headers,path).every(c=>c.ok));
+    assert.equal(response.headers.get("cache-control"),null);
+  }
+  for(const path of ["/assets/missing.js","/missing","/auth/callback-other","/auth/callback/","/manifest.json","/"+outputConfigFile]){
+    assert.equal(route(path).status,404,path);
+  }
+});
+test("output configuration mutation is rejected even with a recomputed manifest digest",t=>{
+  const f=fixture(t);prepareArtifact(f.source,f.dest,config,evidence);
+  const path=join(f.dest,outputConfigFile),manifestPath=join(f.dest,"manifest.json");
+  const altered=JSON.stringify({version:3,routes:[{src:"/.*",dest:"/index.html"}]})+"\n";
+  writeFileSync(path,altered);
+  const m=JSON.parse(readFileSync(manifestPath,"utf8"));
+  m.outputConfig={path:outputConfigFile,bytes:Buffer.byteLength(altered),sha256:createHash("sha256").update(altered).digest("hex")};
+  writeFileSync(manifestPath,JSON.stringify(m));
+  assert.throws(()=>verifyArtifact(f.dest,commit,evidence),/OUTPUT_CONFIG_INTEGRITY_MISMATCH/);
+});
+test("refuses missing, symlinked and hard-linked output configuration",t=>{
+  const f=fixture(t);prepareArtifact(f.source,f.dest,config,evidence);
+  const path=join(f.dest,outputConfigFile),outside=join(f.dest,"../saved-config.json");
+  renameSync(path,outside);
+  assert.throws(()=>verifyArtifact(f.dest,commit,evidence),/UNEXPECTED_PACKAGE_CONTENT/);
+  symlinkSync(outside,path);
+  assert.throws(()=>verifyArtifact(f.dest,commit,evidence),/UNSAFE_OUTPUT_CONFIG/);
+  rmSync(path);linkSync(outside,path);
+  assert.throws(()=>verifyArtifact(f.dest,commit,evidence),/UNSAFE_OUTPUT_CONFIG/);
+  rmSync(path);renameSync(outside,path);
+  assert.equal(verifyArtifact(f.dest,commit,evidence).format,2);
+});
+test("fails closed on missing routing evidence or obsolete package format",t=>{
+  const f=fixture(t);prepareArtifact(f.source,f.dest,config,evidence);
+  const path=join(f.dest,"manifest.json"),m=JSON.parse(readFileSync(path,"utf8"));
+  const {outputConfig,...without}=m;
+  writeFileSync(path,JSON.stringify(without));
+  assert.throws(()=>verifyArtifact(f.dest,commit,evidence),/OUTPUT_CONFIG_INTEGRITY_MISMATCH/);
+  writeFileSync(path,JSON.stringify({...m,format:1}));
+  assert.throws(()=>verifyArtifact(f.dest,commit,evidence),/ARTIFACT_SOURCE_MISMATCH/);
 });

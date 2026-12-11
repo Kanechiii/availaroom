@@ -5,6 +5,7 @@ import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {migrationFiles,migrationFingerprint} from "./staging-rollout.mjs";
 import {targetOrigin} from "./check-frontend-health.mjs";
+import {outputConfigFile,outputConfigText} from "./vercel-output-config.mjs";
 const fail=code=>{throw new Error(code);};
 const sha256=data=>createHash("sha256").update(data).digest("hex");
 const ref=/^[a-z0-9]{20}$/;
@@ -132,8 +133,13 @@ export function prepareArtifact(source,destination,config,evidence=sourceMigrati
       // Never re-open a source path after inspection; write its exact snapshot.
       writeFileSync(join(site,f.path),f.data,{flag:"wx",mode:0o600});
     }
-    const manifest={format:1,environment:"staging",commit:config.commit,appUrl:config.app,supabaseUrl:config.api,
-      ...evidence,files:metadata(files)};
+    // Keep the deployment configuration outside the publicly served site tree.
+    // Bind its exact bytes to the reviewed package alongside static files.
+    const routeConfig=Buffer.from(outputConfigText(),"utf8");
+    writeFileSync(join(destination,outputConfigFile),routeConfig,{flag:"wx",mode:0o600});
+    const manifest={format:2,environment:"staging",commit:config.commit,appUrl:config.app,supabaseUrl:config.api,
+      ...evidence,files:metadata(files),
+      outputConfig:{path:outputConfigFile,bytes:routeConfig.length,sha256:sha256(routeConfig)}};
     writeFileSync(join(destination,"manifest.json"),JSON.stringify(manifest,null,2)+"\n",{flag:"wx",mode:0o600});
     verifyArtifact(destination,config.commit,evidence);
     return manifest;
@@ -142,13 +148,18 @@ export function prepareArtifact(source,destination,config,evidence=sourceMigrati
 export function verifyArtifact(root,approvedCommit,evidence=sourceMigrationEvidence()){
   return withDirectory(root,dir=>{
     const top=readdirSync(dir).sort();
-    if(JSON.stringify(top)!==JSON.stringify(["manifest.json","site"]))fail("UNEXPECTED_PACKAGE_CONTENT");
+    if(JSON.stringify(top)!==JSON.stringify(["manifest.json","site",outputConfigFile].sort()))fail("UNEXPECTED_PACKAGE_CONTENT");
     const m=JSON.parse(readRegular(join(dir,"manifest.json"),1024*1024,"UNSAFE_MANIFEST").toString("utf8"));
-    if(m.format!==1||m.environment!=="staging"||!sha.test(approvedCommit??"")||m.commit!==approvedCommit||
+    if(m.format!==2||m.environment!=="staging"||!sha.test(approvedCommit??"")||m.commit!==approvedCommit||
        m.migrationDigest!==evidence.migrationDigest||JSON.stringify(m.migrationVersions)!==JSON.stringify(evidence.migrationVersions))
       fail("ARTIFACT_SOURCE_MISMATCH");
     targetOrigin(m.appUrl);
     if(!/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(m.supabaseUrl??""))fail("INVALID_MANIFEST_ENDPOINT");
+    const routes=readRegular(join(dir,outputConfigFile),64*1024,"UNSAFE_OUTPUT_CONFIG");
+    const reviewed=Buffer.from(outputConfigText(),"utf8");
+    if(!routes.equals(reviewed)||m.outputConfig?.path!==outputConfigFile||
+       m.outputConfig?.bytes!==routes.length||m.outputConfig?.sha256!==sha256(routes))
+      fail("OUTPUT_CONFIG_INTEGRITY_MISMATCH");
     const actual=metadata(collect(join(dir,"site")));
     if(JSON.stringify(actual)!==JSON.stringify(m.files))fail("ARTIFACT_FILE_INTEGRITY_MISMATCH");
     return m;

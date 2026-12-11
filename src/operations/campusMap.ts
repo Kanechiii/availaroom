@@ -1,4 +1,3 @@
-import { referenceBuilding } from "../campusBuildings";
 import { CAMPUS_MAP_REFERENCE, isReferenceCampus, validMapCoordinate, type Building, type Snapshot } from "./model";
 import { roomIsActive } from "./inventory";
 
@@ -31,9 +30,19 @@ export function mapRooms(snapshot:Snapshot,buildingId:string,floor:string){
     .sort((a,b)=>a.floor-b.floor||a.code.localeCompare(b.code));
 }
 
+// Owner-designated floor reference from reference/campus-reference.json. Only use
+// these physical levels for matching campus/building identities; actual rooms
+// and newly registered floors always come from the authorized snapshot.
+const campusLevels:ReadonlyArray<{code:string;name:string;floors:readonly number[]}>=[
+  {code:"NAB",name:"New Academic Building",floors:[1,2,3,4,5,6,7]},
+  {code:"IC",name:"Belmonte Hall",floors:[1,2,3,4,5,6]},
+  {code:"BAT",name:"Bautista Building",floors:[0,1,2,3,4,5,6,7,8]},
+  {code:"ADM",name:"Administration Building",floors:[1,2,3,4]},
+];
 export function buildingFloorLevels(snapshot:Snapshot,building:Building):number[]{
   if(!building.active)return [];
-  const reference=referenceBuilding(building);
+  const reference=isReferenceCampus(building.campus_name)
+    ?campusLevels.find(b=>b.code===building.code&&b.name===building.name):undefined;
   return [...new Set([...(reference?.floors??[]),...mapRooms(snapshot,building.id,"").map(r=>r.floor)])].sort((a,b)=>a-b);
 }
 export function floorLabel(floor:number){

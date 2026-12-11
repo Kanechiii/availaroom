@@ -41,7 +41,7 @@ export function AcademicSchedule({snapshot,role,now,disabled,store,renderRecord}
     &&[r.course,r.academic_section,snapshot.rooms.find(room=>room.id===r.room_id)?.code].join(" ").toLowerCase().includes(query.trim().toLowerCase()))
     .sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at));
   return <section className="ops-panel ops-academic">
-    <header><h2>{role==="admin"?"Academic schedules":"My class schedule"}</h2><p>{role==="admin"?"Publish classes in Philippine time.":"Class times are in PHT."}</p></header>
+    <header><h2>{role==="admin"?"Academic schedules":"My class schedule"}</h2><p>{role==="admin"?"Publish verified academic classes using the same conflict-checked reservation ledger.":"Review your assigned class occurrences, confirm active sessions and propose early release."} All times are Philippine time.</p></header>
     {!supported?<p className="ops-status ops-warning">Academic schedules are unavailable. Refresh campus records or contact campus support. Existing room reservations remain available.</p>:<>
       {role==="admin"&&<form className="ops-form ops-academic-form" onSubmit={e=>void publish(e)}>
         <h3>Publish class occurrences</h3>
@@ -60,7 +60,7 @@ export function AcademicSchedule({snapshot,role,now,disabled,store,renderRecord}
         <label className="ops-academic-verify"><input data-academic-verify type="checkbox" checked={verified} onChange={e=>setVerified(e.target.checked)}/> I have verified these class details and authorize the room bookings.</label>
         <button className="btn btn-primary ops-action" type="submit" disabled={disabled||!valid||!verified||!!problem&&!sameRetry}>{sameRetry?"Check or retry publication":"Publish class occurrences"}</button>
       </form>}
-      <div className="ops-academic-list"><header><h3>{role==="admin"?"Published class schedule":"Assigned classes"}</h3></header>
+      <div className="ops-academic-list"><header><h3>{role==="admin"?"Published class schedule":"Assigned occurrences"}</h3><p className="ops-muted">Includes upcoming classes and the current 30-day history window. Session confirmation is not a physical room observation.</p></header>
         <div className="ops-filters"><label>Search classes<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Course, section or room"/></label><label>Show<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="upcoming">Upcoming and active</option><option value="history">Ended and cancelled</option><option value="all">All loaded occurrences</option></select></label>
           {role==="admin"&&<label>Instructor<select value={instructorFilter} onChange={e=>setInstructorFilter(e.target.value)}><option value="">All instructors</option>{snapshot.academic_instructors?.map(i=><option key={i.id} value={i.id}>{i.display_name} · {i.email||i.id}</option>)}</select></label>}
         </div>

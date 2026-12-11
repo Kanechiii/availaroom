@@ -10,6 +10,7 @@ import { intervalAvailability, type Interval } from "./availability";
 export type BuildingViewProps = {
   building: CampusBuilding;
   levels: number[];
+  initialRoomId?: string;
   rooms: Room[];
   floor: string;
   setFloor: (floor: string) => void;
@@ -202,6 +203,7 @@ export function CampusMap({BuildingView,reserve,snapshot,role,now,fresh,disabled
       <section hidden={!current} ref={detailsRef} tabIndex={-1} className="ops-map-details" aria-label="Selected building">
         {current?<><header><h3>{reference?.short ?? current.code} · {current.name}</h3><p hidden={showExplorer} className="ops-muted">{current.campus_name}{role==="admin"?(currentPoint&&current.map_verified_at?" · Position verified "+formatCampusTime(current.map_verified_at)+" PHT":" · No map pin"):""}</p></header>
           {reference && !editing && <BuildingView key={current.id} building={reference} levels={floors} rooms={allRooms}
+            initialRoomId={initial?.building === current.id && initial.floor === floor ? initial.roomId : undefined}
             floor={floor} setFloor={setFloor} availability={room => intervalAvailability(snapshot, room, interval, fresh)}
             occupiedNow={room => fresh && conditionLabel(snapshot.conditions.find(check => check.room_id === room.id),now) === "Verified occupied"}
             renderRoom={renderRoom} reserve={disabled ? undefined : reserve}

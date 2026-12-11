@@ -875,7 +875,11 @@ try{
   await navOps(2);await waitFor(()=>hasOpsText(".ops-room:first-child","Safety restricted"),"Original restriction preserved");
   await openOperations("instructor","relocation-active");await navOps(5);
   await waitFor(()=>hasOpsText(".ops-academic-records .ops-record h3","FIX-102"),"Class occurrence retains assignment and identity");
-  assert(await hasOpsText(".ops-academic-records .ops-record","TEST-3 · Occurrence 1"));
+  assert(await execute(() => [...document.querySelectorAll(".ops-academic-records .ops-class-card")].some(card =>
+    card.querySelector("h3")?.textContent.includes("FIX-102") &&
+    card.querySelector("h3")?.textContent.includes("TEST-3") &&
+    card.querySelector("time")?.textContent.startsWith("Class 1 ·")
+  )), "Relocation preserves the section and occurrence on the reassigned class card");
   console.log("PASS emergency relocation proposal, role privacy, active verification, atomic assignment fixture and owner history");
   // Persistent notification UI, role-targeted announcements and receipts.
   await openOperations("admin","notifications");await navOps(8);

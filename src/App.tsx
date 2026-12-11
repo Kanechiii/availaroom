@@ -4157,7 +4157,7 @@ function FloorPlan({
   );
 }
 
-function LiveBuildingView({ building, levels, rooms, floor, setFloor, availability, occupiedNow, renderRoom, reserve, back }: BuildingViewProps) {
+function LiveBuildingView({ building, levels, rooms, initialRoomId, floor, setFloor, availability, occupiedNow, renderRoom, reserve, back }: BuildingViewProps) {
   const [picked, setPicked] = useState<number>(levels[0]);
   const level = floor !== "" ? Number(floor) : levels.includes(picked) ? picked : levels[0];
   const planOpen = floor !== "" && levels.includes(level);
@@ -4168,7 +4168,7 @@ function LiveBuildingView({ building, levels, rooms, floor, setFloor, availabili
     return {name:room.code, type:room.name, seats:room.capacity,
       status:slot === "clear" && occupiedNow(room) ? "Occupied" : labels[slot]};
   });
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(() => registered.find(room => room.id === initialRoomId)?.code ?? null);
   const switchLevel = (n: number) => {
     setPicked(n);
     setSelected(null);
@@ -4206,15 +4206,16 @@ function LiveBuildingView({ building, levels, rooms, floor, setFloor, availabili
         <figure><BuildingPhoto src={building.photo} /><figcaption>{building.name}</figcaption></figure>
         <div className="ops-plan-rooms">{registered.map(room => {
           const status = availability(room);
+          const occupied = occupiedNow(room);
           const expanded = selected === room.code;
-          return <div key={room.id} className="ops-plan-room" data-status={status}>
+          return <div key={room.id} className="ops-plan-room" data-status={occupied && status === "clear" ? "occupied" : status}>
             <div className="ops-plan-room-head">
               <button type="button" id={"map-room-" + room.id} aria-expanded={expanded}
                 onClick={() => setSelected(expanded ? null : room.code)}>{room.code}</button>
-              <div>{occupiedNow(room) && <span className="ops-plan-badge ops-occupied-now">Occupied now</span>}
-                <span className="ops-plan-badge">{labels[status]}</span>
+              <div>{occupied && <span className="ops-plan-badge ops-occupied-now">Occupied now</span>}
+                {(!occupied || status !== "clear") && <span className="ops-plan-badge">{labels[status]}</span>}
                 {reserve && status === "clear" && !expanded && <button type="button" className="ops-plan-reserve"
-                  aria-label={"Reserve " + room.code} onClick={() => reserve(room.id)}>Reserve</button>}
+                  aria-label={"Reserve " + room.code} onClick={() => reserve(room.id)}>{occupied ? "Reserve for later" : "Reserve"}</button>}
               </div>
             </div>
             {expanded && renderRoom(room)}

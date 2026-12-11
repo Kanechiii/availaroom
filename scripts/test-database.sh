@@ -25,6 +25,8 @@ for migration in "$repo_dir"/supabase/migrations/*.sql; do
 done
 psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
   -f "$repo_dir/supabase/tests/security.sql"
+psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
+  -f "$repo_dir/supabase/tests/session_revocation.sql"
 
 # Operational TOTP policies are now recorded in the live operations migration.
 psql -X "$AVAILAROOM_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \

@@ -1,4 +1,3 @@
-import { isReferenceCampus } from "./operations/model";
 import qcuAdminBuilding from "./assets/qcu-admin-building.jpg";
 import qcuBelmonteHall from "./assets/qcu-belmonte-hall.jpg";
 import nabExterior from "./assets/map-detail/new-academic-building.jpg";
@@ -7,7 +6,6 @@ import bautistaExterior from "./assets/map-detail/bautista-building.jpg";
 export type CampusBuilding = {
   id: "nab" | "ic" | "bautista" | "admin";
   short: string;
-  inventoryCode: string;
   name: string;
   mapName?: string;
   buildingType: string;
@@ -21,8 +19,7 @@ export type CampusBuilding = {
 export const campusBuildings: CampusBuilding[] = [
   {
     id: "nab",
-    short: "IL",
-    inventoryCode: "NAB",
+    short: "NAB",
     name: "New Academic Building",
     mapName: "New Academic Building",
     buildingType: "Academic & Library",
@@ -34,8 +31,7 @@ export const campusBuildings: CampusBuilding[] = [
   },
   {
     id: "ic",
-    short: "BH",
-    inventoryCode: "IC",
+    short: "IC",
     name: "Belmonte Hall",
     buildingType: "IT Training & Academic",
     summary: "Belmonte Hall & Korea-Philippines IT Training Center",
@@ -46,8 +42,7 @@ export const campusBuildings: CampusBuilding[] = [
   },
   {
     id: "bautista",
-    short: "IL",
-    inventoryCode: "BAT",
+    short: "BAT",
     name: "Bautista Building",
     mapName: "Bautista Building",
     buildingType: "Laboratories & Auditorium",
@@ -59,8 +54,7 @@ export const campusBuildings: CampusBuilding[] = [
   },
   {
     id: "admin",
-    short: "AB",
-    inventoryCode: "ADM",
+    short: "ADM",
     name: "Administration Building",
     mapName: "Administration Building",
     buildingType: "Administration & Services",
@@ -71,12 +65,3 @@ export const campusBuildings: CampusBuilding[] = [
     meta: "4 floors",
   },
 ];
-
-
-// Two buildings share the IL display label. Resolve identity from the
-// campus, full name and a compatible inventory code, never the label alone.
-export function referenceBuilding(building: { campus_name: string; code: string; name: string }) {
-  if (!isReferenceCampus(building.campus_name)) return undefined;
-  return campusBuildings.find(item => item.name === building.name &&
-    (item.inventoryCode === building.code || item.short === building.code));
-}

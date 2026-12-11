@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:ui": "node scripts/ui-fixture-server.mjs",
     "build": "vite build",
     "build:staging": "vite build --mode staging",
     "preview": "vite preview",

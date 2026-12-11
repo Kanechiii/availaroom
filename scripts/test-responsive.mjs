@@ -3,10 +3,7 @@
 // No live accounts, OAuth requests, database writes, or auth configuration changes.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createServer } from "vite";
-import react from "@vitejs/plugin-react";
-import tailwindcss from "@tailwindcss/vite";
-import { resolve } from "node:path";
+import { createFixtureServer } from "./ui-fixture-server.mjs";
 import { setTimeout as delay } from "node:timers/promises";
 
 const app = "http://127.0.0.1:4181";
@@ -203,12 +200,7 @@ async function inspectPanel(selector){
 try{
   // Independent Vite configuration, bound only to localhost. The isolated fixture is not
   // referenced by src/ or the real vite.config.ts, and cannot enter normal builds.
-  server=await createServer({
-    configFile:false,envDir:false,
-    plugins:[react(),tailwindcss()],
-    resolve:{alias:[{find:"./auth/AuthProvider",replacement:resolve("tests/browser/auth-fixture.tsx")},{find:"@",replacement:resolve("src")}]},
-    server:{host:"127.0.0.1",port:4181,strictPort:true},
-  });
+  server=await createFixtureServer();
   await server.listen();
   chrome=spawn(process.env.CHROMEDRIVER_PATH||"chromedriver",["--port=9517"],{stdio:["ignore","pipe","pipe"]});
   chrome.stdout.on("data",data=>process.stdout.write(data));

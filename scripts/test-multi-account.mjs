@@ -44,9 +44,26 @@ async function run(){
   check(url.protocol==="http:"&&["127.0.0.1","localhost"].includes(url.hostname)&&url.port==="54321"&&url.pathname==="/"&&!url.username&&!url.password&&!url.search&&!url.hash,"Refusing non-loopback or unexpected API target");
   const anon=config.ANON_KEY,service=config.SERVICE_ROLE_KEY;
   check(typeof anon==="string"&&typeof service==="string"&&anon!==service,"Missing distinct local API keys");
-  const make=key=>createClient(url.origin,key,{
+  // Status-file URLs are validated above, but never used as destinations.
+  // Both normal SDK traffic and saved-token checks use this fixed local API.
+  const localOrigin="http://127.0.0.1:54321";
+  const localFetch=(input,init)=>{
+    const requestUrl=new URL(typeof input==="string"?input:input instanceof URL?input.href:input.url);
+    check(requestUrl.origin===localOrigin&&!requestUrl.username&&!requestUrl.password,
+      "Refusing non-disposable HTTP request");
+    return fetch(input,{...init,redirect:"error",credentials:"omit",
+      signal:AbortSignal.any([AbortSignal.timeout(15000),...(init?.signal?[init.signal]:[])])});
+  };
+  // Negative controls run before any credentials are attached.
+  for(const target of ["https://example.invalid/","http://127.0.0.1:54322/","http://localhost:54321/","http://user@127.0.0.1:54321/"]){
+    let blocked=false;
+    try{await localFetch(target);}catch(error){blocked=error.message==="Refusing non-disposable HTTP request";}
+    check(blocked,"Outbound destination guard failed");
+  }
+  const make=(key,accessToken)=>createClient(localOrigin,key,{
     auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
-    global:{fetch:(input,init)=>fetch(input,{...init,redirect:"error",signal:AbortSignal.any([AbortSignal.timeout(15000),...(init?.signal?[init.signal]:[])])})},
+    global:{fetch:localFetch},
+    ...(accessToken?{accessToken}:{}),
   });
   const setup=make(service),guest=make(anon);
   clients.push(setup,guest);
@@ -301,15 +318,18 @@ async function run(){
     "Refusing non-disposable database target");
   const candidatePath=fileURLToPath(new URL("../supabase/tests/session_revocation_candidate.sql",import.meta.url));
   const dbEnv=Object.fromEntries(Object.entries(process.env).filter(([name])=>!/^PG/i.test(name)));
-  // The test credentials and all response bodies remain local and unlogged.
+  // Reuse the guarded SDK transport, not a raw request constructed from
+  // status-file credentials. A token-only client sends exactly the captured
+  // JWT without signing in again, refreshing it, or reading auth storage.
   const withToken=async(accessToken)=>{
     check(typeof accessToken==="string"&&accessToken.length>0,"Missing disposable access token");
-    const response=await fetch(url.origin+"/rest/v1/rpc/operations_snapshot",{
-      method:"POST",headers:{apikey:anon,Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},
-      body:"{}",redirect:"error",credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(15000),
-    });
-    await response.body?.cancel();
-    return response.status;
+    const tokenClient=make(anon,async()=>accessToken);
+    try{
+      const result=await tokenClient.rpc("operations_snapshot");
+      return result.status;
+    }finally{
+      await tokenClient.removeAllChannels();
+    }
   };
   const oldStatus=await withToken(firstSession.access_token);
   check([200,401,403].includes(oldStatus),"Unexpected pre-candidate replay response");

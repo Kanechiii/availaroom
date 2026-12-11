@@ -274,6 +274,15 @@ jobs:
           package-manager-cache: false
       - name: Install pinned pnpm
         run: npm install --global --ignore-scripts "pnpm@$PNPM_VERSION"
+      # Enforce manifest/lockfile consistency without depending on the
+      # repository's optional GitHub dependency graph API. Never run package
+      # lifecycle scripts in this audit job or regenerate a reviewed lockfile.
+      - name: Verify application lockfile consistency
+        run: pnpm install --frozen-lockfile --lockfile-only --ignore-scripts
+      - name: Verify Playwright lockfile consistency
+        run: npm ci --prefix tests/playwright --ignore-scripts --no-audit --no-fund
+      - name: Require unchanged reviewed dependency manifests and lockfiles
+        run: git diff --exit-code -- package.json pnpm-lock.yaml tests/playwright/package.json tests/playwright/package-lock.json
       - name: Audit production and development dependencies
         run: pnpm audit --audit-level moderate
       - name: Audit locked Playwright test dependencies

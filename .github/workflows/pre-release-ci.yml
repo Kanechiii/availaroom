@@ -274,24 +274,19 @@ jobs:
           package-manager-cache: false
       - name: Install pinned pnpm
         run: npm install --global --ignore-scripts "pnpm@$PNPM_VERSION"
+      # Enforce manifest/lockfile consistency without depending on the
+      # repository's optional GitHub dependency graph API. Never run package
+      # lifecycle scripts in this audit job or regenerate a reviewed lockfile.
+      - name: Verify application lockfile consistency
+        run: pnpm install --frozen-lockfile --lockfile-only --ignore-scripts
+      - name: Verify Playwright lockfile consistency
+        run: npm ci --prefix tests/playwright --ignore-scripts --no-audit --no-fund
+      - name: Require unchanged reviewed dependency manifests and lockfiles
+        run: git diff --exit-code -- package.json pnpm-lock.yaml tests/playwright/package.json tests/playwright/package-lock.json
       - name: Audit production and development dependencies
         run: pnpm audit --audit-level moderate
       - name: Audit locked Playwright test dependencies
         run: npm audit --prefix tests/playwright --package-lock-only --ignore-scripts --audit-level moderate
-      # Keep the existing required job name and full lockfile audits. Review
-      # dependency changes only on pull requests; no elevated token or comment
-      # permission is needed. Do not turn review failures into warnings.
-      - name: Review newly introduced dependencies
-        if: github.event_name == 'pull_request'
-        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
-        with:
-          fail-on-severity: moderate
-          fail-on-scopes: runtime, development, unknown
-          warn-only: false
-          comment-summary-in-pr: never
-          retry-on-snapshot-warnings: true
-          retry-on-snapshot-warnings-timeout: 120
-          show-openssf-scorecard: false
 
   secret-scan:
     name: Secret scan

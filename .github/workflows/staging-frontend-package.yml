@@ -82,7 +82,7 @@ jobs:
           pnpm run build:staging
           node scripts/staging-artifact.mjs prepare "$RUNNER_TEMP/availaroom-staging-package"
           node scripts/staging-artifact.mjs verify "$RUNNER_TEMP/availaroom-staging-package" "$GITHUB_SHA"
-      - name: Upload reviewed static package (not a deployment)
+      - name: Upload verified static package and Build Output API configuration (not a deployment)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: availaroom-${{ inputs.app_origin }}-${{ github.sha }}-${{ github.run_attempt }}

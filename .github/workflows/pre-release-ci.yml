@@ -55,6 +55,9 @@ jobs:
       - name: Static staging liveness probe regression tests
         if: matrix.mode == 'preview'
         run: node --test scripts/check-frontend-health.test.mjs
+      - name: Frontend security header audit regression tests (no hosted requests)
+        if: matrix.mode == 'preview'
+        run: node --test scripts/frontend-security-headers.test.mjs
       - name: Staging frontend package guard tests
         if: matrix.mode == 'preview'
         run: node --test scripts/staging-artifact.test.mjs

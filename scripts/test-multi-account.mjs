@@ -304,9 +304,8 @@ async function run(){
   check(row(await snapshot(B),idB),"Independent Student B session lost");
   console.log("PASS scoped logout, revoked refresh token and independent same-account AAL1 session.");
 
-  // Rehearse an actual versioned upgrade after the populated baseline tests.
-  // The generated migration and ledger exist only in the disposable stack.
-  // No source migration files or hosted schema are modified.
+  // Apply the exact committed migration after populated baseline tests.
+  // The test runner remains restricted to the disposable stack.
   stage="disposable live-session revocation candidate";
   // Reuse the guarded SDK transport, not a raw request constructed from
   // status-file credentials. A token-only client sends exactly the captured

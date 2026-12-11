@@ -38,11 +38,11 @@ do $$
 declare claims jsonb;
 begin
   foreach claims in array array[
-    '{"sub":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}'::jsonb,
-    '{"sub":"22222222-2222-2222-2222-222222222222","aal":"aal2","amr":[{"method":"totp"}]}'::jsonb,
-    '{"sub":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}'::jsonb,
-    '{"sub":"44444444-4444-4444-4444-444444444444","aal":"aal1","amr":[{"method":"password"}]}'::jsonb,
-    '{"sub":"55555555-5555-5555-5555-555555555555","aal":"aal2","amr":[{"method":"totp"}]}'::jsonb
+    '{"sub":"11111111-1111-1111-1111-111111111111","session_id":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}'::jsonb,
+    '{"sub":"22222222-2222-2222-2222-222222222222","session_id":"22222222-2222-2222-2222-222222222222","aal":"aal2","amr":[{"method":"totp"}]}'::jsonb,
+    '{"sub":"33333333-3333-3333-3333-333333333333","session_id":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}'::jsonb,
+    '{"sub":"44444444-4444-4444-4444-444444444444","session_id":"44444444-4444-4444-4444-444444444444","aal":"aal1","amr":[{"method":"password"}]}'::jsonb,
+    '{"sub":"55555555-5555-5555-5555-555555555555","session_id":"55555555-5555-5555-5555-555555555555","aal":"aal2","amr":[{"method":"totp"}]}'::jsonb
   ] loop
     perform set_config('request.jwt.claims',claims::text,true);
     begin perform public.edit_room_inventory('aaaaaaaa-0000-0000-0000-000000000001',0,'R1','Unauthorized',1,30,false); raise exception 'FAIL: unauthorized room update'; exception when insufficient_privilege then null; end;
@@ -51,7 +51,7 @@ begin
   end loop;
 end $$;
 
-select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","session_id":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare r uuid:='aaaaaaaa-0000-0000-0000-000000000001'; b uuid:='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'; occupied_room uuid:='aaaaaaaa-0000-0000-0000-000000000002'; old_revision bigint:=(public.operations_snapshot()->>'revision')::bigint;
 begin
@@ -68,27 +68,27 @@ begin
   if (public.operations_snapshot()->>'revision')::bigint<=old_revision then raise exception 'FAIL: no inventory invalidation'; end if;
 end $$;
 
-select set_config('request.jwt.claims','{"sub":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"33333333-3333-3333-3333-333333333333","session_id":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}',true);
 select public.change_room_condition('aaaaaaaa-0000-0000-0000-000000000001','occupied',1);
-select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","session_id":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$ begin
   begin perform public.edit_room_inventory('aaaaaaaa-0000-0000-0000-000000000001',1,'R1A','Corrected room',1,35,false); raise exception 'FAIL: deactivated occupied room'; exception when check_violation then if sqlerrm<>'ROOM_PHYSICALLY_OCCUPIED' then raise; end if; end;
 end $$;
-select set_config('request.jwt.claims','{"sub":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"33333333-3333-3333-3333-333333333333","session_id":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}',true);
 select public.change_room_condition('aaaaaaaa-0000-0000-0000-000000000001','flag',2,'Water leak');
-select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","session_id":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
 select public.edit_room_inventory('aaaaaaaa-0000-0000-0000-000000000001',1,'R1A','Corrected room',1,35,false);
 do $$ begin
   if not exists(select 1 from public.rooms where id='aaaaaaaa-0000-0000-0000-000000000001' and not active and inventory_version=2) then raise exception 'FAIL: admin cannot inspect inactive room'; end if;
 end $$;
-select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","session_id":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare snap jsonb:=public.operations_snapshot();
 begin
   if jsonb_array_length(snap->'rooms')<>1 or jsonb_array_length(snap->'conditions')<>1 or jsonb_array_length(snap->'inventory_history')<>0 then raise exception 'FAIL: owner sees inactive records or admin history'; end if;
   begin perform public.submit_room_request('aaaaaaaa-0000-0000-0000-000000000001',gen_random_uuid(),now()+interval '2 days',now()+interval '2 days 1 hour','Course','Inactive room'); raise exception 'FAIL: submitted inactive room'; exception when check_violation or insufficient_privilege then null; end;
 end $$;
-select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","session_id":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
 select public.edit_room_inventory('aaaaaaaa-0000-0000-0000-000000000001',2,'R1A','Corrected room',1,35,true);
 do $$ begin
   if not exists(select 1 from public.room_conditions where room_id='aaaaaaaa-0000-0000-0000-000000000001' and state='restricted' and version=5 and restriction_reason='Water leak') then raise exception 'FAIL: reactivation cleared restriction'; end if;

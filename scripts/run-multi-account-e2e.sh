@@ -54,7 +54,9 @@ fi
 # Exercise the same version-preserving CLI dry-run and push in a disposable stack.
 # First replay the exact already-deployed baseline; then exercise the upgrade separately.
 for migration in "$repo_dir"/supabase/migrations/*.sql; do
-  [[ "$(basename "$migration")" == "20261209172929_consolidate_inventory_read_policies.sql" ]] && continue
+  case "$(basename "$migration")" in
+    20261209172929_consolidate_inventory_read_policies.sql|20261211054459_require_live_totp_session.sql) continue ;;
+  esac
   cp "$migration" "$work/supabase/migrations/"
 done
 if ! (cd "$work" && supabase db push --local --dry-run >plan.log 2>&1); then
@@ -67,7 +69,8 @@ import {pathToFileURL} from "node:url";
 import {join} from "node:path";
 const {assertPlan,migrationFiles,migrationFingerprint}=await import(pathToFileURL(join(process.argv[2],"scripts/staging-rollout.mjs")));
 const {assertInventorySource,INVENTORY_UPGRADE_FILE}=await import(pathToFileURL(join(process.argv[2],"scripts/inventory-policy-upgrade.mjs")));
-const files=migrationFiles();assertInventorySource(files,migrationFingerprint(files.slice(0,-1)));
+const {sessionBaselineFiles}=await import(pathToFileURL(join(process.argv[2],"scripts/session-revocation-upgrade.mjs")));
+const files=sessionBaselineFiles(migrationFiles());assertInventorySource(files,migrationFingerprint(files.slice(0,-1)));
 assertPlan(readFileSync(process.argv[3],"utf8"),files.filter(f=>f!==INVENTORY_UPGRADE_FILE));
 console.log("PASS CLI dry-run filenames and ordering.");
 JS
@@ -90,11 +93,20 @@ const env=Object.fromEntries(Object.entries(process.env).filter(([name])=>!/^PG/
 const r=spawnSync("psql",["-X","-w","-qAt","-v","ON_ERROR_STOP=1","--dbname",url.href,"-c","select coalesce(json_agg(version order by version),'[]'::json) from supabase_migrations.schema_migrations"],{encoding:"utf8",env,timeout:30000});
 if(r.status!==0||r.error)throw new Error("Disposable migration ledger query failed");
 const {compareHistory,readMigrationVersions}=await import(pathToFileURL(join(process.argv[2],"scripts/check-migration-history.mjs")));
-if(compareHistory(readMigrationVersions(),JSON.parse(r.stdout)).status!=="matched")throw new Error("Disposable migration ledger differs from repository");
-console.log("PASS CLI push preserved every source migration version.");
+const {assertSessionLedger}=await import(pathToFileURL(join(process.argv[2],"scripts/session-revocation-upgrade.mjs")));
+assertSessionLedger(JSON.parse(r.stdout),"before");
+if(compareHistory(readMigrationVersions().slice(0,-1),JSON.parse(r.stdout)).status!=="matched")throw new Error("Disposable migration ledger differs from reviewed pre-upgrade source");
+console.log("PASS CLI push preserved every reviewed pre-upgrade migration version.");
 JS
 case "${1:-api}" in
   api) node "$repo_dir/scripts/test-multi-account.mjs" "$work/status.json" ;;
-  browser) node "$repo_dir/tests/playwright/two-account.mjs" "$work/status.json" ;;
+  browser)
+    node --input-type=module - "$repo_dir" "$work/status.json" <<'JS'
+import {pathToFileURL} from "node:url";
+import {join} from "node:path";
+const {rehearseSessionRevocationUpgrade}=await import(pathToFileURL(join(process.argv[2],"scripts/test-session-revocation-upgrade-local.mjs")));
+rehearseSessionRevocationUpgrade(process.argv[3],"empty");
+JS
+    node "$repo_dir/tests/playwright/two-account.mjs" "$work/status.json" ;;
   *) echo 'Invalid disposable test suite.' >&2; exit 1 ;;
 esac

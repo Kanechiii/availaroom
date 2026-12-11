@@ -40,7 +40,7 @@ do $$ begin
 end $$;
 
 set local role authenticated;
-select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","session_id":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare b uuid; r uuid; snap jsonb;
 begin
@@ -59,10 +59,10 @@ do $$
 declare claims jsonb; r uuid:=current_setting('test.ops_room')::uuid;
 begin
   foreach claims in array array[
-    '{"sub":"33333333-3333-3333-3333-333333333333","aal":"aal1","amr":[{"method":"password"}]}'::jsonb,
-    '{"sub":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"webauthn"}]}'::jsonb,
-    '{"sub":"55555555-5555-5555-5555-555555555555","aal":"aal2","amr":[{"method":"totp"}]}'::jsonb,
-    '{"sub":"66666666-6666-6666-6666-666666666666","aal":"aal2","amr":[{"method":"totp"}]}'::jsonb,
+    '{"sub":"33333333-3333-3333-3333-333333333333","session_id":"33333333-3333-3333-3333-333333333333","aal":"aal1","amr":[{"method":"password"}]}'::jsonb,
+    '{"sub":"33333333-3333-3333-3333-333333333333","session_id":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"webauthn"}]}'::jsonb,
+    '{"sub":"55555555-5555-5555-5555-555555555555","session_id":"55555555-5555-5555-5555-555555555555","aal":"aal2","amr":[{"method":"totp"}]}'::jsonb,
+    '{"sub":"66666666-6666-6666-6666-666666666666","session_id":"66666666-6666-6666-6666-666666666666","aal":"aal2","amr":[{"method":"totp"}]}'::jsonb,
     '{"aal":"aal2","amr":[{"method":"totp"}]}'::jsonb
   ] loop
     perform set_config('request.jwt.claims',claims::text,true);
@@ -74,7 +74,7 @@ begin
   end loop;
 end $$;
 
-select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","session_id":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare r uuid:=current_setting('test.ops_room')::uuid;
   k uuid:='a1000000-0000-4000-8000-000000000001';
@@ -99,7 +99,7 @@ begin
   begin perform public.propose_room_release(a,(select updated_at from public.reservations where id=a)); raise exception 'FAIL: pending reservation released'; exception when check_violation then null; end;
 end $$;
 
-select set_config('request.jwt.claims','{"sub":"22222222-2222-2222-2222-222222222222","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"22222222-2222-2222-2222-222222222222","session_id":"22222222-2222-2222-2222-222222222222","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare r uuid:=current_setting('test.ops_room')::uuid;
   a uuid:=current_setting('test.ops_request')::uuid;
@@ -109,7 +109,7 @@ begin
   begin perform public.change_room_condition(r,'flag',0,'Water leak'); raise exception 'FAIL: instructor flagged room'; exception when insufficient_privilege then null; end;
 end $$;
 
-select set_config('request.jwt.claims','{"sub":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"33333333-3333-3333-3333-333333333333","session_id":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare r uuid:=current_setting('test.ops_room')::uuid;
   snap jsonb; task uuid; v bigint;
@@ -143,7 +143,7 @@ begin
   begin perform public.change_room_condition(r,'clear',3); raise exception 'FAIL: Security cleared restriction'; exception when insufficient_privilege then null; end;
 end $$;
 
-select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","session_id":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare r uuid:=current_setting('test.ops_room')::uuid;
 begin
@@ -151,7 +151,7 @@ begin
   begin perform public.submit_room_request(r,gen_random_uuid(),now()+interval '1 day',now()+interval '2 days','Course','Restricted booking'); raise exception 'FAIL: restricted booking submitted'; exception when check_violation then null; end;
 end $$;
 
-select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","session_id":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare r uuid:=current_setting('test.ops_room')::uuid; a uuid:=current_setting('test.ops_request')::uuid;
   start_at timestamptz; active_id uuid; prior_stamp timestamptz;
@@ -167,16 +167,16 @@ begin
   if not exists(select room_id from public.room_busy_slots where room_id=r) then raise exception 'FAIL: approval did not create busy slot'; end if;
   -- Set up a second approved booking to become active naturally. Insert as
   -- the student, then approve as admin within the same statement.
-  perform set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
+  perform set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","session_id":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
   start_at:=statement_timestamp()+interval '2 seconds';
   active_id:=public.submit_room_request(r,gen_random_uuid(),start_at,start_at+interval '1 hour','Course B','Early release fixture');
-  perform set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
+  perform set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","session_id":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
   perform public.set_reservation_status(active_id,'approved',(select updated_at from public.reservations where id=active_id));
   perform set_config('test.ops_active',active_id::text,true);
 end $$;
 select pg_sleep(3);
 
-select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","session_id":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare a uuid:=current_setting('test.ops_active')::uuid;
 begin
@@ -189,7 +189,7 @@ begin
   if not exists(select 1 from public.reservations where id=a and status='approved') then raise exception 'FAIL: failed cancel mutated active reservation'; end if;
 end $$;
 
-select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","session_id":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare a uuid:=current_setting('test.ops_active')::uuid; stamp timestamptz; snap jsonb;
 begin
@@ -202,7 +202,7 @@ begin
      or jsonb_array_length(snap->'busy')<>2 then raise exception 'FAIL: proposal prematurely freed reservation'; end if;
 end $$;
 
-select set_config('request.jwt.claims','{"sub":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"33333333-3333-3333-3333-333333333333","session_id":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare r uuid:=current_setting('test.ops_room')::uuid; t uuid; stamp timestamptz;
 begin
@@ -217,7 +217,7 @@ begin
   end if;
 end $$;
 
-select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","session_id":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare a uuid:=current_setting('test.ops_active')::uuid;
 begin

@@ -33,7 +33,7 @@ revoke all on auth.mfa_factors, auth.sessions from public, anon, authenticated, 
 -- its user ID. Real Auth integration uses actual independently issued JWTs.
 create function auth.seed_fixture_session()
 returns trigger language plpgsql set search_path = ''
-as $
+as $fixture$
 declare factor uuid := md5(new.id::text || ':fixture-totp')::uuid;
 begin
   insert into auth.mfa_factors(id,user_id,factor_type,status)
@@ -41,7 +41,7 @@ begin
   insert into auth.sessions(id,user_id,factor_id,aal)
     values(new.id,new.id,factor,'aal2');
   return new;
-end $;
+end $fixture$;
 revoke all on function auth.seed_fixture_session() from public, anon, authenticated, service_role;
 create trigger fixture_seed_session after insert on auth.users
 for each row execute function auth.seed_fixture_session();

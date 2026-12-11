@@ -1,7 +1,7 @@
 import type { Building, Room, Snapshot } from "./model";
 import { roomIsActive } from "./inventory";
 import { intervalAvailability, matchesCapacity, type Interval } from "./availability";
-import { floorLabel } from "./campusMap";
+import { floorLabel } from "./campus-map-utils";
 
 const natural=new Intl.Collator("en",{numeric:true,sensitivity:"base"});
 const normalized=(s:string)=>s.trim().toLowerCase().replace(/\s+/g," ");

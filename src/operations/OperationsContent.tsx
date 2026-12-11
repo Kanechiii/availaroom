@@ -13,7 +13,7 @@ import { NotificationPage } from "./NotificationPage";
 import { ReportsPage } from "./ReportsPage";
 import { academicLabel,canConfirmClass } from "./academic";
 import { roomIsActive } from "./inventory";
-import { floorLabel } from "./campusMap";
+import { floorLabel } from "./campus-map-utils";
 import { reviewCounts, reviewRecords, type ReviewView } from "./reviewQueue";
 import "./campus-reference.css";
 import { DashboardSkeleton } from "./Skeletons";

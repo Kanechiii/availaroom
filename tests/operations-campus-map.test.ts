@@ -2,7 +2,7 @@ import { describe,expect,it } from "vitest";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { CAMPUS_MAP_REFERENCE, parseSnapshot, type Building, type Snapshot } from "../src/operations/model";
-import { activeBuildings, buildingFloorLevels, floorLabel, floorSummary, mapRoomSelection, mapRooms, parsePoint, pointFromImage, supportsMapEditing, verifiedPoint } from "../src/operations/campusMap";
+import { activeBuildings, buildingFloorLevels, floorLabel, floorSummary, mapRoomSelection, mapRooms, parsePoint, pointFromImage, supportsMapEditing, verifiedPoint } from "../src/operations/campus-map-utils";
 import campusReference from "../reference/campus-reference.json";
 const time="2026-12-09T04:00:00Z";
 const building:Building={id:"b",code:"B",name:"Building",campus_name:"San Bartolome Campus",active:true,created_at:time,inventory_version:0,map_x:null,map_y:null,map_reference:null,map_verified_at:null};

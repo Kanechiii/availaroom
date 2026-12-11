@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { formatCampusTime, type Building, type BuildingInput, type Command, type Room, type RoomEdit, type Snapshot } from "./model";
 import { inventoryActionLabel, inventoryBlockReason, parseInventoryNumbers } from "./inventory";
 import { inventoryGroups, type InventoryView } from "./browse";
-import { floorLabel } from "./campusMap";
+import { floorLabel } from "./campus-map-utils";
 import type { OperationsStore } from "./store";
 
 type Edit={kind:"building";record:Building}|{kind:"room";record:Room};

@@ -4,7 +4,7 @@ import { useRef, useState, type CSSProperties, type FormEvent, type ReactNode } 
 import type { AppRole } from "../auth/types";
 import aerial from "../assets/qcu-campus-drone-map.jpg";
 import { formatCampusTime, isReferenceCampus, type Building, type Command, type Room, type Snapshot } from "./model";
-import { activeBuildings, buildingFloorLevels, floorLabel, floorSummary, mapRoomSelection, mapRooms, parsePoint, pointFromImage, supportsMapEditing, verifiedPoint } from "./campusMap";
+import { activeBuildings, buildingFloorLevels, floorLabel, floorSummary, mapRoomSelection, mapRooms, parsePoint, pointFromImage, supportsMapEditing, verifiedPoint } from "./campus-map-utils";
 import { intervalAvailability, type Interval } from "./availability";
 
 export type BuildingViewProps = {

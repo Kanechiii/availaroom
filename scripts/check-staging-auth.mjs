@@ -7,6 +7,7 @@ export const appOrigin="https://availaroom-staging.vercel.app";
 export const managementUrl="https://api.supabase.com/v1/projects/"+projectRef+"/config/auth";
 const requiredRedirects=[appOrigin+"/auth/callback",appOrigin+"/auth/callback?flow=recovery"];
 const nonempty=v=>typeof v==="string"&&v.trim().length>0;
+const positiveInteger=v=>Number.isSafeInteger(v)&&v>0;
 const csv=v=>typeof v==="string"?v.split(",").map(x=>x.trim()).filter(Boolean):null;
 const exactList=(value,expected)=>{
   const actual=csv(value);
@@ -31,7 +32,23 @@ export function evaluateAuthConfig(c){
   require("REFRESH_TOKEN_ROTATION",c.refresh_token_rotation_enabled===true);
   require("JWT_EXPIRY_POLICY",Number.isInteger(c.jwt_exp)&&c.jwt_exp>=300&&c.jwt_exp<=3600);
   require("INDEPENDENT_SESSIONS",c.sessions_single_per_user===false);
+  // The current password and recovery forms do not submit CAPTCHA tokens.
+  // Compatibility is NOT proof of protection against automated requests.
   require("CAPTCHA_FLOW_COMPATIBILITY",c.security_captcha_enabled===false);
+  if(c.security_captcha_enabled===false)review("CAPTCHA_PROTECTION_NOT_ENABLED");
+  else if(c.security_captcha_enabled===true)review("CAPTCHA_REQUIRES_CLIENT_INTEGRATION_AND_ACCEPTANCE");
+  // Check documented Management API fields, not hardcoded traffic budgets.
+  // Shared campus IPs and custom SMTP capacity require an operator review.
+  for(const [id,field] of [
+    ["EMAIL_RATE_LIMIT_CONFIGURED","rate_limit_email_sent"],
+    ["OTP_RATE_LIMIT_CONFIGURED","rate_limit_otp"],
+    ["VERIFY_RATE_LIMIT_CONFIGURED","rate_limit_verify"],
+    ["TOKEN_RATE_LIMIT_CONFIGURED","rate_limit_token_refresh"],
+  ])require(id,positiveInteger(c[field]));
+  review("REVIEW_RATE_LIMIT_CAPACITY_AND_LIVE_ENFORCEMENT");
+  const reuse=c.security_refresh_token_reuse_interval;
+  require("REFRESH_TOKEN_REUSE_INTERVAL_CONFIGURED",Number.isSafeInteger(reuse)&&reuse>=0);
+  if(reuse!==10)review("REFRESH_TOKEN_REUSE_INTERVAL_DIFFERS_FROM_RECOMMENDED_DEFAULT");
   require("GOOGLE_PROVIDER_CONFIGURED",c.external_google_enabled===true&&nonempty(c.external_google_client_id)&&c.external_google_skip_nonce_check===false&&c.external_google_email_optional===false);
   require("MICROSOFT_PROVIDER_CONFIGURED",c.external_azure_enabled===true&&nonempty(c.external_azure_client_id)&&c.external_azure_email_optional===false);
   require("MICROSOFT_SINGLE_TENANT_URL",typeof c.external_azure_url==="string"&&/^https:\/\/login\.microsoftonline\.com\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i.test(c.external_azure_url));

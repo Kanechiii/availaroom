@@ -388,6 +388,51 @@ describe("recovery and safe errors", () => {
     expect(gateway.requestReset).toHaveBeenCalledTimes(2);
     expect(store.getSnapshot().error).toBeNull();
   });
+  it("coalesces duplicate password sign-ins and blocks competing auth actions while the request is pending", async () => {
+    const { store, gateway } = fixture();
+    await store.start();
+    let reject!: (reason: unknown) => void;
+    gateway.signIn.mockReturnValueOnce(new Promise<void>((_, fail) => { reject = fail; }));
+    const pending = store.signInWithPassword("student@example.edu", "fictional-password");
+    expect(store.getSnapshot().busy).toBe(true);
+    await store.signInWithPassword("student@example.edu", "fictional-password");
+    expect(await store.requestPasswordReset("student@example.edu")).toBe(false);
+    expect(await store.signInWithOAuth("google")).toBe(false);
+    await store.signInWithPasskey();
+    expect(gateway.signIn).toHaveBeenCalledTimes(1);
+    expect(gateway.requestReset).not.toHaveBeenCalled();
+    expect(gateway.oauthUrl).not.toHaveBeenCalled();
+    expect(gateway.signInWithPasskey).not.toHaveBeenCalled();
+    reject({ code: "over_request_rate_limit", status: 429, message: "private provider details" });
+    await pending;
+    expect(store.getSnapshot()).toMatchObject({ status: "signed-out", user: null, role: null, busy: false });
+    expect(store.getSnapshot().error).toContain("Too many attempts");
+    expect(store.getSnapshot().error).not.toContain("private provider details");
+    expect(gateway.signIn).toHaveBeenCalledTimes(1);
+  });
+  it("does not automatically repeat a rate-limited recovery request or send concurrent reset emails", async () => {
+    const { store, gateway } = fixture();
+    await store.start();
+    let reject!: (reason: unknown) => void;
+    gateway.requestReset.mockReturnValueOnce(new Promise<void>((_, fail) => { reject = fail; }));
+    const pending = store.requestPasswordReset("student@example.edu");
+    expect(store.getSnapshot().busy).toBe(true);
+    expect(await store.requestPasswordReset("student@example.edu")).toBe(false);
+    expect(gateway.requestReset).toHaveBeenCalledTimes(1);
+    reject({ code: "over_request_rate_limit", status: 429 });
+    expect(await pending).toBe(false);
+    expect(store.getSnapshot()).toMatchObject({ status: "signed-out", busy: false, role: null });
+    expect(store.getSnapshot().error).toContain("Too many attempts");
+    expect(gateway.requestReset).toHaveBeenCalledTimes(1);
+    expect(await store.requestPasswordReset("student@example.edu")).toBe(true);
+    expect(gateway.requestReset).toHaveBeenCalledTimes(2);
+  });
+  it("gives the same public credential error for unknown, incorrect, unconfirmed and banned accounts", () => {
+    const errors = ["invalid_credentials", "user_not_found", "email_not_confirmed", "user_banned"];
+    const messages = errors.map(code => publicAuthError({code, message:"private account status"}));
+    expect(new Set(messages).size).toBe(1);
+    expect(messages[0]).not.toContain("private account status");
+  });
   it("maps rate limits without echoing raw server messages", () => {
     expect(publicAuthError({ status: 429, message: "token=secret" })).toContain(
       "Too many attempts",

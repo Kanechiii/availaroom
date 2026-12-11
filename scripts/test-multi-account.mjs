@@ -1,5 +1,7 @@
 // Real Auth/PostgREST/Realtime integration. Disposable local stack ONLY.
 import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { createHmac, randomUUID, randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createClient } from "@supabase/supabase-js";
@@ -42,9 +44,26 @@ async function run(){
   check(url.protocol==="http:"&&["127.0.0.1","localhost"].includes(url.hostname)&&url.port==="54321"&&url.pathname==="/"&&!url.username&&!url.password&&!url.search&&!url.hash,"Refusing non-loopback or unexpected API target");
   const anon=config.ANON_KEY,service=config.SERVICE_ROLE_KEY;
   check(typeof anon==="string"&&typeof service==="string"&&anon!==service,"Missing distinct local API keys");
-  const make=key=>createClient(url.origin,key,{
+  // Status-file URLs are validated above, but never used as destinations.
+  // Both normal SDK traffic and saved-token checks use this fixed local API.
+  const localOrigin="http://127.0.0.1:54321";
+  const localFetch=(input,init)=>{
+    const requestUrl=new URL(typeof input==="string"?input:input instanceof URL?input.href:input.url);
+    check(requestUrl.origin===localOrigin&&!requestUrl.username&&!requestUrl.password,
+      "Refusing non-disposable HTTP request");
+    return fetch(input,{...init,redirect:"error",credentials:"omit",
+      signal:AbortSignal.any([AbortSignal.timeout(15000),...(init?.signal?[init.signal]:[])])});
+  };
+  // Negative controls run before any credentials are attached.
+  for(const target of ["https://example.invalid/","http://127.0.0.1:54322/","http://localhost:54321/","http://user@127.0.0.1:54321/"]){
+    let blocked=false;
+    try{await localFetch(target);}catch(error){blocked=error.message==="Refusing non-disposable HTTP request";}
+    check(blocked,"Outbound destination guard failed");
+  }
+  const make=(key,accessToken)=>createClient(localOrigin,key,{
     auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
-    global:{fetch:(input,init)=>fetch(input,{...init,redirect:"error",signal:AbortSignal.any([AbortSignal.timeout(15000),...(init?.signal?[init.signal]:[])])})},
+    global:{fetch:localFetch},
+    ...(accessToken?{accessToken}:{}),
   });
   const setup=make(service),guest=make(anon);
   clients.push(setup,guest);
@@ -84,7 +103,7 @@ async function run(){
     check(session?.user.id===user.id,"Verified session identity mismatch "+name);
     await client.realtime.setAuth(session.access_token);
     await verifyVerifiedRole(client,name==="pending"||name==="suspended"?name:role,initialId);
-    accounts[name]={client,id:user.id,name};
+    accounts[name]={client,id:user.id,name,factorId:factor.id};
     if(name==="pending"||name==="suspended")deny(await client.rpc("operations_snapshot"),"Unapproved AAL2 snapshot "+name);
     else ok(await client.rpc("operations_snapshot"),"Verified snapshot "+name);
   }
@@ -283,9 +302,56 @@ async function run(){
   const stillActive=ok(await second.auth.refreshSession(),"Refresh independent same-account session").session;
   check(stillActive?.user.id===A.id,"Local logout revoked the other session");
   deny(await second.rpc("operations_snapshot"),"Refreshed AAL1 session cannot inherit another session's MFA");
-  ok(await second.auth.signOut({scope:"local"}),"Second Student A logout");
   check(row(await snapshot(B),idB),"Independent Student B session lost");
   console.log("PASS scoped logout, revoked refresh token and independent same-account AAL1 session.");
+
+  // The normal migration and application tests above remain unchanged. Only
+  // this isolated stack receives the proposed SQL, after all baseline tests.
+  // The candidate is not copied into the migration directory or hosted ledger.
+  stage="disposable live-session revocation candidate";
+  const dbUrl=new URL(config.DB_URL);
+  check(process.env.AVAILAROOM_DISPOSABLE_E2E==="1"&&
+    ["postgresql:","postgres:"].includes(dbUrl.protocol)&&
+    ["127.0.0.1","localhost"].includes(dbUrl.hostname)&&
+    dbUrl.port==="54322"&&dbUrl.pathname==="/postgres"&&
+    !dbUrl.search&&!dbUrl.hash&&dbUrl.username==="postgres",
+    "Refusing non-disposable database target");
+  const candidatePath=fileURLToPath(new URL("../supabase/tests/session_revocation_candidate.sql",import.meta.url));
+  const dbEnv=Object.fromEntries(Object.entries(process.env).filter(([name])=>!/^PG/i.test(name)));
+  // Reuse the guarded SDK transport, not a raw request constructed from
+  // status-file credentials. A token-only client sends exactly the captured
+  // JWT without signing in again, refreshing it, or reading auth storage.
+  const withToken=async(accessToken)=>{
+    check(typeof accessToken==="string"&&accessToken.length>0,"Missing disposable access token");
+    const tokenClient=make(anon,async()=>accessToken);
+    try{
+      const result=await tokenClient.rpc("operations_snapshot");
+      return result.status;
+    }finally{
+      await tokenClient.removeAllChannels();
+    }
+  };
+  const oldStatus=await withToken(firstSession.access_token);
+  check([200,401,403].includes(oldStatus),"Unexpected pre-candidate replay response");
+  console.log("BASELINE signed-out access token "+(oldStatus===200?"remains usable":"already denied")+" in disposable stack");
+  const apply=spawnSync("psql",["-X","-w","-q","-v","ON_ERROR_STOP=1","--dbname",dbUrl.href,"--file",candidatePath],
+    {encoding:"utf8",env:dbEnv,timeout:30000});
+  check(apply.status===0&&!apply.error,"Disposable revocation candidate install failed");
+  // Positive controls must pass; a broken predicate that denies everyone is
+  // not a valid fix. Existing signed-in users need no token replacement.
+  for(const account of [B,I,S,D]){
+    await snapshot(account);
+  }
+  deny(await second.rpc("operations_snapshot"),"Independent AAL1 session after candidate");
+  check([401,403].includes(await withToken(firstSession.access_token)),"Signed-out AAL2 access token retained operations access");
+  const factorSession=ok(await B.client.auth.getSession(),"Session before factor removal").session;
+  check(factorSession?.user.id===B.id,"Missing factor test session");
+  check(await withToken(factorSession.access_token)===200,"Verified token did not pass positive control");
+  ok(await B.client.auth.mfa.unenroll({factorId:B.factorId}),"Remove disposable verified TOTP factor");
+  check([401,403].includes(await withToken(factorSession.access_token)),"Removed TOTP factor retained operations access");
+  await snapshot(I);await snapshot(S);await snapshot(D);
+  ok(await second.auth.signOut({scope:"local"}),"Second Student A logout");
+  console.log("PASS disposable candidate rejects signed-out and removed-factor access tokens while retaining independent verified sessions and AAL1 denial");
   console.log("PASS real password/TOTP, seven isolated identities, RLS, concurrency, revision WebSockets, reconnect, notifications and logout");
 }
 try{await run();}

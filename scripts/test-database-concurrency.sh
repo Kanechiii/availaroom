@@ -45,7 +45,7 @@ SQL
 
 prefix() {
   local actor="$1"
-  printf "begin; set local statement_timeout='20s'; set local idle_in_transaction_session_timeout='20s'; set local role authenticated; select set_config('request.jwt.claims','{\"sub\":\"%s\",\"aal\":\"aal2\",\"amr\":[{\"method\":\"totp\"}]}',true);" "$actor"
+  printf "begin; set local statement_timeout='20s'; set local idle_in_transaction_session_timeout='20s'; set local role authenticated; select set_config('request.jwt.claims','{\"sub\":\"%s\",\"session_id\":\"%s\",\"aal\":\"aal2\",\"amr\":[{\"method\":\"totp\"}]}',true);" "$actor" "$actor"
 }
 wait_state() {
   local predicate="$1"

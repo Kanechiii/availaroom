@@ -32,18 +32,18 @@ do $$
 declare claims jsonb;
 begin
   foreach claims in array array[
-    '{"sub":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}'::jsonb,
-    '{"sub":"22222222-2222-2222-2222-222222222222","aal":"aal2","amr":[{"method":"totp"}]}'::jsonb,
-    '{"sub":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}'::jsonb,
-    '{"sub":"44444444-4444-4444-4444-444444444444","aal":"aal1","amr":[{"method":"password"}]}'::jsonb,
-    '{"sub":"55555555-5555-5555-5555-555555555555","aal":"aal2","amr":[{"method":"totp"}]}'::jsonb
+    '{"sub":"11111111-1111-1111-1111-111111111111","session_id":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}'::jsonb,
+    '{"sub":"22222222-2222-2222-2222-222222222222","session_id":"22222222-2222-2222-2222-222222222222","aal":"aal2","amr":[{"method":"totp"}]}'::jsonb,
+    '{"sub":"33333333-3333-3333-3333-333333333333","session_id":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}'::jsonb,
+    '{"sub":"44444444-4444-4444-4444-444444444444","session_id":"44444444-4444-4444-4444-444444444444","aal":"aal1","amr":[{"method":"password"}]}'::jsonb,
+    '{"sub":"55555555-5555-5555-5555-555555555555","session_id":"55555555-5555-5555-5555-555555555555","aal":"aal2","amr":[{"method":"totp"}]}'::jsonb
   ] loop
     perform set_config('request.jwt.claims',claims::text,true);
     begin perform public.publish_academic_series(gen_random_uuid(),'22222222-2222-2222-2222-222222222222','aaaaaaaa-0000-0000-0000-000000000001',now()+interval '1 day',now()+interval '1 day 1 hour','Course','Section',2); raise exception 'FAIL: unauthorized schedule'; exception when insufficient_privilege then null; end;
     begin perform private.academic_instructor_roster(); raise exception 'FAIL: roster disclosure'; exception when insufficient_privilege then null; end;
   end loop;
 end $$;
-select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","session_id":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare i uuid:='22222222-2222-2222-2222-222222222222'; r1 uuid:='aaaaaaaa-0000-0000-0000-000000000001'; r2 uuid:='aaaaaaaa-0000-0000-0000-000000000002';
   series uuid:='20000000-0000-4000-8000-000000000001'; t timestamptz:=now()+interval '1 day'; old_rev bigint:=(public.operations_snapshot()->>'revision')::bigint;
@@ -72,11 +72,11 @@ begin
   perform public.publish_academic_series('20000000-0000-4000-8000-000000000002',i,r2,clock_timestamp()+interval '3 seconds',clock_timestamp()+interval '1 hour','Active class','Section',1);
 end $$;
 select pg_sleep(4);
-select set_config('request.jwt.claims','{"sub":"66666666-6666-6666-6666-666666666666","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"66666666-6666-6666-6666-666666666666","session_id":"66666666-6666-6666-6666-666666666666","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$ begin
   if jsonb_array_length(public.operations_snapshot()->'reservations')<>0 or jsonb_array_length(public.operations_snapshot()->'academic_instructors')<>0 then raise exception 'FAIL: foreign class scope'; end if;
 end $$;
-select set_config('request.jwt.claims','{"sub":"22222222-2222-2222-2222-222222222222","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"22222222-2222-2222-2222-222222222222","session_id":"22222222-2222-2222-2222-222222222222","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare r public.reservations%rowtype; old_version integer;
 begin
@@ -92,7 +92,7 @@ begin
   perform public.propose_room_release(r.id,r.updated_at);
   perform set_config('test.class_room',r.room_id::text,true);
 end $$;
-select set_config('request.jwt.claims','{"sub":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"33333333-3333-3333-3333-333333333333","session_id":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare q record; snap jsonb:=public.operations_snapshot();
 begin
@@ -101,7 +101,7 @@ begin
   select id,room_id,updated_at into q from public.room_work_queue where release_requested_at is not null;
   perform public.confirm_room_release(q.id,q.updated_at,(select version from public.room_conditions where room_id=q.room_id));
 end $$;
-select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","session_id":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$ begin
   if jsonb_array_length(public.operations_snapshot()->'academic_instructors')<>0
     or exists(select 1 from jsonb_array_elements(public.operations_snapshot()->'reservations') r where r->>'academic_series_id' is not null) then raise exception 'FAIL: student schedule privacy'; end if;

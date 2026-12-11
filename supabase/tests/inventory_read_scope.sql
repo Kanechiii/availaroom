@@ -31,7 +31,7 @@ begin
   for actor in 1..8 loop
     subject:=case when actor=8 then null else ('71000000-0000-4000-8000-'||lpad(actor::text,12,'0'))::uuid end;
     for assurance in 1..3 loop
-      claims:=jsonb_build_object('sub',subject,'aal',case when assurance=1 then 'aal1' else 'aal2' end,
+      claims:=jsonb_build_object('sub',subject,'session_id',subject,'aal',case when assurance=1 then 'aal1' else 'aal2' end,
         'amr',case when assurance=3 then '[{"method":"totp"}]'::jsonb else '[{"method":"password"}]'::jsonb end,
         'user_metadata',jsonb_build_object('role','admin'));
       perform set_config('request.jwt.claims',claims::text,true);

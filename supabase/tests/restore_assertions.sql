@@ -17,7 +17,7 @@ do $$ begin
   end if;
 end $$;
 set local role authenticated;
-select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","aal":"aal1","amr":[{"method":"password"}]}',true);
+select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","session_id":"11111111-1111-1111-1111-111111111111","aal":"aal1","amr":[{"method":"password"}]}',true);
 do $$ begin
   begin
     perform public.operations_snapshot();
@@ -25,7 +25,7 @@ do $$ begin
   exception when insufficient_privilege then null;
   end;
 end $$;
-select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","session_id":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$ declare s jsonb:=public.operations_snapshot(); begin
   if jsonb_array_length(s->'reservations')=0 or jsonb_array_length(s->'tasks')<>0
      or exists(select 1 from public.reservations where requester_id<>auth.uid())
@@ -38,7 +38,7 @@ do $$ declare s jsonb:=public.operations_snapshot(); begin
   exception when insufficient_privilege then null;
   end;
 end $$;
-select set_config('request.jwt.claims','{"sub":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"33333333-3333-3333-3333-333333333333","session_id":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$ declare s jsonb:=public.operations_snapshot(); begin
   if jsonb_array_length(s->'reservations')<>0 or jsonb_array_length(s->'tasks')=0
      or exists(select 1 from jsonb_array_elements(s->'tasks') x where x ?| array['reservation_id','requester_id','course','purpose']) then
@@ -50,7 +50,7 @@ do $$ declare s jsonb:=public.operations_snapshot(); begin
   exception when sqlstate 'PT409' then null;
   end;
 end $$;
-select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","session_id":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$ declare r public.reservations%rowtype; begin
   select * into strict r from public.reservations where id='10000000-0000-4000-8000-000000000002' and status='pending';
   begin
@@ -63,7 +63,7 @@ end $$;
 reset role;
 select set_config('restore.audit_before',(select coalesce(max(id),0)::text from private.reservation_events),true);
 set local role authenticated;
-select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","session_id":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
 select set_config('restore.new_request',public.submit_room_request(
   'aaaaaaaa-0000-0000-0000-000000000003','90000000-0000-4000-8000-000000000001',
   now()+interval '20 days',now()+interval '20 days 1 hour','Fixture course','Restore write rehearsal')::text,true);

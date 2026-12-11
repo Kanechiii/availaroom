@@ -37,16 +37,16 @@ do $$ begin
   end if;
 end $$;
 set local role authenticated;
-select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","session_id":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
 select public.set_reservation_status(id,'approved',updated_at) from public.reservations where id='10000000-0000-4000-8000-000000000001';
 -- Publish a scheduled class while source is still safe. It will start naturally.
 select public.publish_academic_series('30000000-0000-4000-8000-000000000001','22222222-2222-2222-2222-222222222222','aaaaaaaa-0000-0000-0000-000000000001',now()+interval '4 seconds',now()+interval '1 hour','Active course','Section',1);
-select set_config('request.jwt.claims','{"sub":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"33333333-3333-3333-3333-333333333333","session_id":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}',true);
 select public.change_room_condition('aaaaaaaa-0000-0000-0000-000000000001','flag',0,'Water leak');
 do $$ begin
   begin perform public.propose_room_relocation(gen_random_uuid(),gen_random_uuid(),now(),gen_random_uuid(),true); raise exception 'FAIL: security proposed'; exception when insufficient_privilege then null; end;
 end $$;
-select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","session_id":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare r public.reservations%rowtype; p uuid:='40000000-0000-4000-8000-000000000001'; dest uuid:='aaaaaaaa-0000-0000-0000-000000000002';
 begin
@@ -61,29 +61,29 @@ begin
   if not exists(select 1 from public.reservations where id=r.id and room_id=r.room_id and updated_at=r.updated_at) then raise exception 'FAIL: proposal moved booking'; end if;
   perform public.set_reservation_status(id,'approved',updated_at) from public.reservations where id='10000000-0000-4000-8000-000000000002';
 end $$;
-select set_config('request.jwt.claims','{"sub":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"33333333-3333-3333-3333-333333333333","session_id":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare h jsonb:=public.operations_snapshot()->'relocations';
 begin
   if jsonb_array_length(h)<>1 or exists(select 1 from jsonb_array_elements(h) x where x->>'reservation_id' is not null or x ? 'proposed_by' or x ? 'decided_by') then raise exception 'FAIL: Security scope'; end if;
   begin perform public.confirm_room_relocation('40000000-0000-4000-8000-000000000001',1,0,true,false); raise exception 'FAIL: conflicting destination'; exception when exclusion_violation then null; end;
 end $$;
-select set_config('request.jwt.claims','{"sub":"22222222-2222-2222-2222-222222222222","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"22222222-2222-2222-2222-222222222222","session_id":"22222222-2222-2222-2222-222222222222","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$ begin
   if jsonb_array_length(public.operations_snapshot()->'relocations')<>0 then raise exception 'FAIL: foreign proposal visible'; end if;
   begin perform public.confirm_room_relocation('40000000-0000-4000-8000-000000000001',1,0,true,true); raise exception 'FAIL: instructor confirmed'; exception when insufficient_privilege then null; end;
   begin perform public.withdraw_room_relocation('40000000-0000-4000-8000-000000000001'); raise exception 'FAIL: instructor withdrew'; exception when insufficient_privilege then null; end;
 end $$;
-select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","session_id":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$ begin
   if jsonb_array_length(public.operations_snapshot()->'relocations')<>1 then raise exception 'FAIL: owner cannot see pending proposal'; end if;
 end $$;
-select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","session_id":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
 select public.withdraw_room_relocation('40000000-0000-4000-8000-000000000001');
 select public.propose_room_relocation('40000000-0000-4000-8000-000000000002',id,updated_at,'aaaaaaaa-0000-0000-0000-000000000005',true) from public.reservations where id='10000000-0000-4000-8000-000000000001';
 select public.propose_room_relocation('40000000-0000-4000-8000-000000000003',id,updated_at,'aaaaaaaa-0000-0000-0000-000000000002',true) from public.reservations where academic_series_id='30000000-0000-4000-8000-000000000001';
 select pg_sleep(5);
-select set_config('request.jwt.claims','{"sub":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"33333333-3333-3333-3333-333333333333","session_id":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$ begin
   begin perform public.confirm_room_relocation('40000000-0000-4000-8000-000000000002',0,0,true,false); raise exception 'FAIL: stale source'; exception when sqlstate 'PT409' then null; end;
   perform public.confirm_room_relocation('40000000-0000-4000-8000-000000000002',1,0,true,false);
@@ -92,7 +92,7 @@ do $$ begin
   begin perform public.confirm_room_relocation('40000000-0000-4000-8000-000000000003',1,1,true,false); raise exception 'FAIL: active source not cleared'; exception when check_violation then null; end;
   perform public.confirm_room_relocation('40000000-0000-4000-8000-000000000003',1,1,true,true);
 end $$;
-select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"11111111-1111-1111-1111-111111111111","session_id":"11111111-1111-1111-1111-111111111111","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare r public.reservations%rowtype;
 begin
@@ -100,7 +100,7 @@ begin
   if r.room_id<>'aaaaaaaa-0000-0000-0000-000000000005' or r.original_room_id<>'aaaaaaaa-0000-0000-0000-000000000001' or r.room_assigned_from<>r.starts_at or r.status<>'approved' then raise exception 'FAIL: future move'; end if;
   if public.submit_room_request(r.original_room_id,r.request_key,r.starts_at,r.ends_at,r.course,r.purpose)<>r.id then raise exception 'FAIL: original idempotent request'; end if;
 end $$;
-select set_config('request.jwt.claims','{"sub":"22222222-2222-2222-2222-222222222222","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"22222222-2222-2222-2222-222222222222","session_id":"22222222-2222-2222-2222-222222222222","aal":"aal2","amr":[{"method":"totp"}]}',true);
 do $$
 declare r public.reservations%rowtype;
 begin
@@ -108,7 +108,7 @@ begin
   if r.room_id<>'aaaaaaaa-0000-0000-0000-000000000002' or r.room_assigned_from<=r.starts_at or r.academic_section<>'Section' or r.status<>'approved' then raise exception 'FAIL: active academic move'; end if;
   perform public.confirm_academic_session(r.id,r.updated_at);
 end $$;
-select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
+select set_config('request.jwt.claims','{"sub":"44444444-4444-4444-4444-444444444444","session_id":"44444444-4444-4444-4444-444444444444","aal":"aal2","amr":[{"method":"totp"}]}',true);
 select public.publish_academic_series('30000000-0000-4000-8000-000000000001','22222222-2222-2222-2222-222222222222','aaaaaaaa-0000-0000-0000-000000000001',now()+interval '4 seconds',now()+interval '1 hour','Active course','Section',1);
 reset role;
 do $$ begin

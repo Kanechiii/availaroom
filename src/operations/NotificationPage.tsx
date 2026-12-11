@@ -21,7 +21,7 @@ export function NotificationPage({snapshot,role,now,disabled,store,onNav,confirm
     if(await store.mutate({kind:"publish-announcement",input})){retry.current=null;setTitle("");setBody("");setVerified(false);setImportant(false);}
   };
   return <section className="ops-panel ops-notifications">
-    <header><h2>Notifications</h2><p>Review room updates and campus announcements. Read status is saved to your account.</p></header>
+    <header><h2>Notifications</h2></header>
     {snapshot.notifications===undefined?<p className="ops-status ops-warning">Notifications are unavailable. Refresh campus records or contact campus support. Check current reservation and room records for updates.</p>:<>
       <div className="ops-row-head"><div><h3>Inbox</h3><p className="ops-muted">{ids.length} unread · {notices.length} of the latest 100 visible notifications</p></div><button className="btn btn-ghost ops-action" type="button" data-notice-read-all disabled={disabled||!ids.length} onClick={()=>void store.mutate({kind:"read-notifications",ids})}>Mark all loaded notifications read</button></div>
       <div className="ops-filters"><label>Show<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All notifications</option><option value="unread">Unread</option><option value="announcement">Announcements</option></select></label><label>Search notifications<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Title or message"/></label></div>

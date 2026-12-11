@@ -55,6 +55,10 @@ jobs:
       - name: Static staging liveness probe regression tests
         if: matrix.mode == 'preview'
         run: node --test scripts/check-frontend-health.test.mjs
+      - name: Cross-platform module resolution regression test
+        run: node --test scripts/module-paths.test.mjs
+      - name: Local UI fixture isolation regression test
+        run: node --test scripts/ui-fixture-server.test.mjs
       - name: Frontend security header audit regression tests (no hosted requests)
         if: matrix.mode == 'preview'
         run: node --test scripts/frontend-security-headers.test.mjs

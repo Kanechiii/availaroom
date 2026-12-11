@@ -1,8 +1,9 @@
+import { referenceBuilding } from "../campusBuildings";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { formatCampusTime, type Building, type BuildingInput, type Command, type Room, type RoomEdit, type Snapshot } from "./model";
 import { inventoryActionLabel, inventoryBlockReason, parseInventoryNumbers } from "./inventory";
 import { inventoryGroups, type InventoryView } from "./browse";
-import { floorLabel } from "./campusMap";
+import { floorLabel } from "./campus-map-utils";
 import type { OperationsStore } from "./store";
 
 type Edit={kind:"building";record:Building}|{kind:"room";record:Room};
@@ -37,7 +38,7 @@ export function InventoryRegistry({snapshot,disabled,store,now,confirm}:Props){
     <div className="ops-filters ops-inventory-filters"><label>Find inventory<input data-inventory-search value={query} onChange={e=>setQuery(e.target.value)} placeholder="Building, room code or name"/></label><label>Inventory view<select data-inventory-view value={view} onChange={e=>setView(e.target.value as InventoryView)}><option value="active">Active inventory</option><option value="archived">Archived inventory</option><option value="all">All records</option></select></label></div>
     <p className="ops-muted" role="status">{groups.reduce((n,g)=>n+g.rooms.length,0)} matching rooms · {groups.length} buildings</p>
     <div className="ops-inventory-list" aria-label="Registered inventory">
-      {groups.map(({building:b,rooms})=><details key={b.id} open={query.trim()?true:undefined}><summary><strong>{b.code} · {b.name}</strong><span>{b.campus_name} · {rooms.length} rooms{b.active?"":" · Inactive building"}</span></summary>
+      {groups.map(({building:b,rooms})=><details key={b.id} open={query.trim()?true:undefined}><summary><strong>{referenceBuilding(b)?.short ?? b.code} · {b.name}</strong><span>{b.campus_name} · {rooms.length} rooms{b.active?"":" · Inactive building"}</span></summary>
         <div className="ops-actions ops-building-actions"><button type="button" className={button} disabled={disabled||!ready||!supported(b.inventory_version)} onClick={()=>setEditing({kind:"building",record:{...b}})}>Edit building</button></div>
         {rooms.length?<ul>{rooms.map(room=>{
           const blocked=inventoryBlockReason(snapshot,room,now);
@@ -56,7 +57,7 @@ export function InventoryRegistry({snapshot,disabled,store,now,confirm}:Props){
       {selectedHistory.length?<ol className="ops-history-list">{selectedHistory.map(event=>{
         const room=snapshot.rooms.find(r=>r.id===event.room_id);
         const building=snapshot.buildings.find(b=>b.id===event.building_id);
-        return <li key={event.id}><strong>{inventoryActionLabel[event.action]}</strong><span>{room?room.code+" · "+room.name:building?building.code+" · "+building.name:"Archived inventory record"}</span>{event.reason&&<span>{event.reason}</span>}<time dateTime={event.occurred_at}>{formatCampusTime(event.occurred_at)} PHT</time></li>;
+        return <li key={event.id}><strong>{inventoryActionLabel[event.action]}</strong><span>{room?room.code+" · "+room.name:building?(referenceBuilding(building)?.short ?? building.code)+" · "+building.name:"Archived inventory record"}</span>{event.reason&&<span>{event.reason}</span>}<time dateTime={event.occurred_at}>{formatCampusTime(event.occurred_at)} PHT</time></li>;
       })}</ol>:<p className="ops-empty">No matching events in the latest history.</p>}
     </section>}
     <dialog ref={dialogRef} className="ops-confirm ops-inventory-editor" aria-label={editing?.kind==="building"?"Edit building":"Edit room"} onCancel={()=>setEditing(null)} onClick={e=>{if(e.target===dialogRef.current)setEditing(null);}}>

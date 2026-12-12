@@ -113,8 +113,8 @@ AvailaRoom connects students, instructors, security personnel, and administrator
 | Role | Responsibilities |
 | --- | --- |
 | Student | Browse the campus map and room availability, request reservations, track decisions, cancel eligible future bookings, and propose early release. |
-| Instructor | Request academic bookings, view assigned class occurrences, confirm current sessions, and propose early release. |
-| Security | Inspect physical room conditions, flag safety issues, confirm vacancy and release, and verify relocation proposals. |
+| Instructor | Request academic bookings, view assigned class occurrences, confirm current sessions, and propose early release after Security acknowledges attendance. |
+| Security | Approve or reject pending requests, acknowledge classes, inspect physical room conditions, flag safety issues, confirm vacancy and release, and verify relocation proposals. |
 | Administrator | Manage building and room inventory, approve or reject reservations, publish academic schedules and announcements, clear resolved safety restrictions, coordinate relocations, and generate reports. |
 
 All roles receive scoped information and relevant notifications.
@@ -146,7 +146,7 @@ flowchart TD
 
 **Technology stack:** React 19, TypeScript, Vite, Tailwind CSS, GSAP, Supabase Auth, PostgreSQL, Supabase Realtime, Vercel, and GitHub Actions.
 
-The browser uses one authenticated Supabase client with a publishable key. The database enforces authorization independently of the interface through role checks, row-level security, and constraints. Realtime revision events trigger a fresh `operations_snapshot` request rather than distributing private reservation payloads. The [operations store](src/operations/store.ts) also refreshes periodically and after successful writes.
+The browser uses one authenticated Supabase client with a publishable key. The database enforces authorization independently of the interface through role checks, row-level security, and constraints. Realtime revision events trigger a fresh `dashboard_snapshot` request rather than distributing private reservation payloads. The [operations store](src/operations/store.ts) also refreshes periodically and after successful writes.
 
 ## AUTHENTICATION AND ACCESS
 
@@ -218,7 +218,7 @@ Availability checks use Asia/Manila time. Physical room observations expire afte
 flowchart TD
     R["Student or instructor selects room and time"] --> Q["Submit request"]
     Q --> P["Pending request"]
-    P --> A{"Administrator decision"}
+    P --> A{"Administrator or Security decision"}
     A -->|Reject| N["Rejected"]
     A -->|Approve| C{"Server checks permissions, versions, room and conflicts"}
     C -->|Blocked| P
@@ -227,6 +227,13 @@ flowchart TD
     B -->|Eligible future cancellation| K
     B -->|Booking period ends| E["Time slot ends"]
     B -->|Owner proposes release during active booking| L["Release requested"]
+    D["Administrator publishes class"] --> I["Instructor confirms active session"]
+    I --> H["Security verifies presence and acknowledges occupancy"]
+    H -->|Instructor proposes release| L
+    K --> T["History"]
+    N --> T
+    E --> T
+    F --> T
     L --> S{"Security verifies physical vacancy"}
     S -->|Confirmed| F["Remaining reserved interval released"]
     S -->|Not confirmed| L
@@ -234,9 +241,11 @@ flowchart TD
 
 </details>
 
+Students and instructors can find cancelled, rejected, released and completed bookings under **History** within the dashboard’s 30-day lookback. Security sees the requester role, course and purpose while reviewing pending requests. Completed reviews leave the queue. Room inspections remain available separately.
+
 Pending requests do not reserve a room. Approval is protected against conflicting bookings at the database level. Academic schedules use the same reservation ledger, while class confirmation does not certify physical occupancy. When a room is safety restricted, an administrator can propose an alternative assignment and security must verify it before the relocation is completed.
 
-The [operations gateway](src/operations/gateway.ts) routes changes to database functions, including `submit_room_request`, `set_reservation_status`, `propose_room_release`, `confirm_room_release`, and the academic and relocation functions.
+The [operations gateway](src/operations/gateway.ts) routes changes to database functions, including `review_room_request`, `acknowledge_class`, `submit_room_request`, `set_reservation_status`, `propose_room_release`, `confirm_room_release`, and the academic and relocation functions.
 
 ## LOCAL DEVELOPMENT
 

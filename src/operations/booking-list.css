@@ -1,0 +1,21 @@
+.booking-toolbar,.booking-switch{display:flex;align-items:center;gap:4px}
+.booking-toolbar{flex-wrap:wrap;justify-content:space-between;gap:12px}
+.booking-switch{padding:4px;background:var(--bg);border:1px solid var(--line);border-radius:28px}
+.booking-switch button{border-radius:24px;color:var(--muted);font-weight:700;font-size:14px;padding:0 16px;min-height:40px}
+.booking-switch button:hover{background:var(--line);color:var(--ink)}
+.booking-switch button[aria-pressed=true]{background:var(--brand-gradient);color:white;box-shadow:0 3px 9px #0b0b2c29}
+.booking-list,.booking-row{display:grid;grid-template-columns:minmax(0,1fr)}
+.booking-row{grid-template-rows:1fr}
+.booking-row>div{min-height:0;overflow:clip;padding:2px 2px 12px}
+.booking-row article{margin:0}
+.booking-row+.ops-empty{display:none}
+@media(max-width:520px){
+  .booking-switch,.booking-toolbar>.btn{width:100%}
+  .booking-switch button{flex:1;padding:0 3px;font-size:13px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .booking-row{animation:booking-arrive .2s ease-out both}
+  .booking-row[inert]{animation:booking-leave .27s ease both}
+  @keyframes booking-arrive{from{opacity:0;transform:translateY(5px)}}
+  @keyframes booking-leave{0%{opacity:1;grid-template-rows:1fr}55%{opacity:0;transform:translateY(-5px)}100%{opacity:0;grid-template-rows:0fr}}
+}

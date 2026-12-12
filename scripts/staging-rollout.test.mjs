@@ -97,7 +97,7 @@ test("session planning requires a secure baseline and rejects already-applied or
 import { dashboardPlan, assertDashboardAuthorization, assertDashboardCatalog, assertDashboardResult, assertDashboardCounts } from "./dashboard-upgrade.mjs";
 import { SESSION_BASELINE_VERSIONS, NOTICE_UPGRADE_FILE } from "./session-revocation-upgrade.mjs";
 test("dashboard scope plans only exact reviewed pending migrations, with safe partial-state recovery",()=>{
-  const all=migrationFiles(),digest=migrationFingerprint(files.slice(0,-1));
+  const all=migrationFiles().slice(0,-1),digest=migrationFingerprint(files.slice(0,-1));
   assert.deepEqual(dashboardPlan(all,SESSION_BASELINE_VERSIONS,digest),{phase:"before",pending:[SESSION_UPGRADE_FILE,NOTICE_UPGRADE_FILE]});
   const partial=[...SESSION_BASELINE_VERSIONS,SESSION_UPGRADE_FILE.split("_")[0]];
   assert.deepEqual(dashboardPlan(all,partial,digest),{phase:"session-applied",pending:[NOTICE_UPGRADE_FILE]});
@@ -131,7 +131,7 @@ test("dashboard checks require phase-appropriate session and private notificatio
     assert.throws(()=>assertDashboardCatalog(upgraded,{...final,...change},access,"after"));
   for(const change of [{anon_snapshot:true},{member_snapshot:false},{auth_trigger:false},{realtime_revision:false},{membership_write:true}])
     assert.throws(()=>assertDashboardCatalog(upgraded,final,{...access,...change},"after"));
-  const ledger=migrationFiles().map(f=>f.split("_")[0]);
+  const ledger=migrationFiles().slice(0,-1).map(f=>f.split("_")[0]);
   assert.doesNotThrow(()=>assertDashboardResult(ledger,counts,{...counts}));
   assert.throws(()=>assertDashboardResult(ledger.slice(0,-1),counts,counts));
   assert.throws(()=>assertDashboardCounts(counts,{...counts,notifications:39}));

@@ -37,6 +37,9 @@ export type Database = {
       set_building_map_position: { Args: MapPositionArgs; Returns: number };
       edit_building_inventory: { Args: BuildingEditArgs; Returns: number };
       edit_room_inventory: { Args: RoomEditArgs; Returns: number };
+      dashboard_snapshot: { Args: Record<PropertyKey,never>; Returns: Snapshot };
+      acknowledge_class: { Args: {p_task_id:string;p_expected_updated_at:string;p_room_version:number}; Returns:undefined };
+      review_room_request: { Args: {p_task_id:string;p_status:string;p_expected_updated_at:string}; Returns:string };
       operations_snapshot: { Args: Record<PropertyKey,never>; Returns: Snapshot };
       submit_room_request: { Args: RequestInput; Returns: string };
       set_reservation_status: { Args: {p_reservation_id:string;p_status:string;p_expected_updated_at:string}; Returns:string };

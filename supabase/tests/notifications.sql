@@ -54,7 +54,7 @@ select public.change_room_condition('aaaaaaaa-0000-0000-0000-000000000001','flag
 do $$
 declare snap jsonb:=public.operations_snapshot();
 begin
-  if jsonb_array_length(snap->'notifications')<>2 or jsonb_array_length(snap->'announcements')<>0
+  if jsonb_array_length(snap->'notifications')<>3 or jsonb_array_length(snap->'announcements')<>0
     or snap::text like '%Private course%' or snap::text like '%Private purpose%' then raise exception 'FAIL: staff scope'; end if;
   begin perform public.withdraw_announcement('20000000-0000-4000-8000-000000000001'); raise exception 'FAIL: security withdrawal'; exception when insufficient_privilege then null; end;
 end $$;

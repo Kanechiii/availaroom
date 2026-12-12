@@ -174,7 +174,7 @@ export class OperationsStore {
 
 function successMessage(command:Command):string {
   switch(command.kind){
-    case "submit":return "Reservation request submitted. Await administrator review.";
+    case "submit":return "Reservation request submitted for review.";
     case "decide":return command.status==="approved"?"Reservation approved.":command.status==="rejected"?"Reservation rejected.":"Reservation cancelled.";
     case "building":return "Building registered.";
     case "room":return "Room registered.";
@@ -182,6 +182,7 @@ function successMessage(command:Command):string {
     case "edit-room":return command.input.active?"Room details saved.":"Room archived.";
     case "condition":return command.action==="flag"?"Safety restriction recorded.":command.action==="clear"?"Safety restriction cleared.":"Room observation recorded.";
     case "propose":return "Early release proposed. Await Security confirmation.";
+    case "acknowledge":return "Class acknowledged.";
     case "confirm":return "Room release confirmed.";
     case "map-position":return command.verified?"Campus map position saved.":"Campus map position removed.";
     case "publish-academic":return "Class occurrences published.";

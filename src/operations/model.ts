@@ -10,7 +10,7 @@ export type ConditionState = "unknown"|"vacant"|"occupied"|"restricted";
 export type RoomCondition = {room_id:string; state:ConditionState; observed_at:string|null; restriction_reason:string|null; version:number; updated_at:string};
 export type ReservationStatus = "pending"|"approved"|"rejected"|"cancelled";
 export type Slot = {room_id:string; starts_at:string; ends_at:string};
-export type Task = Slot & {id:string; status:ReservationStatus; updated_at:string; release_requested_at:string|null; released_at:string|null};
+export type Task = Slot & {requester?:AppRole; course?:string; purpose?:string; workflow?:"review"|"acknowledge"|"release"; acknowledged_at?:string|null;id:string; status:ReservationStatus; updated_at:string; release_requested_at:string|null; released_at:string|null};
 export type Reservation = Task & {course:string; purpose:string;original_room_id?:string|null;room_assigned_from?:string|null;academic_series_id?:string|null;academic_occurrence_no?:number|null;academic_section?:string|null;academic_confirmed_at?:string|null;academic_instructor_id?:string|null};
 export type AcademicInstructor={id:string;display_name:string;email:string};
 export type InventoryAction = "building_edit"|"room_edit"|"room_deactivate"|"room_reactivate"|"building_map_pin"|"building_map_clear"|"flag"|"clear";
@@ -21,7 +21,7 @@ export type NoticeAudience="all"|AppRole;
 export type NotificationRecord={id:string;kind:NoticeKind;title:string;body:string;room_id:string|null;important:boolean;created_at:string;expires_at:string;read_at:string|null};
 export type AnnouncementRecord=Pick<NotificationRecord,"id"|"title"|"body"|"important"|"created_at"|"expires_at">&{audience:NoticeAudience;withdrawn_at:string|null};
 export type AnnouncementInput={p_id:string;p_audience:NoticeAudience;p_title:string;p_body:string;p_important:boolean;p_days:number};
-export type Snapshot = {server_time:string; revision:number; buildings:Building[]; rooms:Room[]; conditions:RoomCondition[]; reservations:Reservation[]; busy:Slot[]; tasks:Task[]; inventory_history?:InventoryEvent[];academic_instructors?:AcademicInstructor[];relocations?:Relocation[];notifications?:NotificationRecord[];announcements?:AnnouncementRecord[]};
+export type Snapshot = {reviewQueue?:boolean;server_time:string; revision:number; buildings:Building[]; rooms:Room[]; conditions:RoomCondition[]; reservations:Reservation[]; busy:Slot[]; tasks:Task[]; inventory_history?:InventoryEvent[];academic_instructors?:AcademicInstructor[];relocations?:Relocation[];notifications?:NotificationRecord[];announcements?:AnnouncementRecord[]};
 export type RequestInput = {p_room_id:string; p_request_key:string; p_starts_at:string; p_ends_at:string; p_course:string; p_purpose:string};
 export type BuildingInput = Pick<Building,"campus_name"|"code"|"name">;
 export type RoomInput = Pick<Room,"building_id"|"code"|"name"|"floor"|"capacity">;
@@ -34,9 +34,10 @@ export type RelocationProposalInput={p_proposal_id:string;p_reservation_id:strin
 export type RelocationConfirmationInput={p_proposal_id:string;p_source_version:number;p_destination_version:number;p_attested:boolean;p_active_source_cleared:boolean};
 export type Command =
   | {kind:"submit"; input:RequestInput}
-  | {kind:"decide"; id:string; status:Exclude<ReservationStatus,"pending">; version:string}
+  | {kind:"decide"; securityReview?:boolean; id:string; status:Exclude<ReservationStatus,"pending">; version:string}
   | {kind:"condition"; roomId:string; action:"vacant"|"occupied"|"flag"|"clear"; version:number; reason?:string}
   | {kind:"propose"; id:string; version:string}
+  | {kind:"acknowledge";id:string;version:string;roomVersion:number}
   | {kind:"confirm"; id:string; version:string; roomVersion:number}
   | {kind:"building"; input:BuildingInput}
   | {kind:"room"; input:RoomInput}

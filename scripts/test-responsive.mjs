@@ -895,7 +895,8 @@ try{
             });
             assert(paneLayout, "Plan and room cards fit the layout");
             await click(".ops-floor-plan .fp-room");
-            assert(await execute(() => document.activeElement.id.startsWith("map-room-")), "Plan opens the operational room card");
+            // The plan transfers focus on the next animation frame after React renders the card.
+            await waitFor(() => execute(() => document.activeElement.id.startsWith("map-room-") && document.activeElement.getAttribute("aria-expanded")==="true"), "Plan opens the operational room card", 3000);
             assert(await hasOpsText(".ops-plan-room[data-expanded=true]", "Fixture room for "+p.code),"Expanded card shows live room name");
             await click(".ops-room-close");
             assert.equal(await present(".ops-plan-room[data-expanded=true]"),false,"Collapse keeps plan open");

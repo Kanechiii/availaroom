@@ -190,12 +190,14 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
         {booking.academic_series_id&&<p>{booking.academic_section} · {assigned?.display_name??"Instructor unavailable"}</p>}
         <details className="ops-facts">
           <summary>Booking details</summary>
-          {room&&<p>{room.name} · {location(s,room)}</p>}
-          {booking.course&&booking.purpose&&<p>{booking.purpose}</p>}
-          {booking.academic_occurrence_no&&<p>Class {booking.academic_occurrence_no}</p>}
-          {assigned?.email&&<p>{assigned.email}</p>}
-          {booking.academic_confirmed_at&&<p>Confirmed {formatCampusTime(booking.academic_confirmed_at)} PHT</p>}
-          {r.release_requested_at&&<p>Release requested {formatCampusTime(r.release_requested_at)} PHT</p>}
+          <dl className="ops-booking-details">
+            {room&&<div><dt>Location</dt><dd>{room.name} · {location(s,room)}</dd></div>}
+            {booking.course&&booking.purpose&&<div><dt>{booking.academic_series_id?"Course details":"Purpose"}</dt><dd>{booking.purpose}</dd></div>}
+            {booking.academic_occurrence_no&&<div><dt>Session</dt><dd>Class {booking.academic_occurrence_no}</dd></div>}
+            {assigned?.email&&<div><dt>Instructor email</dt><dd>{assigned.email}</dd></div>}
+            {booking.academic_confirmed_at&&<div><dt>Confirmed</dt><dd>{formatCampusTime(booking.academic_confirmed_at)} PHT</dd></div>}
+            {r.release_requested_at&&<div><dt>Release requested</dt><dd>{formatCampusTime(r.release_requested_at)} PHT</dd></div>}
+          </dl>
         </details>
       </div>:classCard&&booking?<><div className="ops-class-top"><Pill kind={statusKind(label)}>{label}</Pill><time dateTime={r.starts_at}>{booking.academic_occurrence_no ? "Class "+booking.academic_occurrence_no+" · " : ""}{timeRange(r)} PHT</time></div>
         <h3 className="ops-class-title">{booking.course||"Scheduled class"}<span>{locatedRoom?.code ?? roomName(s,r.room_id)}{roomBuilding?" · "+roomBuilding.name:""}{booking.academic_section?" · "+booking.academic_section:""}{locatedRoom?" · "+floorLabel(locatedRoom.floor):""}</span></h3>
@@ -267,14 +269,14 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
         <label>Room<select required disabled={state.busy} value={draft.room} onChange={e=>updateDraft("room",e.target.value)}><option value="">Select room</option>{activeRooms.map(r=><option key={r.id} value={r.id} disabled={s.conditions.some(c=>c.room_id===r.id&&c.state==="restricted")}>{r.code} · {r.name} · {s.buildings.find(b=>b.id===r.building_id)?.name}</option>)}</select></label>
         <div className="ops-two"><label>Start date and time<input type="datetime-local" required disabled={state.busy} value={draft.start} onChange={e=>updateDraft("start",e.target.value)}/></label><label>End date and time<input type="datetime-local" required disabled={state.busy} value={draft.end} onChange={e=>updateDraft("end",e.target.value)}/></label></div>
         <label>Course (optional)<input maxLength={120} disabled={state.busy} value={draft.course} onChange={e=>updateDraft("course",e.target.value)}/></label>
-        <label>Purpose<textarea required maxLength={500} rows={3} disabled={state.busy} value={draft.purpose} onChange={e=>updateDraft("purpose",e.target.value)}/></label>
+        <label>Purpose<textarea required maxLength={500} rows={2} disabled={state.busy} value={draft.purpose} onChange={e=>updateDraft("purpose",e.target.value)}/></label>
         {formError&&<p className="ops-reason" role="alert">{formError}</p>}
         {!formError&&requestAvailability&&requestAvailability!=="clear"&&<p className="ops-reason ops-request-preview" role="status">{requestAvailability==="conflict"?"This room is booked at that time. Choose another time.":requestAvailability==="restricted"?"This room is restricted. Choose another room.":"Availability cannot be verified. Refresh before booking."}</p>}
         {!fresh&&<p role="alert">Room data is unavailable. Reconnect or close and refresh.</p>}
         {writeFeedback}
         <div className="ops-booking-actions">
           <button type="button" className="btn btn-ghost" onClick={closeBooking} disabled={state.busy}>Cancel</button>
-          <button className="btn btn-primary ops-action" type="submit" disabled={disable||!activeRooms.length}>{state.busy?"Submitting…":"Submit reservation request"}</button>
+          <button className="btn btn-primary ops-action" type="submit" aria-label="Submit reservation request" disabled={disable||!activeRooms.length}>{state.busy?"Submitting…":"Submit request"}</button>
         </div>
       </form>
     </dialog>}

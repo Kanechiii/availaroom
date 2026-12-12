@@ -19,8 +19,8 @@ test("reject unrelated project, transaction pooler, URL overrides and incomplete
   assert.throws(()=>validateTarget(direct,staging,staging,"/tmp/cert"));
   assert.throws(()=>validateTarget(direct,staging,"bad","/tmp/cert"));
 });
-import { SESSION_UPGRADE_FILE, sessionBaselineFiles, assertSessionSource, assertSessionLedger, assertSessionCatalog } from "./session-revocation-upgrade.mjs";
-const source=migrationFiles(),files=sessionBaselineFiles(source), versions=files.map(f=>f.split("_")[0]);
+import { sessionSourceFiles, SESSION_UPGRADE_FILE, sessionBaselineFiles, assertSessionSource, assertSessionLedger, assertSessionCatalog } from "./session-revocation-upgrade.mjs";
+const source=sessionSourceFiles(migrationFiles()),files=sessionBaselineFiles(source), versions=files.map(f=>f.split("_")[0]);
 test("require exact dry-run filenames and order",()=>{
   const output="Would push these migrations:\n"+files.map(f=>" • "+f).join("\n");
   assert.doesNotThrow(()=>assertPlan(output,files));

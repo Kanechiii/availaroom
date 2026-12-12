@@ -5,7 +5,7 @@ import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {assertPlan,migrationFiles,migrationFingerprint} from "./staging-rollout.mjs";
 import {assertInventorySource,assertInventoryLedger,assertInventoryState,inventoryStateSql,INVENTORY_UPGRADE_FILE} from "./inventory-policy-upgrade.mjs";
-import {sessionBaselineFiles} from "./session-revocation-upgrade.mjs";
+import { sessionSourceFiles,sessionBaselineFiles} from "./session-revocation-upgrade.mjs";
 if(process.env.AVAILAROOM_DISPOSABLE_E2E!=="1")throw new Error("Disposable E2E opt-in required.");
 const work=realpathSync(process.argv[2]),status=JSON.parse(readFileSync(process.argv[3],"utf8"));
 const url=new URL((status.env??status).DB_URL);
@@ -19,7 +19,7 @@ const run=(bin,args,label)=>{
 const sql=query=>JSON.parse(run("psql",["-X","-w","-qAt","-v","ON_ERROR_STOP=1","--dbname",url.href,"-c",query],"catalog query"));
 const ledger=()=>sql("select coalesce(json_agg(version order by version),'[]'::json) from supabase_migrations.schema_migrations");
 const verify=phase=>{assertInventoryLedger(ledger(),phase);assertInventoryState(sql(inventoryStateSql),phase);};
-const files=sessionBaselineFiles(migrationFiles()),pending=assertInventorySource(files,migrationFingerprint(files.slice(0,-1)));
+const files=sessionBaselineFiles(sessionSourceFiles(migrationFiles())),pending=assertInventorySource(files,migrationFingerprint(files.slice(0,-1)));
 verify("before");
 copyFileSync(fileURLToPath(new URL("../supabase/migrations/"+INVENTORY_UPGRADE_FILE,import.meta.url)),join(work,"supabase","migrations",INVENTORY_UPGRADE_FILE));
 assertPlan(run("supabase",["db","push","--local","--dry-run"],"inventory dry run"),pending);

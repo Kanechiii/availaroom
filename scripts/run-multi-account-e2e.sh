@@ -55,7 +55,7 @@ fi
 # First replay the exact already-deployed baseline; then exercise the upgrade separately.
 for migration in "$repo_dir"/supabase/migrations/*.sql; do
   case "$(basename "$migration")" in
-    20261209172929_consolidate_inventory_read_policies.sql|20261211054459_require_live_totp_session.sql) continue ;;
+    20261209172929_consolidate_inventory_read_policies.sql|20261211054459_require_live_totp_session.sql|20261212004156_exclude_notification_actor.sql) continue ;;
   esac
   cp "$migration" "$work/supabase/migrations/"
 done
@@ -69,8 +69,8 @@ import {pathToFileURL} from "node:url";
 import {join} from "node:path";
 const {assertPlan,migrationFiles,migrationFingerprint}=await import(pathToFileURL(join(process.argv[2],"scripts/staging-rollout.mjs")));
 const {assertInventorySource,INVENTORY_UPGRADE_FILE}=await import(pathToFileURL(join(process.argv[2],"scripts/inventory-policy-upgrade.mjs")));
-const {sessionBaselineFiles}=await import(pathToFileURL(join(process.argv[2],"scripts/session-revocation-upgrade.mjs")));
-const files=sessionBaselineFiles(migrationFiles());assertInventorySource(files,migrationFingerprint(files.slice(0,-1)));
+const { sessionSourceFiles,sessionBaselineFiles}=await import(pathToFileURL(join(process.argv[2],"scripts/session-revocation-upgrade.mjs")));
+const files=sessionBaselineFiles(sessionSourceFiles(migrationFiles()));assertInventorySource(files,migrationFingerprint(files.slice(0,-1)));
 assertPlan(readFileSync(process.argv[3],"utf8"),files.filter(f=>f!==INVENTORY_UPGRADE_FILE));
 console.log("PASS CLI dry-run filenames and ordering.");
 JS
@@ -95,7 +95,7 @@ if(r.status!==0||r.error)throw new Error("Disposable migration ledger query fail
 const {compareHistory,readMigrationVersions}=await import(pathToFileURL(join(process.argv[2],"scripts/check-migration-history.mjs")));
 const {assertSessionLedger}=await import(pathToFileURL(join(process.argv[2],"scripts/session-revocation-upgrade.mjs")));
 assertSessionLedger(JSON.parse(r.stdout),"before");
-if(compareHistory(readMigrationVersions().slice(0,-1),JSON.parse(r.stdout)).status!=="matched")throw new Error("Disposable migration ledger differs from reviewed pre-upgrade source");
+if(compareHistory(readMigrationVersions().slice(0,-2),JSON.parse(r.stdout)).status!=="matched")throw new Error("Disposable migration ledger differs from reviewed pre-upgrade source");
 console.log("PASS CLI push preserved every reviewed pre-upgrade migration version.");
 JS
 case "${1:-api}" in

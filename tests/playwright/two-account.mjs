@@ -38,6 +38,11 @@ async function ready(p,role){
   await p.locator('.workspace[data-screen="'+role+'"] .ops-workspace').waitFor({state:"visible",timeout:40000});
   await p.locator('.ops-sync[data-status="live"], .ops-sync[data-status="polling"]').waitFor({state:"visible",timeout:40000});
 }
+async function inbox(p){
+  await p.locator(".notif-trigger").click();
+  await p.locator(".notif-open-inbox").click();
+  await p.locator(".ops-notice-list").first().waitFor();
+}
 async function nav(p,label){await p.locator("#dashboard-sidebar nav").getByRole("button",{name:label,exact:false}).click();}
 async function confirm(p,button){
   await button.click();
@@ -210,14 +215,19 @@ async function main(){
   await nav(b,"Reports and analytics");await b.locator("[data-report-generate]").click();
   await b.locator(".ops-report-kpis").waitFor({state:"visible"});
   await waitFor(()=>b.locator("[data-report-export]").isEnabled(),"Report export not enabled");
-  await nav(b,"Notifications");
+  await inbox(b);
+  await see(b,".ops-notice","Reservation requested");
+  check(await b.locator(".ops-notice").filter({hasText:"Reservation approved"}).count()===0,"Admin received own approval");
   await b.locator("[data-announcement-audience]").selectOption("student");
   await b.locator("[data-announcement-title]").fill("Playwright notice");
   await b.locator("[data-announcement-body]").fill("Fictional student audience");
   await b.locator("[data-announcement-verify]").check();
   await b.getByRole("button",{name:"Publish announcement",exact:true}).click();
   await see(b,".ops-announcement","Playwright notice");
-  await nav(a,"Notifications");await see(a,".ops-record","Playwright notice");
+  await inbox(a);
+  check(await a.locator(".ops-notice").filter({hasText:"Reservation requested"}).count()===0,"Owner received own submission");
+  await see(a,".ops-notice","Reservation approved");
+  await see(a,".ops-record","Playwright notice");
   console.log("PASS R1 aggregate report and targeted announcement");
   stage="round 2: rotate B to security and verify redacted queue";
   await logOut(b);await rotate(B,"security");await logIn(b,B,"security");

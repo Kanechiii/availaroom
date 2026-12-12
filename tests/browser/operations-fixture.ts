@@ -13,10 +13,10 @@ const baseTime=()=>new Date().toISOString();
 const instructorId="22222222-2222-2222-2222-222222222222";
 const error=(code:string,message:string):never=>{throw {code,message}};
 export function createFixtureOperations(role:AppRole,caseId:string):OperationsGateway{
-  const key="availaroom-test-operations-"+caseId+(caseId==="ui-refinement"?"-v3":"");
+  const key="availaroom-test-operations-"+caseId+(caseId==="ui-refinement"?"-v4":"");
   const start=()=>new Date(Date.now()-60_000).toISOString();
   const end=()=>new Date(Date.now()+3600000).toISOString();
-  type FixtureNotice=NotificationRecord & {audience:NoticeAudience|"staff";withdrawn_at:string|null};
+  type FixtureNotice=NotificationRecord & {actor?:AppRole;audience:NoticeAudience|"staff";withdrawn_at:string|null};
   type StoredSnapshot=Snapshot & {owners:Record<string,AppRole>;noticeRecords:FixtureNotice[];receipts:Partial<Record<AppRole,Record<string,string>>>};
   const seed:StoredSnapshot={server_time:baseTime(),revision:1,noticeRecords:[],receipts:{},owners:caseId==="release"?{"11111111-0000-0000-0000-000000000001":"instructor"}:{},
     buildings:[{id:building,campus_name:"Fixture campus",code:"TEST",name:"Fixture building",active:true,created_at:baseTime(),inventory_version:0}],
@@ -136,7 +136,7 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
     s.owners[r.id]===role&&(!r.academic_instructor_id||r.academic_instructor_id===instructorId);
   const scope=(stored:StoredSnapshot):Snapshot=>{
     const {owners,noticeRecords,receipts,...s}=stored;
-    s.notifications=(noticeRecords??[]).filter(n=>!n.withdrawn_at&&Date.parse(n.expires_at)>Date.now()&&(n.audience==="all"||n.audience===role||n.audience==="staff"&&(role==="admin"||role==="security"))).map(({audience:_a,withdrawn_at:_w,...n})=>({...n,read_at:receipts?.[role]?.[n.id]??null})).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,100);
+    s.notifications=(noticeRecords??[]).filter(n=>n.actor!==role&&!n.withdrawn_at&&Date.parse(n.expires_at)>Date.now()&&(n.audience==="all"||n.audience===role||n.audience==="staff"&&(role==="admin"||role==="security"))).map(({actor:_actor,audience:_a,withdrawn_at:_w,...n})=>({...n,read_at:receipts?.[role]?.[n.id]??null})).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,100);
     s.announcements=role==="admin"?(noticeRecords??[]).filter(n=>n.kind==="announcement").sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)||a.id.localeCompare(b.id)).slice(0,100).map(n=>({id:n.id,title:n.title,body:n.body,audience:n.audience as NoticeAudience,important:n.important,created_at:n.created_at,expires_at:n.expires_at,withdrawn_at:n.withdrawn_at})):[];
     s.server_time=baseTime();
     s.tasks=(role==="security"||role==="admin")?s.reservations.map(r=>({id:"task-"+r.id,room_id:r.room_id,starts_at:r.starts_at,ends_at:r.ends_at,status:r.status,updated_at:r.updated_at,release_requested_at:r.release_requested_at,released_at:r.released_at})):[];
@@ -181,7 +181,13 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
       const stamp=baseTime();
       const owner=role==="student"||role==="instructor";
       const addNotice=(audience:FixtureNotice["audience"],kind:NotificationRecord["kind"],title:string,roomId:string|null,body:string,important=false)=>{
-        s.noticeRecords.push({id:crypto.randomUUID(),audience,kind,title,body,room_id:roomId,important,created_at:stamp,expires_at:new Date(Date.now()+30*86400000).toISOString(),read_at:null,withdrawn_at:null});
+        s.noticeRecords.push({actor:role,id:crypto.randomUUID(),audience,kind,title,body,room_id:roomId,important,created_at:stamp,expires_at:new Date(Date.now()+30*86400000).toISOString(),read_at:null,withdrawn_at:null});
+      };
+      const relocationNotice=(bookingId:string|null,destination:string,title:string)=>{
+        const record=s.reservations.find(r=>r.id===bookingId);
+        const body="Review the room assignment and relocation status.";
+        addNotice("staff","relocation",title,destination,body,true);
+        if(record&&(!record.academic_instructor_id||record.academic_instructor_id===instructorId))addNotice(s.owners[record.id],"relocation",title,destination,body,true);
       };
       if(c.kind==="read-notifications"){
         const visible=scope(structuredClone(s)).notifications??[];
@@ -190,7 +196,7 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
       }else if(c.kind==="publish-announcement"){
         if(role!=="admin")error("42501","OPERATIONS_FORBIDDEN");
         const i=c.input;if(s.noticeRecords.some(n=>n.id===i.p_id))return;
-        s.noticeRecords.push({id:i.p_id,kind:"announcement",audience:i.p_audience,title:i.p_title,body:i.p_body,room_id:null,important:i.p_important,created_at:stamp,expires_at:new Date(Date.now()+i.p_days*86400000).toISOString(),read_at:null,withdrawn_at:null});
+        s.noticeRecords.push({actor:role,id:i.p_id,kind:"announcement",audience:i.p_audience,title:i.p_title,body:i.p_body,room_id:null,important:i.p_important,created_at:stamp,expires_at:new Date(Date.now()+i.p_days*86400000).toISOString(),read_at:null,withdrawn_at:null});
       }else if(c.kind==="withdraw-announcement"){
         if(role!=="admin")error("42501","OPERATIONS_FORBIDDEN");
         const n=s.noticeRecords.find(n=>n.id===c.id&&n.kind==="announcement");
@@ -202,7 +208,6 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
         s.owners[c.input.p_request_key]=role;
         if(s.conditions.find(x=>x.room_id===c.input.p_room_id)?.state==="restricted")error("23514","ROOM_RESTRICTED");
         s.reservations.push({id:c.input.p_request_key,room_id:c.input.p_room_id,starts_at:c.input.p_starts_at,ends_at:c.input.p_ends_at,status:"pending",updated_at:stamp,release_requested_at:null,released_at:null,course:c.input.p_course,purpose:c.input.p_purpose});
-        addNotice(role,"reservation","Reservation requested",c.input.p_room_id,"A room request was submitted for administrator review.");
         addNotice("admin","reservation","Reservation requested",c.input.p_room_id,"A room request was submitted for administrator review.");
       }else if(c.kind==="propose-relocation"){
         if(role!=="admin")error("42501","OPERATIONS_FORBIDDEN");
@@ -212,6 +217,7 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
         if(!r||r.updated_at!==i.p_expected_updated_at||!i.p_verified||!relocationEligible(snap,r,Date.now()))error("23514","RELOCATION_NOT_ELIGIBLE");
         if(relocationDestinationIssue(snap,r!.room_id,i.p_destination_room_id,r!.starts_at,r!.ends_at,Date.now()))error("23514","RELOCATION_DESTINATION_UNSUITABLE");
         s.relocations!.unshift({id:i.p_proposal_id,reservation_id:r!.id,source_room_id:r!.room_id,destination_room_id:i.p_destination_room_id,restriction_reason:s.conditions.find(x=>x.room_id===r!.room_id)!.restriction_reason!,starts_at:r!.starts_at,ends_at:r!.ends_at,created_at:stamp,status:"pending",decided_at:null,current_booking:true});
+        relocationNotice(r!.id,i.p_destination_room_id,"Relocation proposed");
       }else if(c.kind==="confirm-relocation"){
         if(role!=="security")error("42501","OPERATIONS_FORBIDDEN");
         const i=c.input,x=s.relocations!.find(x=>x.id===i.p_proposal_id);
@@ -221,11 +227,13 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
         if(relocationVerificationIssue(scope(structuredClone(s)),x!,Date.now())||(Date.parse(x!.starts_at)<=Date.now()&&!i.p_active_source_cleared))error("23514","RELOCATION_ACTIVE_VERIFICATION_REQUIRED");
         const r=s.reservations.find(r=>r.id===x!.reservation_id)!;
         r.original_room_id=r.original_room_id??r.room_id;r.room_id=x!.destination_room_id;r.room_assigned_from=new Date(Math.max(Date.parse(r.starts_at),Date.parse(stamp))).toISOString();r.updated_at=stamp;
+        relocationNotice(x!.reservation_id,x!.destination_room_id,"Relocation confirmed");
         x!.status="completed";x!.decided_at=stamp;x!.current_booking=false;
       }else if(c.kind==="withdraw-relocation"){
         if(role!=="admin")error("42501","OPERATIONS_FORBIDDEN");
         const x=s.relocations!.find(x=>x.id===c.id);
         if(!x||x.status!=="pending")error("23514","RELOCATION_NOT_ELIGIBLE");
+        relocationNotice(x!.reservation_id,x!.destination_room_id,"Relocation withdrawn");
         x!.status="withdrawn";x!.decided_at=stamp;x!.current_booking=false;
       }else if(c.kind==="publish-academic"){
         if(role!=="admin")error("42501","OPERATIONS_FORBIDDEN");
@@ -241,13 +249,18 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
           s.owners[id]="instructor";
         }
         if(input.p_instructor_id===instructorId)addNotice("instructor","academic","Class scheduled",input.p_room_id,input.p_course+" · "+input.p_section);
-        addNotice("admin","academic","Schedule published",input.p_room_id,input.p_course+" · "+input.p_section);
+        addNotice("staff","academic","Class scheduled",input.p_room_id,"An academic class was scheduled.");
       }else if(c.kind==="condition"){
         if((role!=="security"||c.action==="clear")&&(role!=="admin"||c.action!=="clear"))error("42501","OPERATIONS_FORBIDDEN");
         const item=s.conditions.find(x=>x.room_id===c.roomId);
         if(!item||item.version!==c.version)error("PT409","STALE_ROOM");
         item!.state=c.action==="flag"?"restricted":c.action==="clear"?"unknown":c.action;
         item!.restriction_reason=c.action==="flag"?c.reason??null:null;item!.observed_at=c.action==="clear"?null:stamp;item!.version++;item!.updated_at=stamp;
+        if(c.action==="flag"||c.action==="clear"){
+          const title=c.action==="flag"?"Room safety restriction":"Restriction cleared";
+          const recipients=new Set(s.reservations.filter(r=>r.room_id===c.roomId&&r.status==="approved"&&Date.parse(r.ends_at)>Date.now()&&(!r.academic_instructor_id||r.academic_instructor_id===instructorId)).map(r=>s.owners[r.id]));
+          for(const audience of ["staff" as const,...recipients])addNotice(audience,"safety",title,c.roomId,"Check the room status before your visit.",c.action==="flag");
+        }
         if(c.action==="flag"||c.action==="clear")s.inventory_history!.unshift({id:crypto.randomUUID(),room_id:c.roomId,building_id:s.rooms.find(r=>r.id===c.roomId)?.building_id??null,action:c.action,reason:c.reason??null,occurred_at:stamp});
       }else if(c.kind==="building"||c.kind==="room"){
         if(role!=="admin")error("42501","OPERATIONS_FORBIDDEN");
@@ -304,6 +317,7 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
           if(role!=="security")error("42501","OPERATIONS_FORBIDDEN");
           const item=s.conditions.find(x=>x.room_id===r!.room_id);
           if(!item||item.version!==c.roomVersion)error("PT409","STALE_ROOM");
+          addNotice("staff","release","Room released",r!.room_id,"Security confirmed release.");
           if(!r!.academic_instructor_id||r!.academic_instructor_id===instructorId)addNotice(s.owners[r!.id],"release","Room released",r!.room_id,"Security confirmed the room is vacant.");
           r!.status="cancelled";r!.released_at=stamp;item!.state="vacant";item!.observed_at=stamp;item!.version++;item!.updated_at=stamp;
         }

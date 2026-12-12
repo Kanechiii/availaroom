@@ -1,6 +1,13 @@
 import { BASELINE_VERSIONS, INVENTORY_UPGRADE_FILE, assertInventorySource } from "./inventory-policy-upgrade.mjs";
 export const SESSION_UPGRADE_FILE="20261211054459_require_live_totp_session.sql";
 export const SESSION_BASELINE_VERSIONS=Object.freeze([...BASELINE_VERSIONS,INVENTORY_UPGRADE_FILE.split("_")[0]]);
+export const NOTICE_UPGRADE_FILE="20261212004156_exclude_notification_actor.sql";
+export function sessionSourceFiles(files){
+  if(files.at(-1)!==NOTICE_UPGRADE_FILE)throw new Error("Expected reviewed notification migration.");
+  const source=files.slice(0,-1);
+  sessionBaselineFiles(source);
+  return source;
+}
 export function sessionBaselineFiles(files){
   const expected=[...SESSION_BASELINE_VERSIONS,SESSION_UPGRADE_FILE.split("_")[0]];
   if(!Array.isArray(files)||files.at(-1)!==SESSION_UPGRADE_FILE||

@@ -2319,6 +2319,7 @@ function AppShell({
   notifications,
   notificationTitle = "Notifications",
   notificationState = "ready",
+  onOpenInbox,
   notificationActionLabel = "Open details",
   resetOnNavigation = false,
   onMarkNotificationRead,
@@ -2336,6 +2337,7 @@ function AppShell({
   notifications?: SecurityNotification[];
   notificationTitle?: string;
   notificationState?: "loading" | "unavailable" | "ready";
+  onOpenInbox?: () => void;
   notificationActionLabel?: string;
   resetOnNavigation?: boolean;
   onMarkNotificationRead?: (id: string) => void;
@@ -2733,6 +2735,11 @@ function AppShell({
                 {notificationState==="ready"?"Unread ("+unreadCount+")":"Unread"}
               </button>
             </div>
+            {onOpenInbox && <button className="notif-open-inbox" type="button" onClick={()=>{
+              setNotifOpen(false);
+              onOpenInbox();
+              focusMain();
+            }}>Open inbox</button>}
             <div className="notif-panel-list">
               {notificationState==="loading"?<InboxSkeleton/>:notificationState==="unavailable"?<div className="notif-empty">Notifications are unavailable. Refresh campus records.</div>:visibleNotifs.length === 0 ? (
                 <div className="notif-empty">No notifications in this view.</div>
@@ -7922,13 +7929,11 @@ function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)
     {id:"map",icon:"map",label:"Campus map"},
     ...(role==="instructor"?[{id:"academic",icon:"calendar" as const,label:"My class schedule"}]:[]),
     {id:"relocations",icon:"warning",label:"My room relocations",badge:snapshot?.relocations?.filter(r=>r.status==="pending").length},
-    {id:"notifications",icon:"bell",label:"Notifications",badge:unreadIds(notices).length},
   ]:role==="security"?[
     {id:"queue",icon:"shield",label:"Verification queue",badge:snapshot?.tasks.filter(t=>t.release_requested_at&&!t.released_at&&t.status==="approved").length},
     {id:"directory",icon:"building",label:"Room inspections"},
     {id:"map",icon:"map",label:"Campus map"},
     {id:"relocations",icon:"warning",label:"Relocation verification",badge:snapshot?.relocations?.filter(r=>r.status==="pending").length},
-    {id:"notifications",icon:"bell",label:"Notifications",badge:unreadIds(notices).length},
   ]:[
     {id:"reviews",icon:"list",label:"Reservation review",badge:snapshot?.reservations.filter(r=>r.status==="pending").length},
     {id:"directory",icon:"building",label:"Campus Directory"},
@@ -7937,16 +7942,16 @@ function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)
     {id:"map",icon:"map",label:"Campus map"},
     {id:"academic",icon:"calendar",label:"Academic schedules"},
     {id:"relocations",icon:"warning",label:"Room relocation",badge:snapshot?.relocations?.filter(r=>r.status==="pending").length},
-    {id:"notifications",icon:"bell",label:"Notifications",badge:unreadIds(notices).length},
     {id:"reports",icon:"chart",label:"Reports and analytics"},
   ];
   return <AppShell role={role} go={go} dark={dark} toggleTheme={toggleTheme} activeNav={nav} onNav={navigate} navItems={navItems} resetOnNavigation
     notifications={notifications} notificationTitle="Notifications"
     notificationState={!snapshot&&live.state.status==="connecting"&&!live.state.failure?"loading":snapshot?.notifications===undefined?"unavailable":"ready"}
+    onOpenInbox={()=>setNav("notifications")}
     notificationActionLabel="View records" onOpenNotificationQueue={item=>{const n=notices.find(x=>x.id===item.id);setNav(n?noticeDestination(n,role):"notifications");}}
     onMarkNotificationRead={live.writable?id=>{if(notices.some(n=>n.id===id&&n.read_at===null))void live.store.mutate({kind:"read-notifications",ids:[id]});}:undefined}
     onMarkAllNotificationsRead={live.writable?()=>{const ids=unreadIds(notices);if(ids.length)void live.store.mutate({kind:"read-notifications",ids});}:undefined}>
-    <OperationsContent BuildingView={LiveBuildingView} role={role} nav={nav} pageTitle={navItems.find(item=>item.id===nav)?.label??"Campus operations"} onNav={navigate} requestOpen={requestOpen} setRequestOpen={setRequestOpen} {...live}/>
+    <OperationsContent BuildingView={LiveBuildingView} role={role} nav={nav} pageTitle={nav==="notifications"?"Notifications":navItems.find(item=>item.id===nav)?.label??"Campus operations"} onNav={navigate} requestOpen={requestOpen} setRequestOpen={setRequestOpen} {...live}/>
   </AppShell>;
 }
 

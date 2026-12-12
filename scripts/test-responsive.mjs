@@ -444,6 +444,14 @@ try{
   assert(await hasOpsText(selectedLab,"Available"),"Pending requests do not block the time slot");
   await click(selectedLab+" .ops-plan-reserve");
   await waitFor(()=>visible(".ops-booking[open]"),"Floor plan opens booking dialog");
+  for(const [width,height] of [[1024,568],[390,650],[320,568]]){
+    await setViewport(width,height);
+    assert(await execute(()=>{
+      const dialog=document.querySelector(".ops-booking");
+      return dialog.scrollHeight<=dialog.clientHeight+1&&dialog.scrollWidth<=dialog.clientWidth+1&&dialog.querySelector("button[type=submit]").getBoundingClientRect().bottom<=innerHeight;
+    }),"Request fits without scrolling at "+width);
+  }
+  await setViewport(1440,900);
   assert(await execute(()=>document.querySelector(".ops-booking select").selectedOptions[0].textContent.includes("LAB 103")),"Correct plan room selected");
   await click(".ops-booking [aria-label='Close request']");
   await waitFor(()=>visible(selectedLab+" .ops-plan-reserve"),"Plan selection preserved");
@@ -921,15 +929,21 @@ try{
     card.querySelector("time")?.textContent.startsWith("Class 1 ·")
   )), "Relocation preserves the section and occurrence on the reassigned class card");
   console.log("PASS emergency relocation proposal, role privacy, active verification, atomic assignment fixture and owner history");
+  async function openInbox(){
+    assert(!await hasOpsText("#dashboard-sidebar nav","Notifications"),"Inbox is only in the header");
+    await click(".notif-trigger");
+    await click(".notif-open-inbox");
+    await waitFor(()=>hasOpsText(".ops-heading h1","Notifications"),"Full inbox opens from bell");
+  }
   // Persistent notification UI, role-targeted announcements and receipts.
-  await openOperations("admin","notifications");await navOps(8);
+  await openOperations("admin","notifications");await openInbox();
   await waitFor(()=>visible(".ops-announcement-form"),"Announcement form");
   await typeValue("[data-announcement-title]","Fixture campus update");
   await typeValue("[data-announcement-body]","Fixture plain text campus notice.");
   assert.equal(await execute(()=>document.querySelector(".ops-announcement-form button[type=submit]").disabled),true,"Verified audience required");
   await click("[data-announcement-verify]");await click(".ops-announcement-form button[type=submit]");
   await waitFor(()=>hasOpsText(".ops-announcement","Fixture campus update"),"Published campus announcement");
-  await waitFor(()=>hasOpsText(".ops-notice","Fixture campus update"),"Admin all-role inbox");
+  assert.equal(await present(".ops-notice"),false,"Publisher manages announcements without receiving them");
   await typeValue("[data-announcement-title]","Fixture faculty only");
   await typeValue("[data-announcement-body]","Fixture instructor message.");
   const audienceEl=await wd("/element","POST",{using:"css selector",value:"[data-announcement-audience]"});
@@ -937,7 +951,7 @@ try{
   await waitFor(()=>execute(()=>document.querySelector("[data-announcement-audience]").value==="instructor"),"Instructor audience selected");
   await click("[data-announcement-verify]");await click(".ops-announcement-form button[type=submit]");
   await waitFor(()=>hasOpsText(".ops-announcement","Fixture faculty only"),"Targeted announcement published");
-  await openOperations("student","notifications");await navOps(6);
+  await openOperations("student","notifications");await openInbox();
   await waitFor(()=>hasOpsText(".ops-notice","Fixture campus update"),"Student sees campus notice");
   assert.equal(await execute(()=>document.querySelectorAll(".ops-notice").length),1,"Student cannot see faculty announcement");
   assert.equal(await present(".ops-announcement-form"),false,"Student cannot publish");
@@ -952,9 +966,9 @@ try{
   assert(await execute(()=>document.activeElement===document.querySelector(".notif-panel-tabs button:nth-child(2)")),"Collapse restores focus before removing read item");
   await click(".notif-close-btn");
   await waitFor(()=>execute(()=>document.querySelector(".ops-notice").dataset.unread==="false"),"Full inbox reflects saved read receipt");
-  await openOperations("student","notifications");await navOps(6);
+  await openOperations("student","notifications");await openInbox();
   await waitFor(()=>execute(()=>document.querySelector(".ops-notice")?.dataset.unread==="false"),"Read status survives reload");
-  await openOperations("instructor","notifications");await navOps(7);
+  await openOperations("instructor","notifications");await openInbox();
   await waitFor(()=>execute(()=>document.querySelectorAll(".ops-notice[data-unread=true]").length===2),"Instructor has separate unread receipts and targeted notice");
   await click("[data-notice-read-all]");
   await waitFor(()=>execute(()=>document.querySelectorAll(".ops-notice[data-unread=true]").length===0),"Mark loaded inbox read persisted");
@@ -963,18 +977,18 @@ try{
     assert.equal(await execute(()=>document.documentElement.scrollWidth>innerWidth+1),false,"Notification page horizontal overflow "+width);
   }
   await setViewport(1440,900);
-  await openOperations("admin","notifications");await navOps(8);
+  await openOperations("admin","notifications");await openInbox();
   await waitFor(()=>hasOpsText(".ops-announcement","Fixture faculty only"),"Announcement management");
   await confirmOps(".ops-announcement [data-announcement-withdraw]");
   await waitFor(()=>hasOpsText(".ops-announcement","Withdrawn"),"Announcement withdrawal");
-  await openOperations("instructor","notifications");await navOps(7);
+  await openOperations("instructor","notifications");await openInbox();
   await waitFor(()=>execute(()=>document.querySelectorAll(".ops-notice").length===1),"Withdrawn notice removed from recipient inbox");
-  await openOperations("security","notifications");await navOps(5);
+  await openOperations("security","notifications");await openInbox();
   await waitFor(()=>hasOpsText(".ops-notice","Fixture campus update"),"Security sees authorized campus announcement");
   assert.equal(await present(".ops-announcement-form"),false);
   console.log("PASS persistent notification inbox, role-targeted announcements, per-role fixture receipts, reload and withdrawal");
   // Admin aggregate report filters, privacy, responsive layout and empty state.
-  await openOperations("admin","reports");await navOps(9);
+  await openOperations("admin","reports");await navOps(8);
   await waitFor(()=>visible(".ops-report-form"),"Administrative report filters");
   assert.equal(await execute(()=>document.querySelector("[data-report-export]").disabled),true,"Export requires a generated report");
   await click("[data-report-generate]");

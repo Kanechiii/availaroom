@@ -237,7 +237,8 @@ async function roleOnly(p,role){
 }
 async function signOut(p){
   await app(p);
-  await p.locator(".sidebar-signout").click();
+  await p.locator(".profile-chip-btn").click();
+  await p.locator(".profile-menu-foot .logout-item").click();
   await p.locator(".workspace[data-screen]").waitFor({state:"hidden"});
 }
 export function selfTest(){

@@ -61,7 +61,10 @@ async function openSignIn(p){
   await p.locator(email).waitFor({state:"visible"});
 }
 async function logOut(p){
-  if(await visible(p,".workspace"))await p.locator(".sidebar-signout").click();
+  if(await visible(p,".workspace")){
+    await p.locator(".profile-chip-btn").click();
+    await p.locator(".profile-menu-foot .logout-item").click();
+  }
   else await p.getByRole("button",{name:"Sign out",exact:true}).click();
   await p.locator(".workspace[data-screen]").waitFor({state:"hidden"});
   await openSignIn(p);

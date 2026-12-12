@@ -3,6 +3,7 @@
 // No live accounts, OAuth requests, database writes, or auth configuration changes.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { createFixtureServer } from "./ui-fixture-server.mjs";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -136,6 +137,17 @@ async function inspectKeyboardAccountDialogs(){
   await key("\uE007");
   await waitFor(()=>present('dialog.accessible-profile-dialog[open][aria-label="Account settings"]'),"keyboard settings");
   await inspectPanel("dialog.accessible-profile-dialog");
+  const format=await wd("/element","POST",{using:"css selector",value:".account-preferences select"});
+  for(const [arrow,hour12] of [["\uE015",false],["\uE013",true]]){
+    await wd("/element/"+format["element-6066-11e4-a52e-4f735466cecf"]+"/value","POST",{text:arrow,value:[arrow]});
+    await waitFor(()=>execute(wanted=>/AM|PM/i.test(document.querySelector(".manila-clock-time b").textContent)===wanted,hour12),"Clock format updates");
+  }
+  await click(".account-preferences > details:nth-child(2) > summary");
+  assert(await visible(".account-preferences details[open] > .account-security"),"Security opens from settings");
+  await click(".account-preferences > details:first-child > summary");
+  assert.equal(await present(".account-preferences details[open] > .account-security"),false,"Only one section opens at a time");
+  assert.equal(await present(".account-editor input[type=email]"),false,"Email is account information");
+  assert(await execute(()=>document.querySelector(".account-editor [type=submit]").disabled),"No save for unchanged profile");
   await escape();
   await waitFor(async()=>!await present("dialog.accessible-profile-dialog[open]"),"Escape closes settings");
   assert(await execute(()=>document.activeElement===document.querySelector(".profile-chip-btn")),"Settings close restores focus");
@@ -248,7 +260,7 @@ try{
     }
     assert.equal(await present(".sidebar-campus"),false,"Redundant campus card removed");
     assert.equal(await present(".sidebar-bottom .prototype-note"),false,"No obsolete status label in sidebar");
-    assert(await visible(".sidebar-signout"),"Switch account remains available");
+    assert.equal(await present(".sidebar-signout"),false,"Account actions stay in the profile menu");
     if(width<=1100){
       await click(".side-toggle");
       await waitFor(async()=>!await visible("#dashboard-sidebar"),"drawer closes");
@@ -330,8 +342,33 @@ try{
   await setViewport(1440,900);
   await wd("/url","POST",{url:app+"/?fixtureLive=1&fixtureRole=student&fixtureHome=1"});
   await waitFor(()=>visible(".landing-nav"),"Fresh visit starts at Home even with a verified session");
-  assert(await hasOpsText(".nav-actions .btn-primary","Open dashboard"),"Returning user sees dashboard action");
-  await click(".nav-actions .btn-primary");
+  assert.equal(await present(".landing-nav .desktop-login,.mobile-nav-login,.hero-actions .btn-glass"),false);
+  assert(await execute(()=>{
+    const heading=document.querySelector(".hero h1");
+    return Math.round(heading.offsetHeight/parseFloat(getComputedStyle(heading).lineHeight))===2 && heading.scrollWidth<=heading.clientWidth+1;
+  }),"Hero fits on two lines");
+  await click(".landing-nav .profile-chip-btn");
+  await click(".profile-menu-list button:nth-child(2)");
+  const upload=fileURLToPath(new URL("../src/assets/qcu-admin-building.jpg",import.meta.url));
+  const crop='dialog[aria-label="Crop photo"][open]';
+  await typeValue(".profile-photo-input",upload);
+  await waitFor(()=>visible(crop+" canvas"),"Photo opens in crop preview");
+  await escape();
+  await waitFor(async()=>!await present(crop),"Escape cancels crop only");
+  assert(await execute(()=>document.querySelector(".account-editor [type=submit]").disabled),"Cancelling crop keeps the original photo");
+  await typeValue(".profile-photo-input",upload);
+  await waitFor(()=>visible(crop+" .btn-primary:enabled"),"Reselecting the same photo works");
+  await click(crop+" .btn-primary");
+  await waitFor(()=>visible(".profile-avatar.xl img"),"Preview the cropped photo");
+  await click(".account-editor [type=submit]");
+  const confirmation='dialog[aria-label="Save profile changes?"][open]';
+  await waitFor(()=>visible(confirmation),"Confirm a real profile change");
+  await click(confirmation+" .btn-ghost");
+  await click(".profile-photo-controls button");
+  assert(await execute(()=>document.querySelector(".account-editor [type=submit]").disabled),"Undoing a draft change disables save");
+  await escape();
+  await click(".landing-nav .profile-chip-btn");
+  await click(".account-dashboard");
   await waitFor(()=>visible('.workspace[data-screen="student"] .ops-workspace'),"Home resumes verified dashboard");
   await waitFor(()=>visible('.ops-sync[data-status="live"]'),"Resumed dashboard loads");
   await wd("/refresh","POST",{});
@@ -1066,7 +1103,8 @@ try{
   // Exercise the real signed-out screen using the existing isolated fixture.
   await wd("/url","POST",{url:app+"/"});
   await waitFor(()=>visible('.workspace[data-screen="student"]'),"student dashboard before sign-out");
-  await click(".sidebar-signout");
+  await click(".profile-chip-btn");
+  await click(".profile-menu-foot .logout-item");
   await waitFor(()=>visible(".login-card .sso-btn"),"signed-out login card");
   for(const [width,height] of [...sizes,[1353,605]]) {
     await setViewport(width,height);

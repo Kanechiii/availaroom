@@ -544,7 +544,9 @@
   z-index: 2;
   color: var(--warm-white);
   padding: clamp(68px, 10vh, 118px) clamp(24px, 8vw, 125px) clamp(84px, 11vh, 126px);
-  max-width: 820px;
+  width: 100%;
+  max-width: 1140px;
+  container-type: inline-size;
 }
 .eyebrow {
   display: flex;
@@ -563,13 +565,14 @@
   background: #c9972c;
 }
 .hero h1 {
-  font-size: clamp(46px, 6.2vw, 84px);
+  font-size: min(10cqw, 84px);
   line-height: 0.99;
   letter-spacing: -0.055em;
   margin: 22px 0 24px;
   font-weight: 700;
   text-wrap: balance;
 }
+.hero h1 > span { display:block; white-space:nowrap; }
 .hero h1 em {
   color: #efb0c4;
   font-style: normal;
@@ -2075,11 +2078,6 @@ html:has(.login-page) {
   color: white;
   border-radius: 50%;
   font-size: 9px;
-}
-.sidebar-bottom {
-  margin-top: auto;
-  border-top: 1px solid var(--line);
-  padding-top: 10px;
 }
 .workspace {
   min-height: calc(100vh - 72px);
@@ -5527,12 +5525,12 @@ html:has(.login-page) {
   .landing-nav .brand b {
     font-size: 14px;
   }
-  .landing-nav .btn-primary {
+  .landing-nav .nav-actions > .btn-primary {
     min-height: 40px;
     padding-inline: 14px;
     font-size: 13px;
   }
-  .landing-nav .btn-primary svg {
+  .landing-nav .nav-actions > .btn-primary svg {
     display: none;
   }
   .landing-nav .nav-actions {
@@ -5541,9 +5539,7 @@ html:has(.login-page) {
   .hero {
     min-height: 560px;
   }
-  .hero h1 {
-    font-size: 44px;
-  }
+
   .hero-content {
     padding-block: 56px 48px;
   }
@@ -8293,7 +8289,7 @@ html:has(.login-page) {
 
 /* Landing: narrow phones keep the header on one row; the hero carries the primary action. */
 @media (max-width: 420px) {
-  .landing-nav .btn-primary {
+  .landing-nav .nav-actions > .btn-primary {
     display: none;
   }
 }
@@ -8415,28 +8411,6 @@ html:has(.login-page) {
 }
 .sidebar-mobile-roles {
   display: none;
-}
-.sidebar-signout {
-  width: 100%;
-  min-height: 40px;
-  margin-top: 8px;
-  padding: 0 14px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--muted);
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  font-size: 13px;
-  font-weight: 600;
-  transition:
-    background-color 160ms ease-out,
-    color 160ms ease-out;
-}
-.sidebar-signout:hover {
-  color: var(--ink);
-  background: var(--soft);
 }
 .card,
 .metric-card,
@@ -12796,12 +12770,6 @@ html:has(.login-page) {
   align-items: center;
   cursor: pointer;
 }
-.settings-toggle-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 18px 0 22px;
-}
 .settings-toggle-row {
   display: flex !important;
   align-items: center;
@@ -13739,7 +13707,6 @@ html:has(.login-page) {
   overscroll-behavior-y: contain;
 }
 .app-shell .sidebar nav,
-.app-shell .sidebar-bottom,
 .app-shell .sidebar-mobile-roles {
   flex-shrink: 0;
 }
@@ -14935,7 +14902,7 @@ html:has(.login-page) {
 }
 .dashboard-skip-link:focus { transform: none; outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 #dashboard-main:focus-visible { outline-offset: -3px; }
-.app-shell dialog.accessible-profile-dialog {
+dialog.accessible-profile-dialog {
   position: fixed; inset: 0; margin: auto; border: 0;
   width: min(440px, calc(100vw - 40px)); color: var(--ink);
   /* Keep the modal within short viewports throughout its entrance. */
@@ -14943,17 +14910,17 @@ html:has(.login-page) {
 }
 @keyframes profileDialogFadeIn { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .app-shell dialog.accessible-profile-dialog { animation: none; }
+  dialog.accessible-profile-dialog { animation: none; }
 }
-.app-shell dialog.accessible-profile-dialog::backdrop { background: rgba(8,12,35,.66); backdrop-filter: blur(4px); }
-.app-shell .profile-upload-btn { position: relative; }
-.app-shell .profile-upload-btn .profile-photo-input {
+dialog.accessible-profile-dialog::backdrop { background: rgba(8,12,35,.66); backdrop-filter: blur(4px); }
+.profile-modal .profile-upload-btn { position: relative; }
+.profile-modal .profile-upload-btn .profile-photo-input {
   position: absolute; inset: 0; width: 100%; height: 100%;
   padding: 0; margin: 0; opacity: 0; cursor: pointer;
 }
-.app-shell .profile-upload-btn:focus-within { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.profile-modal .profile-upload-btn:focus-within { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 @media (max-width: 560px) {
-  .app-shell dialog.accessible-profile-dialog { width: min(440px, calc(100vw - 24px)); }
+  dialog.accessible-profile-dialog { width: min(440px, calc(100vw - 24px)); }
 }
 
 /* Authentication polish: no rectangular outline on text-only links.
@@ -15053,4 +15020,73 @@ html:has(.login-page) {
 }
 .auth-backdrop, .landing :is(.hero-photo,.hero-overlay,.campus-visual-scrim) {
   -webkit-touch-callout: none;
+}
+
+/* Signed-in Home shares the dashboard account disclosure. */
+.landing-nav:has(.profile-chip) { gap:clamp(8px,2vw,28px); }
+.landing-nav .profile-chip { min-height:44px; }
+.landing-nav .profile-chip > div { max-width:min(14vw,175px); }
+.landing-nav .profile-chip b,.landing-nav .profile-chip small { text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
+.landing-nav .profile-menu-identity :is(b,small,span) { white-space:normal; overflow-wrap:anywhere; }
+@media (max-width:1150px) {
+  .landing-nav .profile-chip { width:44px; padding:0; justify-content:center; }
+  .landing-nav .profile-chip :is(div,.profile-chip-caret) { display:none; }
+}
+@media (min-width:821px) and (max-width:1070px) {
+  .landing-nav:has(.profile-chip) nav a { padding-inline:8px; }
+  .landing-nav:has(.profile-chip) { padding-inline:20px; }
+}
+@media (max-width:420px) {
+  .landing-nav:has(.profile-chip) { padding-inline:10px; }
+  .landing-nav:has(.profile-chip) .nav-actions { gap:3px; }
+  .hero-content .eyebrow { font-size:10px; letter-spacing:.1em; line-height:1.55; }
+  .hero-content .eyebrow span { flex:none; width:18px; }
+}
+
+body:has(.accessible-profile-dialog[open]) { overflow:hidden; }
+dialog.accessible-profile-dialog { max-height:calc(100dvh - 24px); padding:clamp(18px,4vw,26px); overscroll-behavior:contain; }
+.profile-modal > h2 { margin:4px 38px 18px 0; font-size:23px; line-height:1.25; }
+.profile-modal > .modal-close { top:16px; right:16px; width:42px; height:42px; }
+.profile-modal .account-editor { display:grid; gap:14px; min-width:0; }
+.account-editor :is(.profile-photo-editor,label,.modal-submit) { margin:0; min-width:0; }
+.account-editor .profile-photo-editor { gap:12px; padding:12px; }
+.account-editor .profile-photo-controls { min-width:0; }
+.account-editor .profile-photo-controls .btn { padding-inline:12px; font-size:13px; }
+.account-editor .account-email { display:flex; gap:8px; color:var(--muted); align-items:center; font-size:13px; line-height:1.55; }
+.account-email b,.account-email span { display:block; overflow-wrap:anywhere; }
+.account-email svg { flex:none; }
+.account-editor button:disabled { opacity:.55; cursor:not-allowed; }
+.account-preferences { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
+.account-preferences > details,.account-preferences .settings-toggle-row {
+  border:1px solid var(--line); border-radius:14px; background:var(--bg); min-width:0;
+}
+.account-preferences > details > summary,.account-preferences .settings-toggle-row {
+  display:flex; align-items:center; gap:10px; font-size:14px; font-weight:650;
+  padding:10px 14px; min-height:54px; cursor:pointer; list-style:none;
+}
+.account-preferences summary::-webkit-details-marker { display:none; }
+.account-preferences > details > summary svg:last-child { margin-left:auto; transform:rotate(90deg); }
+.account-preferences > details[open] > summary svg:last-child { transform:rotate(270deg); }
+.account-preferences > details[open] { border-color:color-mix(in srgb,var(--muted) 50%,var(--line)); background:var(--card); }
+.account-preferences > details > :not(summary) { margin:0; padding:2px 12px 14px; }
+.account-preferences .settings-toggle-row { justify-content:flex-start; }
+.account-preferences .settings-toggle-row :is(input,select) { margin-left:auto !important; }
+.account-preferences .settings-toggle-row select { width:auto; padding:0 8px; height:36px; margin-top:0; background:var(--card); font-size:14px; }
+.account-preferences .help-guide-item { padding:12px; gap:6px; }
+.account-security summary { font-weight:700; cursor:pointer; font-size:14px; }
+.account-security details[open] summary { margin-bottom:10px; }
+.account-security .help-guide-item label { margin:8px 0; }
+.account-buttons { display:flex; align-items:center; justify-content:center; gap:10px; margin-top:18px; }
+.account-buttons .btn { min-width:100px; padding-inline:16px; min-height:44px; }
+.avatar-crop { display:grid; justify-items:center; gap:12px; }
+.avatar-crop canvas { width:min(100%,288px,45dvh); height:auto; border-radius:50%; background:var(--soft); touch-action:none; cursor:grab; box-shadow:0 0 0 3px var(--line); }
+.avatar-crop canvas:active { cursor:grabbing; }
+.avatar-crop p { font-size:13px; text-align:center; color:var(--muted); }
+.avatar-crop label { width:100%; margin:0; }
+.avatar-crop output { float:right; }
+.profile-modal .avatar-crop input { height:28px; padding:0; cursor:pointer; accent-color:var(--burgundy); }
+.profile-modal :is(canvas,input[type=range],summary):focus-visible { outline:3px solid var(--focus-ring); outline-offset:2px; }
+@media (prefers-reduced-motion:no-preference) {
+  .account-preferences summary svg:last-child { transition:transform .2s ease; }
+  .account-preferences details[open] > :not(summary) { animation:gentleFadeIn .2s ease-out; }
 }

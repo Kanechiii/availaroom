@@ -39,7 +39,8 @@ function Action({children,onClick,disabled,primary=false,tone,icon}:{children:Re
   return <button type="button" className={(primary?"btn btn-primary ops-action":"btn btn-ghost ops-action")+(tone?" ops-class-"+tone:"")} disabled={disabled} onClick={onClick}>{icon&&<Icon name={icon} size={15}/>} {children}</button>;
 }
 const roomName=(s:Snapshot,id:string)=>{const r=s.rooms.find(room=>room.id===id);return r? r.code+" · "+r.name:"Room no longer in active inventory";};
-const location=(s:Snapshot,r:Room)=>{const b=s.buildings.find(x=>x.id===r.building_id);return [b?.name,b?.campus_name,floorLabel(r.floor),r.capacity===null?"Capacity unlisted":r.capacity+" seats"].filter(Boolean).join(" · ");};
+const roomInfo=(r:Room)=>[floorLabel(r.floor),r.capacity===null?"Capacity unlisted":r.capacity+" seats"].join(" · ");
+const location=(s:Snapshot,r:Room)=>{const b=s.buildings.find(x=>x.id===r.building_id);return [b?.name,b?.campus_name,roomInfo(r)].filter(Boolean).join(" · ");};
 const clock = new Intl.DateTimeFormat("en-PH",{timeZone:"Asia/Manila",hour:"numeric",minute:"2-digit"});
 const timeRange=(r:Pick<Task,"starts_at"|"ends_at">)=>formatCampusTime(r.starts_at)+" – "+(
   manilaInput(Date.parse(r.starts_at)).slice(0,10)===manilaInput(Date.parse(r.ends_at)).slice(0,10)
@@ -198,12 +199,13 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
         <div className="ops-review-top"><span className="ops-room-code">{room?.code??"Archived room"}</span>
           <Pill kind={statusKind(label)}>{label}</Pill></div>
         <h3>{booking.course?courseTitle:booking.purpose||room?.name}</h3>
-        {room&&<p className="ops-review-location"><Icon name="pin" size={16}/><span>{room.name} · {location(s,room)}</span></p>}
+        {room&&<p className="ops-review-location"><Icon name="pin" size={16}/><span>{[room.name,s.buildings.find(b=>b.id===room.building_id)?.name].filter(Boolean).join(" · ")}</span></p>}
         <time dateTime={r.starts_at}><Icon name="calendar" size={16}/>{timeRange(r)} PHT</time>
         {booking.academic_series_id?profile??<p>{booking.academic_section} · Instructor unavailable</p>:subject.department&&<p>{subject.department}</p>}
-        {((booking.course&&booking.purpose)||booking.academic_occurrence_no||assigned?.email||booking.academic_confirmed_at||r.release_requested_at)&&<details className="ops-facts">
+        {(room||(booking.course&&booking.purpose)||booking.academic_occurrence_no||booking.academic_confirmed_at||r.release_requested_at)&&<details className="ops-facts">
           <summary>Booking details</summary>
           <dl className="ops-booking-details">
+            {room&&<div><dt>Room</dt><dd>{roomInfo(room)}</dd></div>}
             {booking.course&&booking.purpose&&booking.purpose!=="Scheduled academic class"&&<div><dt>{booking.academic_series_id?"Course details":"Purpose"}</dt><dd>{booking.purpose}</dd></div>}
             {booking.academic_occurrence_no&&<div><dt>Session</dt><dd>Class {booking.academic_occurrence_no}</dd></div>}
 

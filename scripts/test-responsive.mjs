@@ -532,6 +532,11 @@ try{
     await waitFor(async()=>(await heights())[0]===first,"Details collapse");
   }
   assert(await visible(".ops-review-card .ops-review-location"),"Location visible before opening details");
+  assert(await execute(()=>{
+    const card=[...document.querySelectorAll(".ops-review-card")].find(el=>el.querySelector(".ops-room-code")?.textContent==="IL502A");
+    return card?.querySelector(".ops-review-location span")?.textContent==="Computer Laboratory · New Academic Building"
+      && card.querySelector("details:not([open]) .ops-booking-details dd")?.textContent==="Floor 5 · 36 seats";
+  }),"Review keeps floor and capacity inside booking details");
   await checkDisclosure(".ops-review-card");
   await click(".ops-metrics button:nth-child(3)");
   await waitFor(()=>hasOpsText(".ops-record","Chemistry workshop"),"Pending metric opens the review filter");

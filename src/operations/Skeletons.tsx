@@ -28,8 +28,7 @@ function Record({kind="booking",role}:{kind?:"booking"|"room"|"class"|"notice"|"
       {kind==="room"&&<SkeletonBlock width="42%"/>}
       {kind==="class"&&<div className="ops-class-observation"><SkeletonBlock width="72%" height={14}/><SkeletonBlock width="90%"/></div>}
       {kind==="notice"&&<SkeletonBlock width="66%"/>}
-      {kind!=="notice"&&(kind!=="room"||owner||role==="security")&&<Actions count={kind==="restriction"||kind==="room"&&owner?1:2}/>}
-      {role==="security"&&(kind==="room"||kind==="queue")&&<Fields labels={["Safety issue"]} columns={false}/>}
+      {kind!=="notice"&&(kind!=="room"||owner||role==="security")&&<Actions count={role==="security"&&(kind==="room"||kind==="queue")?3:kind==="restriction"||kind==="room"&&owner?1:2}/>}
     </>}
   </div>;
 }
@@ -47,7 +46,7 @@ function NoticeShape({role}:{role:AppRole}){
     {role==="admin"&&<FormShape title="Publish campus announcement"><Fields labels={["Audience","Visible for (days)"]}/><Fields labels={["Title"]} columns={false}/><div className="ops-skeleton-field"><span>Message</span><SkeletonBlock height={112}/></div></FormShape>}</>;
 }
 function AcademicShape({role}:{role:AppRole}){
-  return <>{role==="admin"&&<FormShape title="Publish class occurrences"><Fields labels={["Instructor","Room","Course","Section","First start (PHT)","First end (PHT)"]}/><Fields labels={["Weekly occurrences"]} columns={false}/></FormShape>}
+  return <>{role==="admin"&&<FormShape title="Publish class occurrences"><Fields labels={["Instructor","Room","Department","Course","Section","First start (PHT)","First end (PHT)"]}/><Fields labels={["Weekly occurrences"]} columns={false}/></FormShape>}
     <Fields labels={role==="admin"?["Search classes","Show","Instructor"]:["Search classes","Show"]}/><Records role={role} kind={role==="instructor"?"class":"booking"}/></>;
 }
 export function DashboardSkeleton({role,nav,title}:{role:AppRole;nav:string;title:string}){

@@ -92,7 +92,7 @@ const record=(p,title)=>p.locator(".ops-record").filter({hasText:title});
 async function request(p,title,room,start,end){
   await nav(p,(await p.locator(".workspace").getAttribute("data-screen"))==="instructor"?"Academic booking":"Request a room");
   const f=p.locator(".ops-booking[open] .ops-form");
-  await f.locator("select").selectOption(room);
+  await f.getByLabel("Room",{exact:true}).selectOption(room);
   await f.locator('input[type="datetime-local"]').nth(0).fill(start);
   await f.locator('input[type="datetime-local"]').nth(1).fill(end);
   await f.locator('input[maxlength="120"]').fill(title);
@@ -240,7 +240,10 @@ async function main(){
   check(ok(await setup.from("reservations").select("status").eq("course","PW private A").single(),"Check retained booking").status==="approved","Vacancy released booking");
   await confirm(b,queue.getByRole("button",{name:"Confirm occupied",exact:true}));
   await see(b,".ops-record","Verified occupied");
-  await confirm(b,queue.getByRole("button",{name:"Flag room",exact:true}));
+  await queue.getByRole("button",{name:"Flag room",exact:true}).click();
+  const flagForm=b.locator(".ops-flag-dialog[open]");
+  await flagForm.getByLabel("Reason").selectOption("Aircon maintenance");
+  await flagForm.getByRole("button",{name:"Submit",exact:true}).click();
   await see(b,".ops-record","Safety restricted");
   await nav(a,"Campus Directory");await see(a,'.ops-room:has-text("PW-101")',"Safety restricted");
   await waitFor(async()=>await a.locator('.ops-room:has-text("PW-101") .btn-primary').count()===0,"Restricted room remained bookable");

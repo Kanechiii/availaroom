@@ -4,6 +4,7 @@ import type { OperationsGateway, Snapshot, NotificationRecord, NoticeAudience } 
 import {campusDate,dayNumber,type AdminReport,type Activity} from "../../src/operations/reports";
 import { CAMPUS_MAP_REFERENCE, isReferenceCampus, overlaps, roomConflict } from "../../src/operations/model";
 import { inventoryBlockReason } from "../../src/operations/inventory";
+import { courseLabel,departments } from "../../src/operations/subjects";
 import classes from "../../reference/fictional-classes.json";
 import campusReference from "../../reference/campus-reference.json";
 import { relocationEligible,relocationDestinationIssue,relocationVerificationIssue } from "../../src/operations/relocation";
@@ -13,7 +14,7 @@ const baseTime=()=>new Date().toISOString();
 const instructorId="22222222-2222-2222-2222-222222222222";
 const error=(code:string,message:string):never=>{throw {code,message}};
 export function createFixtureOperations(role:AppRole,caseId:string):OperationsGateway{
-  const key="availaroom-test-operations-"+caseId+(caseId==="ui-refinement"?"-v4":"");
+  const key="availaroom-test-operations-"+caseId+(caseId==="ui-refinement"?"-v5":"");
   const start=()=>new Date(Date.now()-60_000).toISOString();
   const end=()=>new Date(Date.now()+3600000).toISOString();
   type FixtureNotice=NotificationRecord & {actor?:AppRole;audience:NoticeAudience|"staff";withdrawn_at:string|null};
@@ -88,24 +89,36 @@ export function createFixtureOperations(role:AppRole,caseId:string):OperationsGa
     const lab=seed.rooms.find(room=>room.code==="LAB 101")!;
     seed.rooms.push({...lab,id:"cccccccc-0000-4000-8000-000000003999",code:"OFF 105",name:"Faculty Office",capacity:12});
     seed.conditions = seed.rooms.map(r => ({...seed.conditions[0], room_id:r.id}));
-    const anchor = Math.floor(Date.now()/60000)*60000;
-    seed.academic_instructors = classes.map((item,index)=>{
-      const assignedRoom = seed.rooms.find(r=>r.code===item.room)!;
-      const id = crypto.randomUUID();
-      const teacher = index===0 ? instructorId : crypto.randomUUID();
-      const starts = anchor+item.offset_minutes*60000;
-      seed.reservations.push({id,room_id:assignedRoom.id,starts_at:new Date(starts).toISOString(),
-        ends_at:new Date(starts+item.duration_minutes*60000).toISOString(),status:"approved",
-        updated_at:baseTime(),release_requested_at:null,released_at:null,course:item.course,
-        purpose:item.code,academic_series_id:crypto.randomUUID(),academic_occurrence_no:1,
-        academic_section:item.section,academic_instructor_id:teacher,academic_confirmed_at:null});
-      seed.owners[id]="instructor";
-      if(teacher===instructorId)seed.noticeRecords.push({id:crypto.randomUUID(),audience:"instructor",
-        kind:"academic",title:"Class scheduled",body:item.course+" · "+item.section+" · "+item.room,
-        room_id:assignedRoom.id,important:false,created_at:baseTime(),expires_at:new Date(starts+item.duration_minutes*60000).toISOString(),
-        read_at:null,withdrawn_at:null});
-      return {id:teacher,display_name:item.professor,email:item.code.toLowerCase()+"@example.invalid"};
-    });
+    // Each meeting uses the next matching day in Philippine time.
+    const midnight = Date.parse(campusDate(Date.now())+"T00:00:00+08:00");
+    const weekday = new Date(midnight+8*3600000).getUTCDay();
+    const days = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+    const primary = classes.find(item=>item.code==="PF101")!.professor;
+    seed.academic_instructors = [...new Set(classes.map(c=>c.professor))].map(name=>({
+      id:name===primary ? instructorId : crypto.randomUUID(), display_name:name,
+      email:name.split(" ").pop()!.toLowerCase()+"@example.invalid",
+    }));
+    for (const item of classes) {
+      const teacher = seed.academic_instructors.find(i=>i.display_name===item.professor)!.id;
+      const day = campusDate(midnight+((days.indexOf(item.day)-weekday+7)%7)*86400000);
+      const course = courseLabel(item.code,departments[0]);
+      for (const {start,end,room} of item.meetings) {
+        const assignedRoom = seed.rooms.find(r=>r.code===room)!;
+        const id = crypto.randomUUID();
+        const time = (value:string)=>Date.parse(day+"T"+value+":00+08:00");
+        const offset = time(end)<=Date.now() ? 7*86400000 : 0;
+        const ends_at = new Date(time(end)+offset).toISOString();
+        seed.reservations.push({id,room_id:assignedRoom.id,starts_at:new Date(time(start)+offset).toISOString(),
+          ends_at,status:"approved",updated_at:baseTime(),release_requested_at:null,released_at:null,course,
+          purpose:"Scheduled academic class",academic_series_id:crypto.randomUUID(),academic_occurrence_no:1,
+          academic_section:item.section,academic_instructor_id:teacher,academic_confirmed_at:null});
+        seed.owners[id]="instructor";
+        if(teacher===instructorId)seed.noticeRecords.push({id:crypto.randomUUID(),audience:"instructor",
+          kind:"academic",title:"Class scheduled",body:course+" · "+item.section+" · "+room,
+          room_id:assignedRoom.id,important:false,created_at:baseTime(),expires_at:ends_at,
+          read_at:null,withdrawn_at:null});
+      }
+    }
     const bookedRoom = seed.rooms.find(r => r.code === "IL301A")!;
     const bookingId = "11111111-0000-4000-8000-000000000009";
     seed.reservations.push({id:bookingId,room_id:bookedRoom.id,starts_at:start(),ends_at:end(),status:"approved",

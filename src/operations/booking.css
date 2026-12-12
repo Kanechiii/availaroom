@@ -72,7 +72,7 @@ body:has(.ops-booking[open]) { overflow:hidden; }
 .ops-booking .ops-form textarea { height:60px; }
 .ops-booking .ops-booking-actions { position:sticky; bottom:0; background:var(--card); flex-wrap:wrap; }
 @media(max-height:650px) {
-  .ops-workspace .ops-booking { padding:10px 16px; }
+  .ops-workspace .ops-booking { padding:8px 16px; }
   .ops-booking .ops-form,.ops-booking .ops-two { gap:6px; }
   .ops-booking .ops-form label { gap:2px; }
   .ops-booking > p { margin:0 0 6px; }
@@ -147,3 +147,31 @@ body:has(.ops-booking[open]) { overflow:hidden; }
   from { grid-template-rows:1fr; opacity:1; }
   to { grid-template-rows:0fr; opacity:0; }
 }
+
+.ops-workspace .ops-verification-actions { gap:8px; }
+.ops-workspace .ops-verification-actions .ops-action { padding-inline:14px; }
+.ops-workspace .ops-verification-actions .ops-action.ops-danger,
+.ops-workspace .ops-flag-dialog .ops-danger { background:#b42336; color:#fff; border-color:transparent; }
+.ops-workspace .ops-verification-actions .ops-action.ops-danger:hover:not(:disabled),
+.ops-workspace .ops-flag-dialog .ops-danger:hover:not(:disabled) { background:#95172b; box-shadow:0 4px 12px #ad15352b; }
+.ops-workspace .ops-flag-dialog { width:min(430px,calc(100% - 32px)); padding:22px; }
+@media (prefers-reduced-motion:no-preference) {
+  .ops-danger svg { transition:transform .2s ease; }
+  .ops-danger:is(:hover,:focus-visible) svg { transform:scale(1.14) rotate(-8deg); }
+  .ops-danger:active { transform:scale(.97); }
+}
+
+.ops-workspace .ops-faculty {
+  display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:12px; min-width:0;
+  border:1px solid var(--line); border-radius:14px; background:color-mix(in srgb,var(--card) 88%,#788fc4);
+}
+.ops-faculty > span {
+  display:grid; place-items:center; width:40px; height:40px; border-radius:50%;
+  color:white; background:linear-gradient(135deg,#111939,#365692); font-weight:700; font-size:14px;
+}
+.ops-faculty > div { display:grid; flex:1 1 165px; gap:3px; min-width:0; overflow-wrap:anywhere; font-size:14px; }
+.ops-faculty small { font-size:13px; color:var(--muted); line-height:1.4; }
+.ops-faculty b,.ops-subject-code { display:inline-block; font-size:12px; font-weight:750; padding:4px 8px; border-radius:7px; }
+.ops-faculty b { border:1px solid var(--line); background:var(--card); }
+.ops-subject-code { background:#e4ebff; color:#253e7b; margin-right:8px; vertical-align:middle; }
+.ops-academic-records .ops-academic-meta { border:0; padding:0; gap:8px; }

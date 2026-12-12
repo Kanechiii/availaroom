@@ -155,10 +155,14 @@
 }
 
 .ops-floor-explorer { display:grid; gap:12px; min-width:0; }
-.ops-floor-explorer > button { justify-self:start; }
+.ops-floor-explorer .ops-plan-title { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.ops-plan-title h3 { text-align:right; overflow-wrap:anywhere; }
+.ops-plan-title button { flex:none; }
+@container (max-width:420px) {
+  .ops-plan-title h3 { font-size:14px; }
+  .ops-plan-title button { padding-inline:10px; font-size:13px; }
+}
 .ops-floor-explorer .ops-floor-plan { position:relative; inset:auto; display:grid; gap:10px; width:100%; min-width:0; height:auto; }
-.ops-floor-plan .fp-legend i.restricted { background:var(--fp-occupied); border-color:var(--fp-occupied-line); }
-.ops-floor-plan .fp-legend i.unconfirmed { background:var(--fp-zone); border-color:var(--line); }
 .ops-floor-plan .fp-room.restricted .fp-room-shape { fill:var(--fp-occupied); stroke:var(--fp-occupied-line); }
 .ops-floor-plan .fp-room.unconfirmed .fp-room-shape { fill:var(--fp-zone); }
 
@@ -177,7 +181,6 @@
   align-items:center; gap:6px; padding:clamp(4px,1cqw,12px);
 }
 .ops-plan-workspace .fp-viewport { position:relative; inset:auto; width:100%; aspect-ratio:964/574; transition:none; }
-.ops-plan-workspace .fp-legend { position:static; max-width:100%; justify-self:center; justify-content:center; padding:6px 10px; }
 @container (min-width:781px) {
   .ops-plan-workspace .ops-plan-panel { contain:size; max-height:none; }
 }
@@ -225,9 +228,10 @@
 }
 
 /* Direct plan and live room inspector */
-.ops-floor-explorer > button svg { transform:rotate(180deg); }
+.ops-plan-title button svg { transform:rotate(180deg); }
 .ops-plan-center .ops-plan-switcher { max-width:100%; border-radius:20px; padding:4px; background:var(--soft); }
-.ops-plan-center .ops-plan-switcher button { border-radius:18px; min-width:34px; min-height:34px; transition:background .18s,color .18s,transform .18s; }
+.ops-plan-center .ops-plan-switcher button { border-radius:18px; min-width:34px; min-height:34px; white-space:nowrap; transition:min-width .22s ease,background .18s,color .18s,transform .18s; }
+.ops-plan-center .ops-plan-switcher button.active { min-width:78px; padding-inline:12px; }
 .ops-plan-switcher button:active { transform:scale(.94); }
 .ops-plan-workspace .fp-tooltip { pointer-events:none; max-width:calc(100% - 16px); overflow-wrap:anywhere; }
 .ops-plan-panel .ops-plan-rooms { align-content:start; grid-template-columns:minmax(0,1fr); }
@@ -253,9 +257,8 @@
 .ops-room-close:hover { background:#ffffff42; }
 .ops-plan-room .ops-room { color:white; background:none; border:0; padding:0; gap:10px; box-shadow:none; }
 .ops-plan-room .ops-room :is(p,.ops-muted,label,.ops-reason) { color:#f8edf5; overflow-wrap:anywhere; }
-.ops-plan-room .ops-actions .ops-action,.ops-plan-room .ops-flag .ops-action { background:white; color:#4b0d28; min-height:38px; flex:auto; }
+.ops-plan-room .ops-actions .ops-action { background:white; color:#4b0d28; min-height:38px; flex:auto; }
 .ops-plan-room .ops-actions .ops-action:hover:not(:disabled) { background:#ffecc2; }
-.ops-plan-room .ops-flag { display:grid; grid-template-columns:minmax(0,1fr); }
 .ops-plan-room button:focus-visible { outline:3px solid #deb34e; outline-offset:2px; }
 .ops-workspace .ops-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin:0; min-width:0; }
 .ops-metrics .admin-kpi-card { min-width:0; padding:18px !important; gap:12px !important; color:var(--ink); }

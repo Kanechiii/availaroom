@@ -213,7 +213,7 @@ export function CampusMap({BuildingView,reserve,snapshot,role,now,fresh,disabled
         }):<p className="ops-empty">{buildings.length?"No matching buildings.":"No active campus inventory."}</p>}</div>
       </section>
       <section hidden={!current} ref={detailsRef} tabIndex={-1} className="ops-map-details" aria-label="Selected building">
-        {current?<><header><h3>{reference?.short ?? current.code} · {current.name}</h3><p hidden={showExplorer} className="ops-muted">{current.campus_name}{role==="admin"?(currentPoint&&current.map_verified_at?" · Position verified "+formatCampusTime(current.map_verified_at)+" PHT":" · No map pin"):""}</p></header>
+        {current?<>{!showExplorer && <header><h3>{reference?.short ?? current.code} · {current.name}</h3><p className="ops-muted">{current.campus_name}{role==="admin"?(currentPoint&&current.map_verified_at?" · Position verified "+formatCampusTime(current.map_verified_at)+" PHT":" · No map pin"):""}</p></header>}
           {reference && !editing && <BuildingView key={current.id} building={reference} levels={floors} rooms={allRooms}
             initialRoomId={initial?.building === current.id && initial.floor === floor ? initial.roomId : undefined}
             floor={floor} setFloor={setFloor} availability={room => intervalAvailability(snapshot, room, interval, fresh)}

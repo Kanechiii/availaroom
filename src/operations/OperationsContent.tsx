@@ -1,5 +1,7 @@
+import { DepartmentField, Faculty, SubjectOptions } from "./Faculty";
+import { courseLabel, courseDetails } from "./subjects";
 import { Icon, type IconName } from "../Icon";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import type { AppRole } from "../auth/types";
 import { AuthNoticeToast } from "../auth/AuthNoticeToast";
 import { conditionLabel, FLAG_REASONS, formatCampusTime, isActive, manilaInput, manilaInstant, reservationLabel, roomConflict, type Command, type Snapshot, type Task, type Room, type RequestInput } from "./model";
@@ -24,6 +26,12 @@ import { DashboardSkeleton } from "./Skeletons";
 type Props={requestOpen:boolean;setRequestOpen:(open:boolean)=>void;BuildingView:BuildingViewComponent;role:AppRole;nav:string;pageTitle:string;onNav:(id:string)=>void;store:OperationsStore;state:OperationsState;now:number;writable:boolean};
 function Panel({title,description,children}:{title:string;description?:string;children:ReactNode}){
   return <section className="ops-panel"><header><h2>{title}</h2>{description&&<p>{description}</p>}</header>{children}</section>;
+}
+function outsideDialog(event:MouseEvent<HTMLDialogElement>){
+  if(event.target!==event.currentTarget)return false;
+  const {left,right,top,bottom}=event.currentTarget.getBoundingClientRect();
+  const {clientX:x,clientY:y}=event;
+  return x<left||x>right||y<top||y>bottom;
 }
 function Empty({children}:{children:ReactNode}){return <div className="ops-empty">{children}</div>;}
 function Pill({children,kind="neutral"}:{children:ReactNode;kind?:"neutral"|"positive"|"warning"|"danger"}){return <span className="ops-pill" data-kind={kind}>{children}</span>;}
@@ -53,10 +61,12 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
   const [onlyClear,setOnlyClear]=useState(false);
   const windowDraft=nextRequestWindow(now);
   const [draft,setDraft]=useState({room:"",start:"",end:"",course:"",purpose:""});
+  const [department,setDepartment]=useState("");
   const [formError,setFormError]=useState("");
   const updateDraft=(field:keyof typeof draft,value:string)=>{setDraft(old=>({...old,[field]:value}));setFormError("");};
   const [confirm,setConfirm]=useState<{command:Command;title:string;description:string}|null>(null);
   const requestRef=useRef<{fingerprint:string;key:string}|null>(null);
+  const flag = confirm?.command.kind==="condition" && confirm.command.action==="flag" ? confirm.command : null;
   const dialogRef=useRef<HTMLDialogElement>(null);
   useEffect(()=>{
     const d=dialogRef.current;
@@ -101,8 +111,9 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
     if(!start||Date.parse(start)<=now){setFormError("Choose a future start time in Philippine time.");return;}
     if(!end||Date.parse(end)<=Date.parse(start)){setFormError("Choose an end time after the start time.");return;}
     if(!draft.purpose.trim()||draft.purpose.trim().length>500){setFormError("Enter a purpose of 1 to 500 characters.");return;}
-    if(draft.course.trim().length>120){setFormError("Course must be 120 characters or fewer.");return;}
-    const payload={p_room_id:room.id,p_starts_at:start,p_ends_at:end,p_course:draft.course.trim(),p_purpose:draft.purpose.trim()};
+    const course=role==="instructor"?courseLabel(draft.course,department):draft.course.trim();
+    if(course.length>120){setFormError("Keep the course and department within 120 characters.");return;}
+    const payload={p_room_id:room.id,p_starts_at:start,p_ends_at:end,p_course:course,p_purpose:draft.purpose.trim()};
     const fingerprint=JSON.stringify(payload);
     // A repeat of the same payload keeps the request key even after a
     // timeout or an ambiguous response. Never automatically retry writes.
@@ -114,7 +125,7 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
     if(!retry)requestRef.current={fingerprint,key:crypto.randomUUID()};
     const input:RequestInput={...payload,p_request_key:requestRef.current!.key};
     if(await store.mutate({kind:"submit",input})){
-      requestRef.current=null;setRequestOpen(false);setDraft({room:"",start:"",end:"",course:"",purpose:""});onNav("reservations");
+      requestRef.current=null;setDepartment("");setRequestOpen(false);setDraft({room:"",start:"",end:"",course:"",purpose:""});onNav("reservations");
     }
   };
   const activeRooms=useMemo(()=>s?activeRoomList(s):[],[s]);
@@ -172,6 +183,9 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
     const booking="course" in r?r as Snapshot["reservations"][number]:null;
     const label=booking?.academic_series_id?academicLabel(booking,now):reservationLabel(r,now);
     const assigned=booking?.academic_instructor_id?s.academic_instructors?.find(i=>i.id===booking.academic_instructor_id):null;
+    const subject=courseDetails(booking?.course??"");
+    const courseTitle=<>{subject.code&&<span className="ops-subject-code">{subject.code}</span>}{subject.title}</>;
+    const profile=assigned?<Faculty person={assigned} department={subject.department} section={booking?.academic_section}/>:null;
     const classCard=role==="instructor"&&kind==="reservation"&&!!booking?.academic_series_id;
     const locatedRoom=classCard?s.rooms.find(room=>room.id===r.room_id&&roomIsActive(s,room)):undefined;
     const roomBuilding=locatedRoom?s.buildings.find(b=>b.id===locatedRoom.building_id):undefined;
@@ -183,26 +197,30 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
       {review&&booking?<div className="ops-review-body">
         <div className="ops-review-top"><span className="ops-room-code">{room?.code??"Archived room"}</span>
           <Pill kind={statusKind(label)}>{label}</Pill></div>
-        <h3>{booking.course||booking.purpose||room?.name}</h3>
+        <h3>{booking.course?courseTitle:booking.purpose||room?.name}</h3>
         {room&&<p className="ops-review-location"><Icon name="pin" size={16}/><span>{room.name} · {location(s,room)}</span></p>}
         <time dateTime={r.starts_at}><Icon name="calendar" size={16}/>{timeRange(r)} PHT</time>
-        {booking.academic_series_id&&<p>{booking.academic_section} · {assigned?.display_name??"Instructor unavailable"}</p>}
+        {booking.academic_series_id?profile??<p>{booking.academic_section} · Instructor unavailable</p>:subject.department&&<p>{subject.department}</p>}
         {((booking.course&&booking.purpose)||booking.academic_occurrence_no||assigned?.email||booking.academic_confirmed_at||r.release_requested_at)&&<details className="ops-facts">
           <summary>Booking details</summary>
           <dl className="ops-booking-details">
-            {booking.course&&booking.purpose&&<div><dt>{booking.academic_series_id?"Course details":"Purpose"}</dt><dd>{booking.purpose}</dd></div>}
+            {booking.course&&booking.purpose&&booking.purpose!=="Scheduled academic class"&&<div><dt>{booking.academic_series_id?"Course details":"Purpose"}</dt><dd>{booking.purpose}</dd></div>}
             {booking.academic_occurrence_no&&<div><dt>Session</dt><dd>Class {booking.academic_occurrence_no}</dd></div>}
-            {assigned?.email&&<div><dt>Instructor email</dt><dd>{assigned.email}</dd></div>}
+
             {booking.academic_confirmed_at&&<div><dt>Confirmed</dt><dd>{formatCampusTime(booking.academic_confirmed_at)} PHT</dd></div>}
             {r.release_requested_at&&<div><dt>Release requested</dt><dd>{formatCampusTime(r.release_requested_at)} PHT</dd></div>}
           </dl>
         </details>}
       </div>:classCard&&booking?<><div className="ops-class-top"><Pill kind={statusKind(label)}>{label}</Pill><time dateTime={r.starts_at}>{booking.academic_occurrence_no ? "Class "+booking.academic_occurrence_no+" · " : ""}{timeRange(r)} PHT</time></div>
-        <h3 className="ops-class-title">{booking.course||"Scheduled class"}<span>{locatedRoom?.code ?? roomName(s,r.room_id)}{roomBuilding?" · "+roomBuilding.name:""}{booking.academic_section?" · "+booking.academic_section:""}{locatedRoom?" · "+floorLabel(locatedRoom.floor):""}</span></h3>
+        <h3 className="ops-class-title">{subject.label||"Scheduled class"}<span>{locatedRoom?.code ?? roomName(s,r.room_id)}{roomBuilding?" · "+roomBuilding.name:""}{booking.academic_section?" · "+booking.academic_section:""}{locatedRoom?" · "+floorLabel(locatedRoom.floor):""}</span></h3>
         <div className="ops-class-observation"><strong>{fresh?conditionLabel(condition,now):"Last known · "+conditionLabel(condition,now)}</strong>{condition?.observed_at&&<p>Checked {formatCampusTime(condition.observed_at)} PHT</p>}</div>
       </>:<><div className="ops-row-head"><div><h3>{roomName(s,r.room_id)}</h3><p>{timeRange(r)} PHT</p></div><Pill kind={statusKind(label)}>{label}</Pill></div>
-      {booking&&<>{booking.course&&<p className="ops-course">{booking.course}</p>}<p>{booking.purpose}</p></>}</>}
-      {!review&&booking?.academic_series_id&&(!classCard||booking.academic_confirmed_at)&&<div className="ops-academic-meta">{!classCard&&<strong>{booking.academic_section} · Occurrence {booking.academic_occurrence_no}</strong>}{role==="admin"&&<p>{assigned?assigned.display_name+(assigned.email?" · "+assigned.email:""):"Assigned instructor account no longer in active roster"}</p>}{booking.academic_confirmed_at&&<p>Session confirmed {formatCampusTime(booking.academic_confirmed_at)} PHT</p>}</div>}
+      {booking&&<>{booking.course&&<p className="ops-course">{courseTitle}</p>}{!booking.academic_series_id&&<p>{booking.purpose}</p>}</>}</>}
+      {!review&&booking?.academic_series_id&&(!classCard||booking.academic_confirmed_at)&&<div className="ops-academic-meta">
+        {role==="admin"&&(profile??<p>Instructor unavailable · {booking.academic_section}</p>)}
+        {!classCard&&<strong>Class {booking.academic_occurrence_no}</strong>}
+        {booking.academic_confirmed_at&&<p>Session confirmed {formatCampusTime(booking.academic_confirmed_at)} PHT</p>}
+      </div>}
       {condition?.state==="restricted"&&r.status==="approved"&&Date.parse(r.ends_at)>now&&<p className="ops-reason">Assigned room is safety restricted. Follow campus safety instructions and check relocation status.</p>}
       {booking?.original_room_id&&booking.room_assigned_from&&<p className="ops-muted">Reassigned from {roomName(s,booking.original_room_id)}. Current assignment effective {formatCampusTime(booking.room_assigned_from)} PHT.</p>}
       {booking&&s.relocations?.some(x=>x.reservation_id===booking.id&&x.status==="pending")&&<div className="ops-actions"><Action onClick={()=>onNav("relocations")}>View relocation proposal</Action></div>}
@@ -248,12 +266,7 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
       {filtered.length?<div className="ops-room-grid">{page.items.map(room=>renderRoom(room))}</div>:<Empty>{activeRooms.length?"No rooms match your filters.":"No active rooms are registered."}</Empty>}
     </Panel>}
     {bookingVisible&&<dialog className="ops-booking" ref={bookingDialog} aria-labelledby="booking-title"
-      onClick={event=>{
-        if (event.target !== event.currentTarget) return;
-        const {left,right,top,bottom} = event.currentTarget.getBoundingClientRect();
-        const {clientX:x,clientY:y} = event;
-        if (x < left || x > right || y < top || y > bottom) closeBooking();
-      }}
+      onClick={event=>{if(outsideDialog(event))closeBooking();}}
       onCancel={event=>{event.preventDefault();closeBooking();}}>
       <header><h2 id="booking-title">{role==="instructor"?"Academic booking":"Request a room"}</h2>
       </header>
@@ -261,7 +274,8 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
       <form className="ops-form" aria-busy={state.busy} onSubmit={e=>void submit(e)}>
         <label>Room<select required disabled={state.busy} value={draft.room} onChange={e=>updateDraft("room",e.target.value)}><option value="">Select room</option>{activeRooms.map(r=><option key={r.id} value={r.id} disabled={s.conditions.some(c=>c.room_id===r.id&&c.state==="restricted")}>{r.code} · {r.name} · {s.buildings.find(b=>b.id===r.building_id)?.name}</option>)}</select></label>
         <div className="ops-two"><label>Start date and time<input type="datetime-local" required disabled={state.busy} value={draft.start} onChange={e=>updateDraft("start",e.target.value)}/></label><label>End date and time<input type="datetime-local" required disabled={state.busy} value={draft.end} onChange={e=>updateDraft("end",e.target.value)}/></label></div>
-        <label>Course (optional)<input maxLength={120} disabled={state.busy} value={draft.course} onChange={e=>updateDraft("course",e.target.value)}/></label>
+        {role==="instructor"&&<><DepartmentField optional value={department} change={setDepartment}/><SubjectOptions department={department}/></>}
+        <label>Course (optional)<input list={role==="instructor"?"campus-subjects":undefined} maxLength={120} disabled={state.busy} value={draft.course} onChange={e=>updateDraft("course",e.target.value)}/></label>
         <label>Purpose<textarea required maxLength={500} rows={2} disabled={state.busy} value={draft.purpose} onChange={e=>updateDraft("purpose",e.target.value)}/></label>
         {formError&&<p className="ops-reason" role="alert">{formError}</p>}
         {!formError&&requestAvailability&&requestAvailability!=="clear"&&<p className="ops-reason ops-request-preview" role="status">{requestAvailability==="conflict"?"This room is booked at that time. Choose another time.":requestAvailability==="restricted"?"This room is restricted. Choose another room.":"Availability cannot be verified. Refresh before booking."}</p>}
@@ -301,21 +315,41 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
     {nav==="inventory"&&role==="admin"&&<Inventory snapshot={s} disabled={disable} store={store} now={now} confirm={showConfirm}/>}
     </>
     }
-    <dialog ref={dialogRef} className="ops-confirm" aria-label={confirm?.title??"Confirm action"} onCancel={()=>setConfirm(null)} onClick={e=>{if(e.target===dialogRef.current)setConfirm(null);}}>
-      {confirm&&<div><h2>{confirm.title}</h2><p>{confirm.description}</p><div className="ops-actions"><Action onClick={()=>setConfirm(null)}>Back</Action><Action primary disabled={disable} onClick={()=>{const command=confirm.command;setConfirm(null);void store.mutate(command);}}>Confirm action</Action></div></div>}
+    <dialog ref={dialogRef} className={flag?"ops-booking ops-flag-dialog":"ops-confirm"} aria-label={confirm?.title??"Confirm action"}
+      onCancel={()=>setConfirm(null)} onClick={e=>{if(outsideDialog(e))setConfirm(null);}}>
+      {confirm&&flag?<form className="ops-form" onSubmit={e=>{
+        e.preventDefault();
+        if(disable||!flag.reason)return;
+        setConfirm(null);
+        void store.mutate(flag);
+      }}>
+        <h2>{confirm.title}</h2>
+        <p className="ops-muted">{confirm.description}</p>
+        <label>Reason<select required value={flag.reason??""} onChange={e=>setConfirm({...confirm,command:{...flag,reason:e.target.value}})}>
+          <option value="" disabled>Select a reason</option>
+          {FLAG_REASONS.map(r=><option key={r}>{r}</option>)}
+        </select></label>
+        <div className="ops-booking-actions">
+          <button type="button" className="btn btn-ghost" onClick={()=>setConfirm(null)}>Cancel</button>
+          <button type="submit" className="btn ops-danger" disabled={disable||!flag.reason}>Submit</button>
+        </div>
+      </form>:confirm&&<div><h2>{confirm.title}</h2><p>{confirm.description}</p><div className="ops-actions"><Action onClick={()=>setConfirm(null)}>Back</Action><Action primary disabled={disable} onClick={()=>{const command=confirm.command;setConfirm(null);void store.mutate(command);}}>Confirm action</Action></div></div>}
     </dialog>
   </div>;
 }
 
 function ConditionActions({room,version,restricted,disabled,confirm}:{room:Room;version:number;restricted:boolean;disabled:boolean;confirm:(command:Command,title:string,description:string)=>void}){
-  const [reason,setReason]=useState<string>(FLAG_REASONS[0]);
   if(restricted)return <p className="ops-muted">Administrator clearance required.</p>;
   return <>
     <div className="ops-actions ops-verification-actions">
       <Action disabled={disabled} onClick={()=>confirm({kind:"condition",roomId:room.id,action:"vacant",version},"Confirm physical vacancy?","Inspect "+room.code+" before confirming that no one is using the room. This observation does not approve or release a reservation.")}>Confirm vacancy</Action>
       <Action disabled={disabled} onClick={()=>confirm({kind:"condition",roomId:room.id,action:"occupied",version},"Confirm physical occupancy?","Inspect "+room.code+" before recording occupancy.")}>Confirm occupied</Action>
+      <button type="button" className="btn ops-action ops-danger" disabled={disabled}
+        onClick={()=>confirm({kind:"condition",roomId:room.id,action:"flag",version},"Flag room · "+room.code,
+          "New requests and approvals will be blocked until an administrator clears the restriction.")}>
+        <Icon name="warning" size={16}/> Flag room
+      </button>
     </div>
-    <div className="ops-flag"><label>Safety issue<select value={reason} onChange={e=>setReason(e.target.value)}>{FLAG_REASONS.map(r=><option key={r}>{r}</option>)}</select></label><Action disabled={disabled} onClick={()=>confirm({kind:"condition",roomId:room.id,action:"flag",version,reason},"Flag room for safety?","This blocks new requests and approvals for "+room.code+" until an administrator clears the restriction.")}>Flag room</Action></div>
   </>;
 }
 

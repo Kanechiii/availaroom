@@ -308,6 +308,16 @@ try{
   }
   const opsText=selector=>execute(s=>document.querySelector(s)?.textContent??"",selector);
   const hasOpsText=(selector,value)=>execute((s,v)=>document.querySelector(s)?.textContent.includes(v)??false,selector,value);
+  async function flagRoom(button){
+    await click(button);
+    const dialog=".ops-flag-dialog[open]";
+    await waitFor(()=>visible(dialog),"Flag room form");
+    assert.equal(await execute(()=>document.querySelector(".ops-flag-dialog select").value),"");
+    assert(await execute(()=>document.querySelector(".ops-flag-dialog [type=submit]").disabled));
+    await chooseFirstOption(dialog+" select");
+    await click(dialog+" [type=submit]");
+    await waitFor(async()=>!await present(dialog),"Flag submitted");
+  }
   async function confirmOps(button){
     await click(button);
     await waitFor(()=>visible("dialog.ops-confirm[open]"),"Operation confirmation");
@@ -432,12 +442,19 @@ try{
   await openOperations("student","ui-refinement");
   await click('[data-map-pin="bbbbbbbb-0000-4000-8000-000000000001"]');
   await waitFor(()=>visible(".ops-plan-switcher"),"Direct academic building plan");
-  assert.deepEqual(await execute(()=>[...document.querySelectorAll(".ops-plan-switcher button")].map(b=>b.textContent)),["3F","4F","5F","6F","7F"]);
+  assert.deepEqual(await execute(()=>[...document.querySelectorAll(".ops-plan-switcher button")].map(b=>b.textContent)),["Floor 3","4F","5F","6F","7F"]);
   await click(".ops-floor-plan .fp-room");
   await click(".ops-plan-switcher button:nth-child(2)");
+  assert.deepEqual(await execute(()=>[...document.querySelectorAll(".ops-plan-switcher button")].map(b=>b.textContent)),["3F","Floor 4","5F","6F","7F"]);
+  assert(await execute(()=>{
+    const title=document.querySelector(".ops-plan-title h3").getBoundingClientRect();
+    const back=document.querySelector(".ops-plan-title button").getBoundingClientRect();
+    return title.left>back.right&&title.top<back.bottom;
+  }),"Campus map and building title share a row");
+  assert.equal(await present(".ops-plan-center .fp-legend,.ops-plan-panel > header button"),false);
   await waitFor(()=>hasOpsText(".ops-plan-panel","IL401A"),"New floor room data");
   assert.equal(await present(".ops-plan-room[data-expanded=true]"),false,"Floor switch clears selection");
-  await click(".ops-floor-explorer > button");
+  await click(".ops-plan-title > button");
   await click('[data-map-pin="bbbbbbbb-0000-4000-8000-000000000003"]');
   await click('.ops-floor-plan .fp-room[aria-label^="LAB 103,"]');
   const selectedLab='.ops-plan-room[data-expanded=true]';
@@ -464,7 +481,8 @@ try{
   await wd("/window","POST",{handle:reviewTab});
   await openOperations("admin","ui-refinement");
   assert(await hasOpsText(".ops-review-list","Prof. Alina Marasigan"),"Assigned professor appears in review");
-  assert(await hasOpsText(".ops-review-list","Database Systems"),"Additional academic schedule loaded");
+  assert(await hasOpsText(".ops-review-list .ops-faculty","College of Computer Science"));
+  assert(await hasOpsText(".ops-review-list","Information Management"),"Additional academic schedule loaded");
   assert(await execute(()=>document.querySelector(".ops-analytics").getBoundingClientRect().top>=document.querySelector(".ops-review-list").getBoundingClientRect().bottom),"Analytics follows reservation review");
   async function checkDisclosure(selector){
     const heights=()=>execute(sel=>[...document.querySelectorAll(sel)].slice(0,2).map(card=>card.offsetHeight),selector);
@@ -484,7 +502,7 @@ try{
   await confirmOps(".ops-record .btn-primary");
   await waitFor(()=>hasOpsText(".ops-panel","No pending requests."),"Pending queue updates on approval");
   await click(".ops-metrics button:nth-child(2)");
-  await waitFor(()=>execute(()=>document.querySelectorAll(".ops-review-card").length===7),"Active and upcoming approvals only");
+  await waitFor(()=>execute(()=>document.querySelectorAll(".ops-review-card").length===14),"Active and upcoming approvals only");
   await wd("/window","DELETE");
   await wd("/window","POST",{handle:planTab});
   await waitFor(()=>hasOpsText(selectedLab,"Reserved"),"Approval updates the open room without navigation");
@@ -566,7 +584,7 @@ try{
   await waitFor(()=>hasOpsText(".ops-record","Verified vacant"),"Vacancy recorded");
   await confirmOps(".ops-record .ops-actions button:nth-child(2)");
   await waitFor(()=>hasOpsText(".ops-record","Verified occupied"),"Occupancy recorded");
-  await confirmOps(".ops-record .ops-flag button");
+  await flagRoom(".ops-record .ops-danger");
   await waitFor(()=>hasOpsText(".ops-record","Safety restricted"),"Safety flag recorded");
   await openOperations("student","flow");await navOps(1);
   await waitFor(()=>hasOpsText(".ops-room","Safety restricted"),"Student sees safety restriction");
@@ -716,7 +734,7 @@ try{
   assert.equal(await execute(()=>document.querySelector(".ops-form select").value),"aaaaaaaa-0000-0000-0000-000000000001","Map booking preserves room ID");
   await openOperations("security","map");await navOps(3);await waitFor(()=>visible(".ops-map-pin"),"Security map");
   await click(".ops-map-pin");await waitFor(()=>visible(".ops-map-rooms .ops-room"),"Security room on map");
-  await confirmOps(".ops-map-rooms .ops-room-grid > div:first-child .ops-room .ops-flag button");
+  await flagRoom(".ops-map-rooms .ops-room-grid > div:first-child .ops-room .ops-danger");
   await waitFor(()=>hasOpsText(".ops-map-rooms .ops-room-grid > div:first-child .ops-room","Safety restricted"),"Safety flag updates map room");
   await openOperations("student","map");await navOps(4);await waitFor(()=>visible(".ops-map-pin"),"Student map after flag");
   await click(".ops-map-pin");await waitFor(()=>hasOpsText(".ops-map-rooms .ops-room-grid > div:first-child .ops-room","Safety restricted"),"Student sees map room restriction");
@@ -763,7 +781,7 @@ try{
       await click(pin + " .campus-pin-cta");
       await waitFor(() => hasOpsText(".ops-map-details h3", "New Academic Building"), "Preview opens registered floors");
       await waitFor(() => execute(() => document.activeElement.matches(".ops-map-details")), "Floor control panel receives focus");
-      await click(".ops-floor-explorer > button");
+      await click(".ops-plan-title > button");
       await execute(() => document.querySelector(".ops-map-stage").scrollIntoView({block:"center",behavior:"instant"}));
       await moveOver(shortcut);
       await waitFor(() => hasOpsText(".ops-map-pin.is-hovered .campus-pin-card", "Belmonte Hall"), "Shortcut previews the matching building");
@@ -812,7 +830,7 @@ try{
           await waitFor(()=>hasOpsText(".ops-map-details h3",p.display+" · "+p.name),"Correct selected building "+p.code);
           assert.equal(await execute(id=>document.querySelector('[data-map-building="'+id+'"]').getAttribute("aria-pressed"),p.id),"true","Map and building list selection agree");
           assert.equal(await execute(()=>document.querySelectorAll('.ops-map-pin[aria-pressed="true"]').length),1);
-          assert.deepEqual(await execute(()=>[...document.querySelectorAll(".ops-plan-switcher button")].map(b=>b.textContent)),["1F"],"Only the populated floor is selectable");
+          assert.deepEqual(await execute(()=>[...document.querySelectorAll(".ops-plan-switcher button")].map(b=>b.textContent)),["Floor 1"],"Only the populated floor is selectable");
           assert.equal(await present(".ops-floor-overview"),false,"Building opens directly into the plan");
           assert.equal(await visible(".ops-map-frame"),false,"Floor explorer replaces the aerial map");
           {
@@ -839,7 +857,7 @@ try{
             assert.equal(await present(".ops-plan-room[data-expanded=true]"),false,"Collapse keeps plan open");
           }
           assert.equal(await present("[data-map-edit],[data-map-clear]"),false,"Pin settings stay outside the plan");
-          await click(".ops-floor-explorer > button");
+          await click(".ops-plan-title > button");
           await waitFor(()=>visible(".ops-map-frame"),"Back restores the campus map");
         }
       }
@@ -857,14 +875,14 @@ try{
   // Academic schedule publication uses the same isolated role fixture.
   await openOperations("admin","academic");await navOps(6);
   await waitFor(()=>visible(".ops-academic-form"),"Academic publishing form");
-  async function chooseFirstAcademic(selector){
+  async function chooseFirstOption(selector){
     await waitFor(()=>visible(selector),"Academic selector visible");
     const el=await wd("/element","POST",{using:"css selector",value:selector});
     await wd("/element/"+el["element-6066-11e4-a52e-4f735466cecf"]+"/value","POST",{text:"\uE015",value:["\uE015"]});
     await waitFor(()=>execute(s=>!!document.querySelector(s).value,selector),"Academic option selected");
   }
-  await chooseFirstAcademic("[data-academic-instructor]");
-  await chooseFirstAcademic("[data-academic-room]");
+  await chooseFirstOption("[data-academic-instructor]");
+  await chooseFirstOption("[data-academic-room]");
   await typeValue("[data-academic-course]","Fixture scheduled course");
   await typeValue("[data-academic-section]","TEST-1");
   // Use the real numeric input with native clear + send keys.
@@ -907,8 +925,8 @@ try{
   // Future relocation: proposal must not change the booking or hold the destination.
   await openOperations("admin","relocation");await navOps(7);
   await waitFor(()=>visible(".ops-relocation-form"),"Relocation proposal form");
-  await chooseFirstAcademic("[data-relocation-booking]");
-  await chooseFirstAcademic("[data-relocation-destination]");
+  await chooseFirstOption("[data-relocation-booking]");
+  await chooseFirstOption("[data-relocation-destination]");
   assert.equal(await execute(()=>document.querySelector(".ops-relocation-form button[type=submit]").disabled),true,"Suitability acknowledgement required");
   await click("[data-relocation-verify]");
   await click(".ops-relocation-form button[type=submit]");
@@ -934,8 +952,8 @@ try{
   await setViewport(1440,900);
   // Active academic class: explicit physical vacancy and source-clearance attestation.
   await openOperations("admin","relocation-active");await navOps(7);
-  await chooseFirstAcademic("[data-relocation-booking]");
-  await chooseFirstAcademic("[data-relocation-destination]");
+  await chooseFirstOption("[data-relocation-booking]");
+  await chooseFirstOption("[data-relocation-destination]");
   await click("[data-relocation-verify]");await click(".ops-relocation-form button[type=submit]");
   await waitFor(()=>hasOpsText(".ops-relocation-record","Replacement proposed"),"Active relocation proposed");
   await openOperations("security","relocation-active");await navOps(4);

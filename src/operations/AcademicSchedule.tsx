@@ -1,3 +1,5 @@
+import { DepartmentField, Faculty, SubjectOptions } from "./Faculty";
+import { courseLabel, departments, courseDetails } from "./subjects";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { classIntervals, classConflict, type ClassDraft } from "./academic";
 import { nextRequestWindow } from "./availability";
@@ -9,6 +11,9 @@ type Props={snapshot:Snapshot;role:"admin"|"instructor";now:number;disabled:bool
 const emptyDraft=(now:number):ClassDraft=>({instructor:"",room:"",course:"",section:"",...nextRequestWindow(now),weeks:"1"});
 export function AcademicSchedule({snapshot,role,now,disabled,store,renderRecord}:Props){
   const [draft,setDraft]=useState(()=>emptyDraft(now));
+  const [department,setDepartment]=useState(departments[0]);
+  const course=courseLabel(draft.course,department);
+  const instructor=snapshot.academic_instructors?.find(i=>i.id===draft.instructor);
   const [verified,setVerified]=useState(false);
   const [error,setError]=useState("");
   const [query,setQuery]=useState("");
@@ -18,8 +23,8 @@ export function AcademicSchedule({snapshot,role,now,disabled,store,renderRecord}
   const supported=snapshot.academic_instructors!==undefined;
   const intervals=classIntervals(draft,now);
   const problem=intervals&&draft.instructor?classConflict(snapshot,draft,intervals):null;
-  const valid=!!intervals&&!!draft.course.trim()&&!!draft.section.trim()&&draft.course.trim().length<=120&&draft.section.trim().length<=80&&!!draft.instructor;
-  const payload=valid&&intervals?{p_instructor_id:draft.instructor,p_room_id:draft.room,p_course:draft.course.trim(),p_section:draft.section.trim(),p_starts_at:intervals[0].starts_at,p_ends_at:intervals[0].ends_at,p_weeks:intervals.length}:null;
+  const valid=!!intervals&&!!draft.course.trim()&&!!draft.section.trim()&&course.length<=120&&draft.section.trim().length<=80&&!!draft.instructor;
+  const payload=valid&&intervals?{p_instructor_id:draft.instructor,p_room_id:draft.room,p_course:course,p_section:draft.section.trim(),p_starts_at:intervals[0].starts_at,p_ends_at:intervals[0].ends_at,p_weeks:intervals.length}:null;
   const fingerprint=payload?JSON.stringify(payload):"";
   // Same payload retains its UUID after ambiguous responses. A retry can
   // succeed even if its own published rows now occupy the requested slots.
@@ -50,11 +55,15 @@ export function AcademicSchedule({snapshot,role,now,disabled,store,renderRecord}
           <label>Instructor<select data-academic-instructor required value={draft.instructor} onChange={e=>update("instructor",e.target.value)}><option value="">Select active instructor</option>{snapshot.academic_instructors?.map(i=><option key={i.id} value={i.id}>{i.display_name}{i.email?" · "+i.email:" · "+i.id}</option>)}</select></label>
           <label>Room<select data-academic-room required value={draft.room} onChange={e=>update("room",e.target.value)}><option value="">Select active room</option>{snapshot.rooms.filter(r=>roomIsActive(snapshot,r)).map(r=><option key={r.id} value={r.id} disabled={snapshot.conditions.some(c=>c.room_id===r.id&&c.state==="restricted")}>{r.code} · {r.name} · {snapshot.buildings.find(b=>b.id===r.building_id)?.name}</option>)}</select></label>
         </div>
-        <div className="ops-two"><label>Course<input data-academic-course required maxLength={120} value={draft.course} onChange={e=>update("course",e.target.value)}/></label><label>Section<input data-academic-section required maxLength={80} value={draft.section} onChange={e=>update("section",e.target.value)}/></label></div>
+        <DepartmentField value={department} change={value=>{setDepartment(value);setVerified(false);setError("");}}/>
+        {instructor&&<Faculty person={instructor} department={department}/>}
+        <SubjectOptions department={department}/>
+        <div className="ops-two"><label>Course<input list="campus-subjects" placeholder="Course code or title" data-academic-course required maxLength={120} value={draft.course} onChange={e=>update("course",e.target.value)}/></label><label>Section<input data-academic-section required maxLength={80} value={draft.section} onChange={e=>update("section",e.target.value)}/></label></div>
         <div className="ops-two"><label>First start (PHT)<input required type="datetime-local" value={draft.start} onChange={e=>update("start",e.target.value)}/></label><label>First end (PHT)<input required type="datetime-local" value={draft.end} onChange={e=>update("end",e.target.value)}/></label></div>
         <label>Weekly occurrences<input data-academic-weeks type="number" min={1} max={16} step={1} required value={draft.weeks} onChange={e=>update("weeks",e.target.value)}/></label>
         <p className="ops-muted">One occurrence creates a single class. More than one repeats at the same weekday and time, up to 16 weeks. A conflict rejects the entire series.</p>
-        {intervals&&<details className="ops-academic-preview" open><summary>{intervals.length} planned {intervals.length===1?"occurrence":"occurrences"}</summary><ol>{intervals.map(slot=><li key={slot.starts_at}>{formatCampusTime(slot.starts_at)} – {formatCampusTime(slot.ends_at)} PHT</li>)}</ol></details>}
+        {course.length>120&&<p role="alert" className="ops-reason">Shorten the course name. The course and department together must fit 120 characters.</p>}
+        {intervals&&<details className="ops-academic-preview" open><summary>{course&&courseDetails(course).label+" · "}{intervals.length} planned {intervals.length===1?"occurrence":"occurrences"}</summary><ol>{intervals.map(slot=><li key={slot.starts_at}>{formatCampusTime(slot.starts_at)} – {formatCampusTime(slot.ends_at)} PHT</li>)}</ol></details>}
         {(error||problem&&!sameRetry||!intervals&&draft.room)&&<p className="ops-reason" role="alert">{error||problem||"Choose a future interval of at most 24 hours within the next year."}</p>}
         {sameRetry&&<p className="ops-muted">A previous publication was not confirmed. Review the class list; retrying this exact form uses the same series key.</p>}
         <label className="ops-academic-verify"><input data-academic-verify type="checkbox" checked={verified} onChange={e=>setVerified(e.target.checked)}/> I have verified these class details and authorize the room bookings.</label>

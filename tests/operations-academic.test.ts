@@ -36,3 +36,25 @@ describe("academic scheduling",()=>{
     delete s.academic_instructors;expect(parseSnapshot(s).academic_instructors).toBeUndefined();
   });
 });
+
+import { courseDetails, courseLabel, departments, subjects } from "../src/operations/subjects";
+import schedule from "../reference/fictional-classes.json";
+
+describe("Academic subject labels",()=>{
+  it("keeps all eleven meetings tied to the seven subject codes",()=>{
+    expect(schedule.flatMap(s=>s.meetings)).toHaveLength(11);
+    for(const {meetings} of schedule)expect(new Set(meetings.map(m=>m.room)).size).toBe(meetings.length);
+    expect(schedule.map(s=>s.code)).toEqual(subjects.map(s=>s.code));
+    for(const {code,title} of subjects){
+      const label=courseLabel(code,departments[0]);
+      expect(label.length).toBeLessThanOrEqual(120);
+      expect(courseDetails(label)).toMatchObject({title,code,department:departments[0]});
+      expect(courseLabel(title,departments[0])).toBe(label);
+    }
+  });
+  it("preserves custom titles, legacy entries and blank optional subjects",()=>{
+    expect(courseDetails(courseLabel("Teaching · Methods",departments[1]))).toMatchObject({department:departments[1],title:"Teaching · Methods"});
+    expect(courseDetails("Existing course").title).toBe("Existing course");
+    expect(courseLabel(" ","")).toBe("");
+  });
+});

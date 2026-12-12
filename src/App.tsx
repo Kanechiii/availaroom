@@ -4117,16 +4117,12 @@ function FloorPlan({
         </svg>
       </div>
 
-      <div className="fp-legend">
-        {operational ? [...new Set(rooms.map(room => room.status))].map(status =>
-          <span key={status}><i className={status.toLowerCase()}/>{status === "Occupied" ? "Occupied now" : status}</span>
-        ) : <>
+      {!operational && <div className="fp-legend">
           <span><i className="available"/> Available</span>
           <span><i className="occupied"/> Occupied</span>
           <span><i className="reserved"/> Reserved soon</span>
           <span className="fp-count"><b>{available}</b> of {rooms.length} rooms available</span>
-        </>}
-      </div>
+      </div>}
 
       {!operational && <div className="fp-controls" onPointerDown={(event) => event.stopPropagation()}>
         <div className="fp-pan" aria-label="Pan floor plan">
@@ -4211,16 +4207,17 @@ function LiveBuildingView({ building, levels, rooms, initialRoomId, floor, setFl
     setFloor(String(n));
   };
   return <section className="ops-floor-explorer" aria-label={building.name + " floor explorer"}>
-    <button type="button" className="btn btn-ghost" onClick={back}>
-      <Icon name="arrow" size={16}/> Campus map
-    </button>
+    <header className="ops-plan-title">
+      <button type="button" className="btn btn-ghost" onClick={back}><Icon name="arrow" size={16}/> Campus map</button>
+      <h3>{building.short} · {building.name}</h3>
+    </header>
     {levels.length === 0 ? <p className="ops-empty" role="status">No active rooms are registered in this building.</p> :
     <div className="ops-plan-workspace">
       <section className="ops-plan-center">
-        <header className="fp-stage-head"><h3>{building.inventoryCode} · {level === 0 ? "Underground" : "Floor "+level}</h3>
+        <header className="fp-stage-head"><h3>{building.name}</h3>
           <nav className="fp-floor-switcher ops-plan-switcher" aria-label="Switch floor">
             {levels.map(n => <button key={n} aria-pressed={n === level} className={n === level ? "active" : ""}
-              onClick={() => switchLevel(n)}>{floorCode(n)}</button>)}
+              onClick={() => switchLevel(n)}>{n === level ? (n === 0 ? "Underground" : "Floor "+n) : floorCode(n)}</button>)}
           </nav>
         </header>
         {registered.length ? <div key={level} className="floor-plan-stage ops-floor-plan" aria-label="Schematic floor layout">
@@ -4233,7 +4230,6 @@ function LiveBuildingView({ building, levels, rooms, initialRoomId, floor, setFl
       </section>
       <aside className="ops-plan-panel" aria-label={"Rooms on " + floorCode(level)}>
         <header><h3>Rooms on {floorCode(level)}</h3>
-          <button type="button" className="icon-btn" aria-label="Return to campus map" onClick={back}>×</button>
         </header>
         <figure><BuildingPhoto src={building.photo} /><figcaption>{building.name}</figcaption></figure>
         <div key={level} className="ops-plan-rooms">{registered.map(room => {

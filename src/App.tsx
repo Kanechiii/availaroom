@@ -2308,6 +2308,22 @@ function useRoleProfile(role: RoleId): UserProfileOverride {
   return prof;
 }
 
+// Keep only the outgoing element mounted while its exit animation finishes.
+function useExitValue<T>(value:T, duration:number) {
+  const [current,setCurrent]=useState(value);
+  const [exiting,setExiting]=useState<T|null>(null);
+  if(current!==value){
+    setCurrent(value);
+    setExiting(matchMedia("(prefers-reduced-motion: reduce)").matches ? null : current);
+  }
+  useEffect(()=>{
+    if(!exiting)return;
+    const timer=window.setTimeout(()=>setExiting(null),duration);
+    return ()=>window.clearTimeout(timer);
+  },[exiting,duration]);
+  return exiting;
+}
+
 function AppShell({
   role,
   activeNav,
@@ -2350,6 +2366,8 @@ function AppShell({
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifFilter, setNotifFilter] = useState<"all" | "unread">("all");
   const [expandedNotifId, setExpandedNotifId] = useState<string | null>(null);
+  const closingPanel=useExitValue(notifOpen,180);
+  const closingItem=useExitValue(expandedNotifId,200);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [profileModal, setProfileModal] = useState<"edit" | "settings" | null>(null);
   const notificationTrigger = useRef<HTMLButtonElement>(null);
@@ -2404,7 +2422,7 @@ function AppShell({
   const allRoles: RoleId[] = [role];
   const unreadCount = (notifications ?? []).filter((n) => !n.read).length;
   const visibleNotifs = (notifications ?? []).filter((n) =>
-    notifFilter === "unread" ? !n.read || n.id === expandedNotifId : true,
+    notifFilter === "unread" ? !n.read || n.id === expandedNotifId || n.id === closingItem : true,
   );
   const settingsCopy = ROLE_SETTINGS_COPY[role];
   const initials =
@@ -2686,14 +2704,14 @@ function AppShell({
         />
       )}
 
-      {notifOpen && notifications && (
+      {(notifOpen || closingPanel) && notifications && (
         <>
           <div
-            className="notif-mobile-scrim"
+            className="notif-mobile-scrim" inert={!notifOpen}
             onClick={closeNotifications}
             aria-hidden="true"
           />
-          <div ref={notificationPanel} id="dashboard-notifications" className="notif-panel" role="dialog" aria-label={notificationTitle}
+          <div ref={notificationPanel} id="dashboard-notifications" className="notif-panel" inert={!notifOpen} role="dialog" aria-label={notificationTitle}
             onBlur={event=>{const next=event.relatedTarget;if(next instanceof Node&&!event.currentTarget.contains(next)&&next!==notificationTrigger.current)setNotifOpen(false);}}>
             <div className="notif-sheet-handle" aria-hidden="true" />
             <div className="notif-panel-head">
@@ -2773,7 +2791,8 @@ function AppShell({
                         <b>{item.title}</b>
                         <p>{item.summary}</p>
                       </button>
-                      {expanded && (
+                      {(expanded || closingItem===item.id) && (
+                        <div className="notif-reveal" inert={!expanded}><div className="notif-clip">
                         <div className="notif-item-details">
                           <dl>
                             {(item.room||item.building)&&<div>
@@ -2805,7 +2824,7 @@ function AppShell({
                               {notificationActionLabel}
                             </button>
                           </div>
-                        </div>
+                        </div></div></div>
                       )}
                     </article>
                   );

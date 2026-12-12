@@ -21,12 +21,11 @@ export type BuildingViewProps = {
   back: () => void;
 };
 export type BuildingViewComponent = React.ComponentType<BuildingViewProps>;
-type Props={reserve?: (id: string) => void;BuildingView:BuildingViewComponent;initialRoomId?:string;snapshot:Snapshot;role:AppRole;now:number;fresh:boolean;disabled:boolean;interval:Interval|null;renderRoom:(r:Room,mode?:"plan")=>ReactNode;timeControls:ReactNode;confirm:(command:Command,title:string,description:string)=>void};
+type Props={reserve?: (id: string) => void;BuildingView:BuildingViewComponent;initialRoomId?:string;snapshot:Snapshot;role:AppRole;now:number;fresh:boolean;disabled:boolean;interval:Interval|null;renderRoom:(r:Room,mode?:"plan")=>ReactNode;confirm:(command:Command,title:string,description:string)=>void};
 type Draft={id:string;version:number;x:string;y:string;verified:boolean};
-const bookingTime = new Intl.DateTimeFormat("en-PH", { timeZone:"Asia/Manila", month:"short", day:"numeric", hour:"numeric", minute:"2-digit" });
 const button="btn btn-ghost ops-action";
 function BuildingIcon(){return <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 21h18M5 21V3h10v18m0-13h4v13M8 7h4M8 11h4M8 15h4M9 21v-3h2v3"/></svg>;}
-export function CampusMap({BuildingView,reserve,snapshot,role,now,fresh,disabled,interval,renderRoom,timeControls,confirm,initialRoomId}:Props){
+export function CampusMap({BuildingView,reserve,snapshot,role,now,fresh,disabled,interval,renderRoom,confirm,initialRoomId}:Props){
   const [initial]=useState(()=>mapRoomSelection(snapshot,initialRoomId));
   const [selected,setSelected]=useState(initial?.building??"");
   const [floor,setFloor]=useState(initial?.floor??"");
@@ -123,9 +122,6 @@ export function CampusMap({BuildingView,reserve,snapshot,role,now,fresh,disabled
       </div>}
     </header>}
     {!fresh&&<p className="ops-status ops-warning">Showing last known locations. Availability cannot be confirmed until the database is refreshed.</p>}
-    <details className="ops-map-time"><summary>{interval
-      ? "Booking time · "+bookingTime.format(new Date(interval.start))+" – "+bookingTime.format(new Date(interval.end))+" PHT"
-      : "Choose a booking time (PHT)"}</summary>{timeControls}</details>
     {referenceBuildings.length>0?<div className="ops-map-frame" hidden={showExplorer || (listView && !editing)} data-dock-below={pins.some(p => p.point.y > 78)}>
       <div className="ops-map-stage" data-image-loading={!imageReady&&!imageError} aria-busy={!imageReady&&!imageError}>
         {!imageReady&&!imageError&&<span className="ops-skeleton-block ops-map-image-skeleton" aria-hidden="true"/>}
@@ -186,7 +182,7 @@ export function CampusMap({BuildingView,reserve,snapshot,role,now,fresh,disabled
       )}
       {activePin && <span id="campus-preview-description" className="sr-only">
         {floorSummary(activePin.levels)}. {activePin.roomCount} registered rooms.
-        {activePin.available !== null ? activePin.available + " available for the selected time." : "Availability unconfirmed."}
+        {activePin.available !== null ? activePin.available + " available for the next hour." : "Availability unconfirmed."}
         Activate to explore floors.
       </span>}
       {!pins.length&&<p className="ops-muted">No verified positions yet. Select a registered building from the list.</p>}
@@ -222,7 +218,7 @@ export function CampusMap({BuildingView,reserve,snapshot,role,now,fresh,disabled
           </form>}
           {!showExplorer && floors.length>0 && <label>Floor<select value={visibleFloor} onChange={e=>setFloor(e.target.value)}><option value="">All registered floors</option>{floors.map(f=><option key={f} value={String(f)}>{floorLabel(f)}</option>)}</select></label>}
           {initial?.building===current.id&&initial.floor===floor&&allRooms.some(r=>r.id===initial.roomId)&&<p className="ops-map-located">Selected room: {allRooms.find(r=>r.id===initial.roomId)?.code}</p>}
-          <p hidden={showExplorer} className="ops-muted">{allRooms.length} registered rooms{fresh&&interval?" · "+availableCount(current.id)+" without approved conflict in selected interval":""}</p>
+          <p hidden={showExplorer} className="ops-muted">{allRooms.length} registered rooms{fresh&&interval?" · "+availableCount(current.id)+" available for the next hour":""}</p>
         </>:<p className="ops-empty">Choose a building pin or a building from the list to view its registered floors and rooms.</p>}
       </section>
     </div>

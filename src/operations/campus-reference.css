@@ -208,7 +208,6 @@
 
 .ops-campus-map [hidden] { display:none; }
 .ops-campus-map .ops-map-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-.ops-map-time summary { width:fit-content; padding:10px 0; cursor:pointer; font-weight:650; }
 .ops-map-details:has(.ops-floor-explorer) { padding:0; border:0; }
 .ops-analytics .admin-bar-fill { min-width:0; }
 .ops-verification-actions .ops-action { border-radius:999px; }

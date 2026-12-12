@@ -51,8 +51,7 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
   const [mapRoomId,setMapRoomId]=useState<string>();
   const [capacity,setCapacity]=useState("");
   const [onlyClear,setOnlyClear]=useState(false);
-  const [customTime,setCustomTime]=useState<ReturnType<typeof nextRequestWindow>|null>(null);
-  const windowDraft=customTime??nextRequestWindow(now);
+  const windowDraft=nextRequestWindow(now);
   const [draft,setDraft]=useState({room:"",start:"",end:"",course:"",purpose:""});
   const [formError,setFormError]=useState("");
   const updateDraft=(field:keyof typeof draft,value:string)=>{setDraft(old=>({...old,[field]:value}));setFormError("");};
@@ -158,7 +157,6 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
         {mode==="plan"&&<p>{s.buildings.find(b=>b.id===r.building_id)?.name} · {floorLabel(r.floor)}</p>}
         <p>{historical?"Last known · ":""}{physical}{c?.observed_at?" · "+formatCampusTime(c.observed_at)+" PHT":""}</p>
         {fresh&&next&&<p>Next booking · {formatCampusTime(next.starts_at)} PHT</p>}
-        {conflict&&<p>Choose another booking time to reserve this room.</p>}
       </details>}
       {owner&&mode!=="plan"&&available&&!disable&&<div className="ops-actions"><Action primary disabled={false} onClick={()=>chooseRoom(r.id)}>Request room</Action></div>}
       {role==="security"&&c&&<ConditionActions room={r} version={c.version} restricted={c.state==="restricted"} disabled={disable} confirm={showConfirm}/>}
@@ -186,19 +184,19 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
         <div className="ops-review-top"><span className="ops-room-code">{room?.code??"Archived room"}</span>
           <Pill kind={statusKind(label)}>{label}</Pill></div>
         <h3>{booking.course||booking.purpose||room?.name}</h3>
+        {room&&<p className="ops-review-location"><Icon name="pin" size={16}/><span>{room.name} · {location(s,room)}</span></p>}
         <time dateTime={r.starts_at}><Icon name="calendar" size={16}/>{timeRange(r)} PHT</time>
         {booking.academic_series_id&&<p>{booking.academic_section} · {assigned?.display_name??"Instructor unavailable"}</p>}
-        <details className="ops-facts">
+        {((booking.course&&booking.purpose)||booking.academic_occurrence_no||assigned?.email||booking.academic_confirmed_at||r.release_requested_at)&&<details className="ops-facts">
           <summary>Booking details</summary>
           <dl className="ops-booking-details">
-            {room&&<div><dt>Location</dt><dd>{room.name} · {location(s,room)}</dd></div>}
             {booking.course&&booking.purpose&&<div><dt>{booking.academic_series_id?"Course details":"Purpose"}</dt><dd>{booking.purpose}</dd></div>}
             {booking.academic_occurrence_no&&<div><dt>Session</dt><dd>Class {booking.academic_occurrence_no}</dd></div>}
             {assigned?.email&&<div><dt>Instructor email</dt><dd>{assigned.email}</dd></div>}
             {booking.academic_confirmed_at&&<div><dt>Confirmed</dt><dd>{formatCampusTime(booking.academic_confirmed_at)} PHT</dd></div>}
             {r.release_requested_at&&<div><dt>Release requested</dt><dd>{formatCampusTime(r.release_requested_at)} PHT</dd></div>}
           </dl>
-        </details>
+        </details>}
       </div>:classCard&&booking?<><div className="ops-class-top"><Pill kind={statusKind(label)}>{label}</Pill><time dateTime={r.starts_at}>{booking.academic_occurrence_no ? "Class "+booking.academic_occurrence_no+" · " : ""}{timeRange(r)} PHT</time></div>
         <h3 className="ops-class-title">{booking.course||"Scheduled class"}<span>{locatedRoom?.code ?? roomName(s,r.room_id)}{roomBuilding?" · "+roomBuilding.name:""}{booking.academic_section?" · "+booking.academic_section:""}{locatedRoom?" · "+floorLabel(locatedRoom.floor):""}</span></h3>
         <div className="ops-class-observation"><strong>{fresh?conditionLabel(condition,now):"Last known · "+conditionLabel(condition,now)}</strong>{condition?.observed_at&&<p>Checked {formatCampusTime(condition.observed_at)} PHT</p>}</div>
@@ -225,15 +223,6 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
       </>}
     </article>;
   };
-  const timeControls=<div className="ops-availability-controls">
-        <div className="ops-row-head"><strong>Philippine time</strong><Action onClick={()=>setCustomTime(null)}>Next hour</Action></div>
-        <div className="ops-two">
-          <label>Start date and time<input aria-label="Availability start" type="datetime-local" value={windowDraft.start} onChange={e=>setCustomTime({...windowDraft,start:e.target.value})}/></label>
-          <label>End date and time<input aria-label="Availability end" type="datetime-local" value={windowDraft.end} onChange={e=>setCustomTime({...windowDraft,end:e.target.value})}/></label>
-        </div>
-        {!interval&&<p className="ops-reason" role="alert">Choose a future start time and a later end time to check availability.</p>}
-        {!fresh&&<p className="ops-muted">Refresh room information to check availability.</p>}
-      </div>;
   const writeFeedback=state.notice?.variant==="error"&&<div className="ops-status ops-warning ops-write-feedback"><div role="alert" aria-atomic="true"><strong>{state.notice.recovery==="check-status"?"Check action status":"Action needs attention"}</strong><p>{state.notice.message}</p></div><div className="ops-actions">{(state.notice.recovery==="refresh"||state.notice.recovery==="check-status")&&<Action onClick={()=>void store.refresh()} disabled={state.busy||state.refreshing||state.status==="offline"}>Refresh records</Action>}<Action onClick={()=>store.clearNotice()}>Dismiss</Action></div></div>;
   return <div className="ops-workspace">
     <div className="page-heading ops-heading"><div><h1>{pageTitle}</h1></div><div className="heading-actions ops-heading-actions"><span className="ops-sync" data-status={state.status} title={s ? "Updated "+formatCampusTime(s.server_time)+" PHT" : undefined} role="status"><i/>{syncLabel}{state.refreshing&&!state.busy&&state.status!=="connecting"&&state.status!=="offline"?" · Refreshing":""}</span><Action onClick={()=>void store.refresh()} disabled={state.busy||state.refreshing||state.status==="offline"}>Refresh</Action></div></div>
@@ -246,15 +235,14 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
     {nav==="reports"&&role==="admin"&&<ReportsPage snapshot={s} now={now} fresh={fresh&&!state.busy} store={store}/>}
     {nav==="notifications"&&<NotificationPage snapshot={s} role={role} now={now} disabled={disable} store={store} onNav={onNav} confirm={showConfirm}/>}
     {nav==="relocations"&&<RelocationPage snapshot={s} role={role} now={now} disabled={disable} store={store} confirm={showConfirm}/>}
-    {nav==="map"&&<CampusMap reserve={owner ? chooseRoom : undefined} BuildingView={BuildingView} initialRoomId={mapRoomId} snapshot={s} role={role} now={now} fresh={fresh} disabled={disable} interval={interval} renderRoom={renderRoom} timeControls={timeControls} confirm={showConfirm}/>}
+    {nav==="map"&&<CampusMap reserve={owner ? chooseRoom : undefined} BuildingView={BuildingView} initialRoomId={mapRoomId} snapshot={s} role={role} now={now} fresh={fresh} disabled={disable} interval={interval} renderRoom={renderRoom} confirm={showConfirm}/>}
     {nav==="directory"&&<Panel title="Room list">
       {overview&&<><dl className="ops-directory-overview" aria-label="Campus inventory summary"><div><dt>Active buildings</dt><dd>{overview.buildings}</dd></div><div><dt>Registered rooms</dt><dd>{overview.rooms}</dd></div><div><dt>Available</dt><dd>{overview.clear??"—"}</dd></div><div><dt>Safety restrictions</dt><dd>{overview.restricted??"—"}</dd></div></dl></>}
-      <details className="ops-time-filter"><summary>{interval?"Booking time · "+timeRange({starts_at:interval.start,ends_at:interval.end})+" PHT":"Choose a booking time"}</summary>{timeControls}</details>
       <div className="ops-filters"><label>Search rooms<input value={query} onChange={e=>{setQuery(e.target.value);setDirectoryPage(1);}} placeholder="Room code, name or building"/></label><label>Building<select value={building} onChange={e=>{setBuilding(e.target.value);setFloor("");setDirectoryPage(1);}}><option value="">All buildings</option>{s.buildings.filter(b=>b.active).map(b=><option key={b.id} value={b.id}>{b.name} · {b.campus_name}</option>)}</select></label>
         <label>Floor<select value={floor} onChange={e=>{setFloor(e.target.value);setDirectoryPage(1);}}><option value="">All floors</option>{floors.map(f=><option key={f} value={String(f)}>{floorLabel(f)}</option>)}</select></label>
         <label>Minimum capacity<input type="number" min={1} step={1} value={capacity} onChange={e=>{setCapacity(e.target.value);setDirectoryPage(1);}} placeholder="Any capacity"/></label>
       </div>
-      <div className="ops-filter-footer"><label className="ops-filter-check"><input type="checkbox" checked={onlyClear} onChange={e=>{setOnlyClear(e.target.checked);setDirectoryPage(1);}}/> Available at this time</label><span role="status" className="ops-muted">{filtered.length} of {activeRooms.length} rooms</span><Action onClick={()=>{setQuery("");setBuilding("");setFloor("");setCapacity("");setOnlyClear(false);setDirectoryPage(1);}}>Clear filters</Action></div>
+      <div className="ops-filter-footer"><label className="ops-filter-check"><input type="checkbox" checked={onlyClear} onChange={e=>{setOnlyClear(e.target.checked);setDirectoryPage(1);}}/> Available for the next hour</label><span role="status" className="ops-muted">{filtered.length} of {activeRooms.length} rooms</span><Action onClick={()=>{setQuery("");setBuilding("");setFloor("");setCapacity("");setOnlyClear(false);setDirectoryPage(1);}}>Clear filters</Action></div>
       {overview&&capacity!==""&&overview.unlisted>0&&<p className="ops-muted">{overview.unlisted} registered {overview.unlisted===1?"room has":"rooms have"} no recorded capacity and {overview.unlisted===1?"is":"are"} excluded from this capacity filter.</p>}
       {page.pages>1&&<nav className="ops-directory-pages" aria-label="Room result pages"><p role="status">Showing {page.start}–{page.end} of {filtered.length} rooms</p><div><button type="button" className="btn btn-ghost ops-action" data-directory-prev disabled={page.page===1} onClick={()=>setDirectoryPage(page.page-1)}>Previous</button><span>Page {page.page} of {page.pages}</span><button type="button" className="btn btn-ghost ops-action" data-directory-next disabled={page.page===page.pages} onClick={()=>setDirectoryPage(page.page+1)}>Next</button></div></nav>}
       {filtered.length?<div className="ops-room-grid">{page.items.map(room=>renderRoom(room))}</div>:<Empty>{activeRooms.length?"No rooms match your filters.":"No active rooms are registered."}</Empty>}

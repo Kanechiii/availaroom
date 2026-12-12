@@ -461,6 +461,19 @@ try{
   await openOperations("admin","ui-refinement");
   assert(await hasOpsText(".ops-review-list","Prof. Alina Marasigan"),"Assigned professor appears in review");
   assert(await hasOpsText(".ops-review-list","Database Systems"),"Additional academic schedule loaded");
+  assert(await execute(()=>document.querySelector(".ops-analytics").getBoundingClientRect().top>=document.querySelector(".ops-review-list").getBoundingClientRect().bottom),"Analytics follows reservation review");
+  async function checkDisclosure(selector){
+    const heights=()=>execute(sel=>[...document.querySelectorAll(sel)].slice(0,2).map(card=>card.offsetHeight),selector);
+    const [first,second]=await heights();
+    await click(selector+" summary");
+    await waitFor(async()=>(await heights())[0]>first,"Details expand");
+    await delay(280);
+    assert.equal((await heights())[1],second,"Adjacent card keeps its height");
+    await click(selector+" summary");
+    await waitFor(async()=>(await heights())[0]===first,"Details collapse");
+  }
+  assert(await visible(".ops-review-card .ops-review-location"),"Location visible before opening details");
+  await checkDisclosure(".ops-review-card");
   await click(".ops-metrics button:nth-child(3)");
   await waitFor(()=>hasOpsText(".ops-record","Chemistry workshop"),"Pending metric opens the review filter");
   assert.equal(await execute(()=>document.querySelector("[data-review-view]").value),"pending");
@@ -473,6 +486,10 @@ try{
   await waitFor(()=>hasOpsText(selectedLab,"Reserved"),"Approval updates the open room without navigation");
   assert.equal(await present(selectedLab+" .ops-plan-reserve"),false,"Reserved room action removed");
   console.log("PASS direct populated plans, admin metric filters and synchronized approval");
+  await openOperations("instructor","ui-refinement");await navOps(1);
+  await typeValue('.ops-filters input[placeholder="Room code, name or building"]',"LAB 10");
+  await waitFor(()=>hasOpsText(".ops-room","LAB 101"),"Instructor lab directory");
+  await checkDisclosure(".ops-room-grid .ops-room");
   await openOperations("admin","reports");
   assert(await hasOpsText(".ops-heading h1","Reservation review"),"Administrator review title");
   await click('.ops-analytics .view-switch button:last-child');
@@ -506,15 +523,17 @@ try{
   await waitFor(()=>hasOpsText(".ops-panel","You have no reservations"),"No simulated booking on write failure");
   await openOperations("student","flow");await navOps(1);
   assert(await visible('.ops-room[data-availability="clear"] .btn-primary'),"Free room can be requested");
-  assert.equal(await present(".ops-time-filter[open]"),false,"Time controls collapsed by default");
-  const chosenInterval=await execute(()=>[document.querySelector('[aria-label="Availability start"]').value,document.querySelector('[aria-label="Availability end"]').value]);
+  assert.equal(await present(".ops-time-filter,.ops-availability-controls"),false,"Booking times are edited only inside the form");
   await typeValue('.ops-filters input[type="number"]',"31");
   await waitFor(()=>hasOpsText(".ops-panel","No rooms match your filters"),"Minimum capacity excludes undersized room");
   await click(".ops-filter-footer button");
   await waitFor(()=>visible(".ops-room"),"Reset availability filters");
   await click(".ops-room .btn-primary");
   await waitFor(()=>visible(".ops-form"),"Room request form");
-  assert.deepEqual(await execute(()=>[...document.querySelectorAll('.ops-form input[type="datetime-local"]')].map(input=>input.value)),chosenInterval,"Request receives exact selected interval");
+  assert(await execute(()=>{
+    const [start,end]=[...document.querySelectorAll('.ops-booking input[type="datetime-local"]')].map(input=>Date.parse(input.value+"+08:00"));
+    return start>Date.now()&&end-start===3600000;
+  }),"Request defaults to a future one-hour interval");
   await typeValue(".ops-form input[maxlength='120']","Cross-role booking");
   await typeValue(".ops-form textarea","Fixture reservation request");
   await click(".ops-form button[type=submit]");

@@ -1,29 +1,32 @@
-import { campusBuildings, type CampusBuilding } from "../campusBuildings";
+import { Icon } from "../Icon";
+import { campusBuildings, referenceBuilding, type CampusBuilding } from "../campusBuildings";
 import { BuildingPhoto, CampusPinCard } from "../CampusPinCard";
 import { useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { AppRole } from "../auth/types";
 import aerial from "../assets/qcu-campus-drone-map.jpg";
-import { formatCampusTime, isReferenceCampus, type Building, type Command, type Room, type Snapshot } from "./model";
-import { activeBuildings, buildingFloorLevels, floorLabel, floorSummary, mapRoomSelection, mapRooms, parsePoint, pointFromImage, supportsMapEditing, verifiedPoint } from "./campusMap";
+import { conditionLabel, formatCampusTime, isReferenceCampus, type Building, type Command, type Room, type Snapshot } from "./model";
+import { activeBuildings, buildingFloorLevels, floorLabel, floorSummary, mapRoomSelection, mapRooms, roomLevels, parsePoint, pointFromImage, supportsMapEditing, verifiedPoint } from "./campus-map-utils";
 import { intervalAvailability, type Interval } from "./availability";
 
 export type BuildingViewProps = {
   building: CampusBuilding;
   levels: number[];
+  initialRoomId?: string;
   rooms: Room[];
   floor: string;
   setFloor: (floor: string) => void;
   availability: (room: Room) => ReturnType<typeof intervalAvailability>;
+  occupiedNow: (room: Room) => boolean;
   renderRoom: (room: Room) => ReactNode;
   reserve?: (id: string) => void;
   back: () => void;
 };
 export type BuildingViewComponent = React.ComponentType<BuildingViewProps>;
-type Props={reserve?: (id: string) => void;BuildingView:BuildingViewComponent;initialRoomId?:string;snapshot:Snapshot;role:AppRole;fresh:boolean;disabled:boolean;interval:Interval|null;renderRoom:(r:Room)=>ReactNode;timeControls:ReactNode;confirm:(command:Command,title:string,description:string)=>void};
+type Props={reserve?: (id: string) => void;BuildingView:BuildingViewComponent;initialRoomId?:string;snapshot:Snapshot;role:AppRole;now:number;fresh:boolean;disabled:boolean;interval:Interval|null;renderRoom:(r:Room,mode?:"plan")=>ReactNode;confirm:(command:Command,title:string,description:string)=>void};
 type Draft={id:string;version:number;x:string;y:string;verified:boolean};
 const button="btn btn-ghost ops-action";
 function BuildingIcon(){return <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 21h18M5 21V3h10v18m0-13h4v13M8 7h4M8 11h4M8 15h4M9 21v-3h2v3"/></svg>;}
-export function CampusMap({BuildingView,reserve,snapshot,role,fresh,disabled,interval,renderRoom,timeControls,confirm,initialRoomId}:Props){
+export function CampusMap({BuildingView,reserve,snapshot,role,now,fresh,disabled,interval,renderRoom,confirm,initialRoomId}:Props){
   const [initial]=useState(()=>mapRoomSelection(snapshot,initialRoomId));
   const [selected,setSelected]=useState(initial?.building??"");
   const [floor,setFloor]=useState(initial?.floor??"");
@@ -39,7 +42,7 @@ export function CampusMap({BuildingView,reserve,snapshot,role,fresh,disabled,int
   const pins = referenceBuildings.flatMap(building => {
     const point = verifiedPoint(building);
     if (!point) return [];
-    const reference = campusBuildings.find(b => b.short === building.code && b.name === building.name);
+    const reference = referenceBuilding(building);
     const levels = buildingFloorLevels(snapshot, building);
     const buildingRooms = mapRooms(snapshot, building.id, "");
     const statuses = buildingRooms.map(room => intervalAvailability(snapshot, room, interval, fresh));
@@ -51,20 +54,23 @@ export function CampusMap({BuildingView,reserve,snapshot,role,fresh,disabled,int
     return order(a) - order(b);
   });
   const current=buildings.find(b=>b.id===selected);
-  const reference = current && isReferenceCampus(current.campus_name)
-    ? campusBuildings.find(b => b.short === current.code && b.name === current.name) : undefined;
+  const reference = current && referenceBuilding(current);
+  const [listView, setListView] = useState(false);
+  const returnControl = useRef<HTMLButtonElement | null>(null);
   const currentPoint=current?verifiedPoint(current):null;
-  const rooms=current?mapRooms(snapshot,current.id,floor):[];
   const allRooms=current?mapRooms(snapshot,current.id,""):[];
-  const floors=current?buildingFloorLevels(snapshot,current):[];
+  const floors=roomLevels(allRooms);
+  const visibleFloor=floors.includes(Number(floor))?floor:"";
+  const rooms=visibleFloor?allRooms.filter(room=>String(room.floor)===visibleFloor):allRooms;
   const availableCount=(id:string)=>mapRooms(snapshot,id,"").filter(r=>intervalAvailability(snapshot,r,interval,fresh)==="clear").length;
   const select=(id:string)=>{setPreviewId(null);setSelected(id);setFloor("");setDraft(null);setError("");};
-  const explore = (id: string) => {
+  const explore = (id: string, trigger: HTMLButtonElement) => {
+    returnControl.current = trigger;
     select(id);
     requestAnimationFrame(() => {
       const details = detailsRef.current;
       details?.focus({ preventScroll: true });
-      details?.scrollIntoView({ block: "nearest", behavior: "instant" });
+      details?.scrollIntoView({ block: "start", behavior: "instant" });
     });
   };
   const previewEvents = (id: string) => ({
@@ -96,14 +102,38 @@ export function CampusMap({BuildingView,reserve,snapshot,role,fresh,disabled,int
     const point=parsePoint(draft.x,draft.y);
     if(!point||!draft.verified){setError("Choose a position and confirm the reference before saving.");return;}
     confirm({kind:"map-position",id:current.id,version:draft.version,x:point.x,y:point.y,verified:true},"Publish verified map position?","Confirm this anchor against authorized campus information for "+current.name+". It locates the building on the aerial reference, not a walking route.");
-    setDraft(null);
+    if (reference) select(""); else setDraft(null);
   };
-  const matches=buildings.filter(b=>[b.code,b.name,b.campus_name].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  const matches=buildings.filter(b=>[b.code,referenceBuilding(b)?.short,b.name,b.campus_name].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  const showExplorer = !!reference && !editing;
+  const showList = !showExplorer && (listView || !pins.length || imageError || buildings.length > pins.length);
+  const backToCampus = () => {
+    select("");
+    requestAnimationFrame(() => {
+      const trigger = returnControl.current;
+      if (trigger?.isConnected && trigger.getClientRects().length) trigger.focus();
+      else document.querySelector<HTMLButtonElement>(".ops-map-dock button, .ops-map-building")?.focus();
+    });
+  };
+  const pinActions = (building: Building) => {
+    const point = verifiedPoint(building);
+    return <>
+          {role==="admin"&&isReferenceCampus(building.campus_name)&&<div className="ops-actions">
+            <button type="button" className={button} data-map-edit disabled={disabled||!fresh||!supportsMapEditing(building)||!imageReady} onClick={()=>{select(building.id);edit(building);requestAnimationFrame(()=>detailsRef.current?.scrollIntoView({block:"nearest"}));}}>{point?"Move or verify pin":"Verify map position"}</button>
+            {point&&<button type="button" className={button} data-map-clear disabled={disabled||!fresh||!supportsMapEditing(building)} onClick={()=>{setDraft(null);confirm({kind:"map-position",id:building.id,version:building.inventory_version!,x:null,y:null,verified:false},"Remove map position?","The building stays in the directory, but no pin is shown until verified again.");}}>Remove pin</button>}
+          </div>}
+          {role==="admin"&&isReferenceCampus(building.campus_name)&&!supportsMapEditing(building)&&<p className="ops-muted">Map position editing is unavailable. Refresh campus records or contact campus support.</p>}
+    </>;
+  };
   return <section className="ops-panel ops-campus-map">
-    <header><h2>Campus map</h2><p>Explore campus buildings and floors. Select a building to browse rooms and check availability for your chosen time.</p></header>
+    {!showExplorer && <header className="ops-map-toolbar"><h2>Quezon City University - San Bartolome Campus</h2>
+      {!editing && pins.length > 0 && !imageError && <div className="view-switch" role="group" aria-label="Building view">
+        {(["Map", "List"] as const).map(label => <button key={label} type="button" className={listView === (label === "List") ? "active" : ""}
+          aria-pressed={listView === (label === "List")} onClick={() => setListView(label === "List")}><Icon name={label === "Map" ? "map" : "list"} size={16}/>{label}</button>)}
+      </div>}
+    </header>}
     {!fresh&&<p className="ops-status ops-warning">Showing last known locations. Availability cannot be confirmed until the database is refreshed.</p>}
-    <div className="ops-map-heading"><div><h3>QCU San Bartolome Campus</h3><p className="ops-muted">Building locations only · not a walking, floor-plan or evacuation map.</p></div><span className="ops-pill">{pins.length} mapped {pins.length===1?"building":"buildings"}</span></div>
-    {referenceBuildings.length>0?<div className="ops-map-frame" data-dock-below={pins.some(p => p.point.y > 78)}>
+    {referenceBuildings.length>0?<div className="ops-map-frame" hidden={showExplorer || (listView && !editing)} data-dock-below={pins.some(p => p.point.y > 78)}>
       <div className="ops-map-stage" data-image-loading={!imageReady&&!imageError} aria-busy={!imageReady&&!imageError}>
         {!imageReady&&!imageError&&<span className="ops-skeleton-block ops-map-image-skeleton" aria-hidden="true"/>}
         {imageError?<p className="ops-empty">The aerial reference could not be loaded. Use the building list below.</p>:<img src={aerial} width={1376} height={768} draggable={false} alt="Aerial view of QCU San Bartolome Campus" onLoad={()=>setImageReady(true)} onError={()=>{setImageReady(false);setImageError(true);}}/>}
@@ -126,11 +156,11 @@ export function CampusMap({BuildingView,reserve,snapshot,role,fresh,disabled,int
                   "--anchor-x": point.x + "cqw", "--card-offset": offset / 100 } as CSSProperties}
                 aria-label={"Select mapped building " + building.name} aria-pressed={selected === building.id}
                 aria-describedby={active ? "campus-preview-description" : undefined}
-                disabled={!!editing} {...previewEvents(building.id)} onClick={() => explore(building.id)}>
+                disabled={!!editing} {...previewEvents(building.id)} onClick={e => explore(building.id, e.currentTarget)}>
                 <span className="ops-pin-origin">
                   <span className="campus-pin-beacon">
                     <span className="campus-pin-pulse" aria-hidden="true" />
-                    <BuildingIcon /><em>{building.code}</em>
+                    <BuildingIcon /><em>{reference?.short ?? building.code}</em>
                   </span>
                   <span className="campus-pin-label ops-map-pin-label" aria-hidden="true" data-above={point.y > 75}
                     data-align={point.x < 15 ? "left" : point.x > 85 ? "right" : "center"}>
@@ -154,58 +184,56 @@ export function CampusMap({BuildingView,reserve,snapshot,role,fresh,disabled,int
               style={{ "--i": index } as CSSProperties}
               className={activePin?.building.id === building.id ? "is-hovered" : ""}
               aria-label={"Explore floors in " + building.name} aria-pressed={selected === building.id}
-              {...previewEvents(building.id)} onClick={() => explore(building.id)}>
+              {...previewEvents(building.id)} onClick={e => explore(building.id, e.currentTarget)}>
               <BuildingPhoto src={reference?.photo} />
-              <span><b>{building.code}</b>{levels.length > 0 && <small>{levels.length}F</small>}</span>
+              <span><b>{reference?.short ?? building.code}</b>{levels.length > 0 && <small>{levels.length}F</small>}</span>
             </button>
           ))}
         </nav>
       )}
       {activePin && <span id="campus-preview-description" className="sr-only">
         {floorSummary(activePin.levels)}. {activePin.roomCount} registered rooms.
-        {activePin.available !== null ? activePin.available + " available for the selected time." : "Availability unconfirmed."}
+        {activePin.available !== null ? activePin.available + " available for the next hour." : "Availability unconfirmed."}
         Activate to explore floors.
       </span>}
       {!pins.length&&<p className="ops-muted">No verified positions yet. Select a registered building from the list.</p>}
-    </div>:<p className="ops-empty">No active buildings are registered under San Bartolome Campus. Other campus records remain in the directory below.</p>}
+    </div>:<p className="ops-empty">No mapped campus buildings. Browse registered buildings below.</p>}
     <div className="ops-map-body">
-      <section className="ops-map-building-list" aria-label="Registered buildings">
+      <section hidden={!showList} className="ops-map-building-list" aria-label="Registered buildings">
         <label>Find a building<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Building or campus"/></label>
         <div className="ops-campus-building-grid">{matches.length?matches.map(b=>{
           const pinIndex=pins.findIndex(p=>p.building.id===b.id);
-          return <button key={b.id} type="button" className="ops-map-building" data-map-building={b.id} aria-pressed={selected===b.id} onClick={()=>select(b.id)}>
-            <span className="ops-map-number"><BuildingIcon/></span><span><strong>{b.name}</strong><small>{b.code} · {floorSummary(buildingFloorLevels(snapshot,b))}</small><small>{mapRooms(snapshot,b.id,"").length} rooms{pinIndex<0&&role==="admin"?" · No map pin":""}</small></span>
-          </button>;
+          return <div key={b.id} className="ops-directory-entry">
+            <button type="button" className="ops-map-building" data-map-building={b.id} aria-pressed={selected===b.id} onClick={e=>explore(b.id,e.currentTarget)}>
+            <span className="ops-map-number"><BuildingIcon/></span><span><strong>{b.name}</strong><small>{referenceBuilding(b)?.short ?? b.code} · {floorSummary(buildingFloorLevels(snapshot,b))}</small><small>{mapRooms(snapshot,b.id,"").length} rooms{pinIndex<0&&role==="admin"?" · No map pin":""}</small></span>
+            </button>
+            {showList && role === "admin" && referenceBuilding(b) && isReferenceCampus(b.campus_name) &&
+              <details className="ops-pin-settings"><summary>Map settings</summary>{pinActions(b)}</details>}
+          </div>;
         }):<p className="ops-empty">{buildings.length?"No matching buildings.":"No active campus inventory."}</p>}</div>
       </section>
-      <section ref={detailsRef} tabIndex={-1} className="ops-map-details" aria-label="Selected building">
-        {current?<><header><h3>{current.code} · {current.name}</h3><p className="ops-muted">{current.campus_name}{role==="admin"?(currentPoint&&current.map_verified_at?" · Position verified "+formatCampusTime(current.map_verified_at)+" PHT":" · No map pin"):""}</p></header>
+      <section hidden={!current} ref={detailsRef} tabIndex={-1} className="ops-map-details" aria-label="Selected building">
+        {current?<>{!showExplorer && <header><h3>{reference?.short ?? current.code} · {current.name}</h3><p className="ops-muted">{current.campus_name}{role==="admin"?(currentPoint&&current.map_verified_at?" · Position verified "+formatCampusTime(current.map_verified_at)+" PHT":" · No map pin"):""}</p></header>}
           {reference && !editing && <BuildingView key={current.id} building={reference} levels={floors} rooms={allRooms}
+            initialRoomId={initial?.building === current.id && initial.floor === floor ? initial.roomId : undefined}
             floor={floor} setFloor={setFloor} availability={room => intervalAvailability(snapshot, room, interval, fresh)}
-            renderRoom={renderRoom} reserve={disabled ? undefined : reserve}
-            back={() => {
-              select("");
-              const target = document.querySelector<HTMLButtonElement>(`[data-map-pin="${CSS.escape(current.id)}"], [data-map-building="${CSS.escape(current.id)}"]`);
-              target?.focus();
-            }} />}
-          {role==="admin"&&isReferenceCampus(current.campus_name)&&<div className="ops-actions">
-            <button type="button" className={button} data-map-edit disabled={disabled||!fresh||!supportsMapEditing(current)||!imageReady} onClick={()=>edit(current)}>{currentPoint?"Correct or re-verify position":"Verify map position"}</button>
-            {currentPoint&&<button type="button" className={button} data-map-clear disabled={disabled||!fresh||!supportsMapEditing(current)} onClick={()=>{setDraft(null);confirm({kind:"map-position",id:current.id,version:current.inventory_version!,x:null,y:null,verified:false},"Remove map position?","The building stays in the directory, but no pin is shown until verified again.");}}>Remove pin</button>}
-          </div>}
-          {role==="admin"&&isReferenceCampus(current.campus_name)&&!supportsMapEditing(current)&&<p className="ops-muted">Map position editing is unavailable. Refresh campus records or contact campus support.</p>}
+            occupiedNow={room => fresh && conditionLabel(snapshot.conditions.find(check => check.room_id === room.id),now) === "Verified occupied"}
+            renderRoom={room=>renderRoom(room,"plan")} reserve={disabled ? undefined : reserve}
+            back={backToCampus} />}
+          {!reference && pinActions(current)}
           {editing&&<form className="ops-form ops-map-editor" onSubmit={save}><h3>Verify image anchor</h3><p className="ops-muted">Click the reference image or enter percentages from its left and top edges. Confirm against an authorized campus source.</p>
             <div className="ops-two"><label>Horizontal position (%)<input data-map-x type="number" min={0} max={100} step="any" required value={draft.x} onChange={e=>setDraft({...draft,x:e.target.value,verified:false})}/></label><label>Vertical position (%)<input data-map-y type="number" min={0} max={100} step="any" required value={draft.y} onChange={e=>setDraft({...draft,y:e.target.value,verified:false})}/></label></div>
             <label className="ops-map-verify"><input type="checkbox" checked={draft.verified} onChange={e=>setDraft({...draft,verified:e.target.checked})}/> I verified this position against authorized campus information.</label>
             {(error||stale)&&<p role="alert" className="ops-reason">{stale?"The building changed. Cancel and reopen the editor.":error}</p>}
-            <div className="ops-actions"><button type="button" className={button} onClick={()=>setDraft(null)}>Cancel</button><button type="submit" className="btn btn-primary ops-action" disabled={disabled||!fresh||stale||!imageReady||!preview||!draft.verified}>Review and save pin</button></div>
+            <div className="ops-actions"><button type="button" className={button} onClick={()=>reference ? select("") : setDraft(null)}>Cancel</button><button type="submit" className="btn btn-primary ops-action" disabled={disabled||!fresh||stale||!imageReady||!preview||!draft.verified}>Review and save pin</button></div>
           </form>}
-          <label>Floor<select value={floor} onChange={e=>setFloor(e.target.value)}><option value="">All registered floors</option>{floors.map(f=><option key={f} value={String(f)}>{floorLabel(f)}</option>)}</select></label>
+          {!showExplorer && floors.length>0 && <label>Floor<select value={visibleFloor} onChange={e=>setFloor(e.target.value)}><option value="">All registered floors</option>{floors.map(f=><option key={f} value={String(f)}>{floorLabel(f)}</option>)}</select></label>}
           {initial?.building===current.id&&initial.floor===floor&&allRooms.some(r=>r.id===initial.roomId)&&<p className="ops-map-located">Selected room: {allRooms.find(r=>r.id===initial.roomId)?.code}</p>}
-          <p className="ops-muted">{allRooms.length} registered rooms{fresh&&interval?" · "+availableCount(current.id)+" without approved conflict in selected interval":""}</p>
+          <p hidden={showExplorer} className="ops-muted">{allRooms.length} registered rooms{fresh&&interval?" · "+availableCount(current.id)+" available for the next hour":""}</p>
         </>:<p className="ops-empty">Choose a building pin or a building from the list to view its registered floors and rooms.</p>}
       </section>
     </div>
-    {timeControls}
-    {current&&!(reference && !editing && floor !== "" && floors.includes(Number(floor)))&&<section className="ops-map-rooms" aria-label="Rooms in selected building"><h3>{floor?floorLabel(Number(floor)):"All floors"} · {current.name}</h3>{rooms.length?<div className="ops-room-grid">{rooms.map(room => <div key={room.id} id={"map-room-" + room.id} tabIndex={-1}>{renderRoom(room)}</div>)}</div>:<p className="ops-empty">No active rooms on the selected floor.</p>}</section>}
+
+    {current&&!showExplorer&&<section className="ops-map-rooms" aria-label="Rooms in selected building"><h3>{visibleFloor?floorLabel(Number(visibleFloor)):"All floors"} · {current.name}</h3>{rooms.length?<div className="ops-room-grid">{rooms.map(room => <div key={room.id} id={"map-room-" + room.id} tabIndex={-1}>{renderRoom(room)}</div>)}</div>:<p className="ops-empty">No active rooms on the selected floor.</p>}</section>}
   </section>;
 }

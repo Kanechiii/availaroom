@@ -38,6 +38,11 @@ async function ready(p,role){
   await p.locator('.workspace[data-screen="'+role+'"] .ops-workspace').waitFor({state:"visible",timeout:40000});
   await p.locator('.ops-sync[data-status="live"], .ops-sync[data-status="polling"]').waitFor({state:"visible",timeout:40000});
 }
+async function inbox(p){
+  await p.locator(".notif-trigger").click();
+  await p.locator(".notif-open-inbox").click();
+  await p.locator(".ops-notice-list").first().waitFor();
+}
 async function nav(p,label){await p.locator("#dashboard-sidebar nav").getByRole("button",{name:label,exact:false}).click();}
 async function confirm(p,button){
   await button.click();
@@ -56,7 +61,10 @@ async function openSignIn(p){
   await p.locator(email).waitFor({state:"visible"});
 }
 async function logOut(p){
-  if(await visible(p,".workspace"))await p.locator(".sidebar-signout").click();
+  if(await visible(p,".workspace")){
+    await p.locator(".profile-chip-btn").click();
+    await p.locator(".profile-menu-foot .logout-item").click();
+  }
   else await p.getByRole("button",{name:"Sign out",exact:true}).click();
   await p.locator(".workspace[data-screen]").waitFor({state:"hidden"});
   await openSignIn(p);
@@ -86,13 +94,13 @@ const manila=ms=>new Date(ms+8*3600000).toISOString().slice(0,16);
 const record=(p,title)=>p.locator(".ops-record").filter({hasText:title});
 async function request(p,title,room,start,end){
   await nav(p,(await p.locator(".workspace").getAttribute("data-screen"))==="instructor"?"Academic booking":"Request a room");
-  const f=p.locator(".ops-form");
-  await f.locator("select").selectOption(room);
+  const f=p.locator(".ops-booking[open] .ops-form");
+  await f.getByRole("combobox",{name:"Room",exact:true}).selectOption(room);
   await f.locator('input[type="datetime-local"]').nth(0).fill(start);
   await f.locator('input[type="datetime-local"]').nth(1).fill(end);
   await f.locator('input[maxlength="120"]').fill(title);
   await f.locator("textarea").fill("Fictional private purpose "+title);
-  await f.getByRole("button",{name:"Submit reservation request"}).click();
+  await f.getByRole("button",{name:"Submit"}).click();
   await see(p,".ops-record",title);
   await see(p,".ops-record","Pending");
 }
@@ -161,6 +169,11 @@ async function main(){
   stage="round 1: student/admin password and TOTP login";
   await logIn(a,A,"student");await logIn(b,B,"admin");
   console.log("PASS R1 independent password/TOTP login and mandatory MFA gates");
+  // Students land on the map. Watch the directory before the admin writes
+  // so the new rooms must appear without a reload or another navigation.
+  stage="round 1: open student directory";
+  await nav(a,"Campus Directory");
+  await see(a,".ops-panel","No active rooms are registered.");
   stage="round 1: register inventory using admin UI";
   await nav(b,"Room inventory");
   const buildingForm=b.locator(".ops-inventory form").nth(0);
@@ -183,7 +196,8 @@ async function main(){
   }
   const rooms=ok(await setup.from("rooms").select("id,code").order("code"),"Read rooms");
   check(rooms.length===2,"Expected exactly two rooms");
-  await see(a,".ops-room","PW-101");
+  stage="round 1: verify student directory updates";
+  for(const room of rooms)await see(a,`.ops-room[data-room-id="${room.id}"]`,room.code);
   console.log("PASS R1 administrator inventory and student directory");
   stage="round 1: submit, review, approve and overlapping conflict";
   const start=Date.now()+2*3600000,end=start+3600000;
@@ -194,24 +208,29 @@ async function main(){
   await confirm(b,record(b,"PW private A").getByRole("button",{name:"Approve",exact:true}));
   await see(b,'.ops-record:has-text("PW private A")',"Approved");
   await see(a,'.ops-record:has-text("PW private A")',"Approved");
-  await waitFor(()=>record(b,"PW overlap A").getByRole("button",{name:"Approve",exact:true}).isDisabled(),"Overlapping approval not disabled");
+  await waitFor(async()=>await record(b,"PW overlap A").locator("[data-approval-blocked]").isVisible()&&await record(b,"PW overlap A").getByRole("button",{name:"Approve",exact:true}).count()===0,"Overlapping approval not blocked");
   const rows=ok(await setup.from("reservations").select("id,course,status").order("course"),"Read reservation statuses");
   check(rows.length===2&&rows.filter(x=>x.status==="approved").length===1,"Exactly one approved overlap expected");
-  // The browser disables overlapping approvals; the independent real API suite
+  // The browser hides overlapping approvals; the independent real API suite
   // separately races competing approvals and verifies SQLSTATE 23P01.
   console.log("PASS R1 actual submit/approval, cross-context update and overlap UI guard");
   stage="round 1: admin reports and targeted notice";
   await nav(b,"Reports and analytics");await b.locator("[data-report-generate]").click();
   await b.locator(".ops-report-kpis").waitFor({state:"visible"});
   await waitFor(()=>b.locator("[data-report-export]").isEnabled(),"Report export not enabled");
-  await nav(b,"Notifications");
+  await inbox(b);
+  await see(b,".ops-notice","Reservation requested");
+  check(await b.locator(".ops-notice").filter({hasText:"Reservation approved"}).count()===0,"Admin received own approval");
   await b.locator("[data-announcement-audience]").selectOption("student");
   await b.locator("[data-announcement-title]").fill("Playwright notice");
   await b.locator("[data-announcement-body]").fill("Fictional student audience");
   await b.locator("[data-announcement-verify]").check();
   await b.getByRole("button",{name:"Publish announcement",exact:true}).click();
   await see(b,".ops-announcement","Playwright notice");
-  await nav(a,"Notifications");await see(a,".ops-record","Playwright notice");
+  await inbox(a);
+  check(await a.locator(".ops-notice").filter({hasText:"Reservation requested"}).count()===0,"Owner received own submission");
+  await see(a,".ops-notice","Reservation approved");
+  await see(a,".ops-record","Playwright notice");
   console.log("PASS R1 aggregate report and targeted announcement");
   stage="round 2: rotate B to security and verify redacted queue";
   await logOut(b);await rotate(B,"security");await logIn(b,B,"security");
@@ -224,10 +243,13 @@ async function main(){
   check(ok(await setup.from("reservations").select("status").eq("course","PW private A").single(),"Check retained booking").status==="approved","Vacancy released booking");
   await confirm(b,queue.getByRole("button",{name:"Confirm occupied",exact:true}));
   await see(b,".ops-record","Verified occupied");
-  await confirm(b,queue.getByRole("button",{name:"Flag room",exact:true}));
+  await queue.getByRole("button",{name:"Flag room",exact:true}).click();
+  const flagForm=b.locator(".ops-flag-dialog[open]");
+  await flagForm.getByRole("combobox",{name:"Reason",exact:true}).selectOption("Aircon maintenance");
+  await flagForm.getByRole("button",{name:"Submit",exact:true}).click();
   await see(b,".ops-record","Safety restricted");
   await nav(a,"Campus Directory");await see(a,'.ops-room:has-text("PW-101")',"Safety restricted");
-  await waitFor(()=>a.locator('.ops-room:has-text("PW-101") .btn-primary').isDisabled(),"Restricted room remained bookable");
+  await waitFor(async()=>await a.locator('.ops-room:has-text("PW-101") .btn-primary').count()===0,"Restricted room remained bookable");
   console.log("PASS R2 security vacancy/occupancy/restriction, private queue and student safety guard");
   stage="round 3: rotate B to instructor";
   await logOut(b);await rotate(B,"instructor");await logIn(b,B,"instructor");
@@ -248,11 +270,11 @@ async function main(){
   console.log("PASS R4 independent same-role reservation privacy and cancellation");
   stage="round 4: offline guard, reconnect and mobile layout";
   await nav(a,"Campus Directory");
-  await contexts[0].setOffline(true);
-  await a.locator('.ops-sync[data-status="offline"]').waitFor({state:"visible"});
   const requestButtons=a.locator(".ops-room .btn-primary");
   check(await requestButtons.count()>0,"No room actions for offline test");
-  for(const button of await requestButtons.all())check(await button.isDisabled(),"Offline request allowed");
+  await contexts[0].setOffline(true);
+  await a.locator('.ops-sync[data-status="offline"]').waitFor({state:"visible"});
+  check(await requestButtons.count()===0,"Offline request allowed");
   await contexts[0].setOffline(false);await ready(a,"student");
   await a.setViewportSize({width:390,height:844});
   check(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Mobile horizontal overflow");

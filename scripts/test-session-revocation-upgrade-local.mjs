@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, readFileSync, readdirSync, realpathSync } fro
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { migrationFiles, migrationFingerprint, assertPlan } from "./staging-rollout.mjs";
-import { SESSION_UPGRADE_FILE, sessionBaselineFiles, assertSessionSource, assertSessionLedger, sessionCatalogSql, assertSessionCatalog } from "./session-revocation-upgrade.mjs";
+import { NOTICE_UPGRADE_FILE, sessionSourceFiles, SESSION_UPGRADE_FILE, sessionBaselineFiles, assertSessionSource, assertSessionLedger, sessionCatalogSql, assertSessionCatalog } from "./session-revocation-upgrade.mjs";
 
 const check=(condition,message)=>{if(!condition)throw new Error(message);};
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -30,7 +30,7 @@ export function rehearseSessionRevocationUpgrade(statusPath,fixtureMode="populat
   check(!existsSync(join(work,"supabase",".temp","project-ref")),"Refusing linked CLI project");
   const dir=join(work,"supabase","migrations");
   const files=()=>readdirSync(dir).filter(f=>f.endsWith(".sql")).sort();
-  const source=migrationFiles(),baseline=sessionBaselineFiles(source),expected=baseline.map(version);
+  const source=sessionSourceFiles(migrationFiles()),baseline=sessionBaselineFiles(source),expected=baseline.map(version);
   assertSessionSource(source,migrationFingerprint(baseline.slice(0,-1)));
   check(same(files(),baseline),"Disposable source migrations differ from reviewed baseline");
   const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>
@@ -79,4 +79,9 @@ export function rehearseSessionRevocationUpgrade(statusPath,fixtureMode="populat
   check(same(state(),before),"Session upgrade changed fixture row counts or policy count");
   console.log("PASS versioned disposable session upgrade preserved existing migration history and fixture counts");
   console.log("PASS committed session upgrade "+SESSION_UPGRADE_FILE);
+  copyFileSync(fileURLToPath(new URL("../supabase/migrations/"+NOTICE_UPGRADE_FILE,import.meta.url)),join(dir,NOTICE_UPGRADE_FILE));
+  assertPlan(run("supabase",["db","push","--local","--dry-run"],"notification plan"),[NOTICE_UPGRADE_FILE]);
+  run("supabase",["db","push","--local","--yes"],"notification upgrade");
+  check(same(ledger(),migrationFiles().map(version))&&same(state(),before),"Unexpected notification migration state");
+  console.log("PASS committed notification upgrade "+NOTICE_UPGRADE_FILE);
 }

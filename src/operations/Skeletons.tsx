@@ -16,8 +16,8 @@ function Fields({labels,columns=true}:{labels:string[];columns?:boolean}){
 function Actions({count=2}:{count?:number}){
   return <div className="ops-actions ops-skeleton-actions">{Array.from({length:count},(_,i)=><SkeletonBlock key={i} width={i===0?"148px":"112px"} height={44} pill/>)}</div>;
 }
-function Summary({labels,review=false}:{labels:string[];review?:boolean}){
-  return <div className={"ops-directory-overview"+(review?" ops-review-overview":"")}>{labels.map(label=><div key={label}><span className="ops-skeleton-caption">{label}</span><SkeletonBlock width="64px" height={34}/></div>)}</div>;
+function Summary({labels}:{labels:string[]}){
+  return <div className="ops-directory-overview">{labels.map(label=><div key={label}><span className="ops-skeleton-caption">{label}</span><SkeletonBlock width="64px" height={34}/></div>)}</div>;
 }
 function Record({kind="booking",role}:{kind?:"booking"|"room"|"class"|"notice"|"building"|"inventory"|"queue"|"restriction";role:AppRole}){
   const owner=role==="student"||role==="instructor";
@@ -25,19 +25,15 @@ function Record({kind="booking",role}:{kind?:"booking"|"room"|"class"|"notice"|"
     {kind==="class"?<><div className="ops-class-top"><SkeletonBlock width="86px" height={25} pill/><SkeletonBlock width="140px"/></div><Lines widths={["66%","80%"]}/></>:<div className="ops-row-head"><Lines/><SkeletonBlock width="86px" height={25} pill/></div>}
     {kind==="building"||kind==="inventory"?<SkeletonBlock width="36%" height={12}/>:<>
       <SkeletonBlock width={kind==="notice"?"92%":"68%"} height={12}/>
-      {kind==="room"&&<div className="ops-slot-summary"><SkeletonBlock width="65%" height={16}/><SkeletonBlock width="42%"/></div>}
+      {kind==="room"&&<SkeletonBlock width="42%"/>}
       {kind==="class"&&<div className="ops-class-observation"><SkeletonBlock width="72%" height={14}/><SkeletonBlock width="90%"/></div>}
       {kind==="notice"&&<SkeletonBlock width="66%"/>}
-      {kind!=="notice"&&(kind!=="room"||owner||role==="security")&&<Actions count={kind==="restriction"||kind==="room"&&owner?1:2}/>}
-      {role==="security"&&(kind==="room"||kind==="queue")&&<Fields labels={["Safety issue"]} columns={false}/>}
+      {kind!=="notice"&&(kind!=="room"||owner||role==="security")&&<Actions count={role==="security"&&(kind==="room"||kind==="queue")?3:kind==="restriction"||kind==="room"&&owner?1:2}/>}
     </>}
   </div>;
 }
 function Records({role,kind="booking",count=2,grid=false}:{role:AppRole;kind?:"booking"|"room"|"class"|"notice"|"building"|"inventory"|"queue"|"restriction";count?:number;grid?:boolean}){
   return <div className={grid?"ops-room-grid":"ops-skeleton-stack"}>{Array.from({length:count},(_,i)=><Record key={i} role={role} kind={kind}/>)}</div>;
-}
-function SlotControls(){
-  return <div className="ops-availability-controls"><div className="ops-row-head"><div><h3>Check a time slot</h3><p>Philippine time (PHT).</p></div><SkeletonBlock height={44} width="104px" pill/></div><Fields labels={["Start date and time","End date and time"]}/></div>;
 }
 function ReportForm(){
   return <div className="ops-form ops-report-form"><Actions count={3}/><Fields labels={["From (PHT)","Through (PHT)"]}/><Fields labels={["Building"]} columns={false}/><SkeletonBlock width="84%"/><Actions/></div>;
@@ -50,14 +46,16 @@ function NoticeShape({role}:{role:AppRole}){
     {role==="admin"&&<FormShape title="Publish campus announcement"><Fields labels={["Audience","Visible for (days)"]}/><Fields labels={["Title"]} columns={false}/><div className="ops-skeleton-field"><span>Message</span><SkeletonBlock height={112}/></div></FormShape>}</>;
 }
 function AcademicShape({role}:{role:AppRole}){
-  return <>{role==="admin"&&<FormShape title="Publish class occurrences"><Fields labels={["Instructor","Room","Course","Section","First start (PHT)","First end (PHT)"]}/><Fields labels={["Weekly occurrences"]} columns={false}/></FormShape>}
+  return <>{role==="admin"&&<FormShape title="Publish class occurrences"><Fields labels={["Instructor","Room","Department","Course","Section","First start (PHT)","First end (PHT)"]}/><Fields labels={["Weekly occurrences"]} columns={false}/></FormShape>}
     <Fields labels={role==="admin"?["Search classes","Show","Instructor"]:["Search classes","Show"]}/><Records role={role} kind={role==="instructor"?"class":"booking"}/></>;
 }
 export function DashboardSkeleton({role,nav,title}:{role:AppRole;nav:string;title:string}){
   let content:ReactNode;
   switch(nav){
-    case "directory":content=<><Summary labels={["Active buildings","Registered rooms","No approved conflict","Safety restrictions"]}/><SkeletonBlock width="82%"/><SlotControls/><Fields labels={["Search rooms","Building","Floor","Minimum capacity"]}/><div className="ops-filter-footer"><SkeletonBlock width="220px"/><SkeletonBlock width="96px" height={44} pill/></div><Records role={role} kind="room" grid count={4}/></>;break;
-    case "reviews":content=<><Summary review labels={["Pending requests","Active or upcoming","History"]}/><Fields labels={["Show reservations"]}/><Records role={role}/></>;break;
+    case "directory":content=<><Summary labels={["Active buildings","Registered rooms","Available","Safety restrictions"]}/><SkeletonBlock width="55%" height={44}/><Fields labels={["Search rooms","Building","Floor","Minimum capacity"]}/><div className="ops-filter-footer"><SkeletonBlock width="220px"/><SkeletonBlock width="96px" height={44} pill/></div><Records role={role} kind="room" grid count={4}/></>;break;
+    case "reviews":content=<>
+      <div className="ops-metrics">{Array.from({length:4},(_,i)=><SkeletonBlock key={i} height={128}/>)}</div>
+      <Fields labels={["Show reservations"]}/><Records role={role} grid/><SkeletonBlock height={230}/></>;break;
     case "request":content=<FormShape><Fields labels={["Room"]} columns={false}/><Fields labels={["Start date and time","End date and time"]}/><Fields labels={["Course (optional)"]} columns={false}/><div className="ops-skeleton-field"><span>Purpose</span><SkeletonBlock height={88}/></div></FormShape>;break;
     case "map":content=<><Lines/><div className="ops-map-frame"><div className="ops-skeleton-map ops-skeleton-block"/></div><Fields labels={["Find a building"]} columns={false}/><div className="ops-campus-building-grid">{Array.from({length:4},(_,i)=><Record key={i} role={role} kind="building"/>)}</div></>;break;
     case "inventory":content=<><div className="ops-inventory"><FormShape title="Register building"><Fields labels={["Campus name","Building code","Building name"]} columns={false}/></FormShape><FormShape title="Register room"><Fields labels={["Building","Room code","Room name"]} columns={false}/><Fields labels={["Floor","Capacity (optional)"]}/></FormShape></div><Fields labels={["Find inventory","Inventory view"]}/><Records role={role} kind="inventory" count={4}/></>;break;

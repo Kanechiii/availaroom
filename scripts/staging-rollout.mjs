@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { compareHistory, readMigrationVersions } from "./check-migration-history.mjs";
 import { BASELINE_VERSIONS, assertInventorySource, assertInventoryLedger, assertInventoryState, inventoryStateSql } from "./inventory-policy-upgrade.mjs";
 
-import { sessionBaselineFiles, assertSessionSource, assertSessionLedger, assertSessionCatalog, sessionCatalogSql } from "./session-revocation-upgrade.mjs";
+import { sessionSourceFiles, sessionBaselineFiles, assertSessionSource, assertSessionLedger, assertSessionCatalog, sessionCatalogSql } from "./session-revocation-upgrade.mjs";
 
 const fail = message => { throw new Error(message); };
 const sourceDir = fileURLToPath(new URL("../supabase/migrations/", import.meta.url));
@@ -122,9 +122,9 @@ function main(mode) {
       if (exists !== "t") fail("Could not determine migration ledger state.");
       return JSON.parse(sql("select coalesce(json_agg(version order by version),'[]'::json) from supabase_migrations.schema_migrations"));
     };
-    const source=migrationFiles(),baseline=sessionBaselineFiles(source);
+    const source=sessionSourceFiles(migrationFiles()),baseline=sessionBaselineFiles(source);
     // Legacy inventory rollout remains limited to its original reviewed version set.
-    const files=upgrade?baseline:source, versions=files.map(f=>f.split("_")[0]);
+    const files=upgrade?baseline:sessionPlan?source:migrationFiles(), versions=files.map(f=>f.split("_")[0]);
     const pending=sessionPlan?assertSessionSource(source,migrationFingerprint(baseline.slice(0,-1))):
       upgrade?assertInventorySource(files,migrationFingerprint(files.slice(0,-1))):files;
     const verifyBefore=()=>{

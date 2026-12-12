@@ -24,6 +24,7 @@ describe("administrator review views", () => {
     expect(reviewCounts(records,now)).toEqual({pending:2,booked:2,history:4,total:8});
     expect(reviewRecords(records,"current",now).map(r=>r.id)).toEqual(["upcoming-pending","expired-pending","active","future-booked"]);
     expect(reviewRecords(records,"pending",now).map(r=>r.id)).toEqual(["upcoming-pending","expired-pending"]);
+    expect(reviewRecords(records,"booked",now).map(r=>r.id)).toEqual(["active","future-booked"]);
     expect(reviewRecords(records,"history",now).map(r=>r.id)).toEqual(["cancelled","rejected","released","past"]);
     expect(reviewRecords(records,"all",now)).toHaveLength(records.length);
     expect(records[0].id).toBe("cancelled");

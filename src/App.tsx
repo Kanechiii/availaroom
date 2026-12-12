@@ -1,3 +1,4 @@
+import { Icon, type IconName } from "./Icon";
 import type { BuildingViewProps } from "./operations/CampusMap";
 import { campusBuildings, type CampusBuilding } from "./campusBuildings";
 import { BuildingPhoto, CampusPinCard } from "./CampusPinCard";
@@ -18,7 +19,7 @@ import type { AuthUser } from "./auth/types";
 import { cleanDisplayName, profileDisplayName } from "./auth/displayName";
 import { initialAuthScreen, resolveAuthScreen, type RequestedScreen } from "./auth/screen";
 import { StaffMfa } from "./auth/StaffMfa";
-import { AccountSecurity } from "./auth/AccountSecurity";
+import { AccountDialog, type AccountProfile } from "./AccountDialog";
 import { AuthNoticeToast } from "./auth/AuthNoticeToast";
 import { AuthLoadingDots, PasswordEye, InlineAuthError } from "./auth/AuthControls";
 import { AuthBackdrop } from "./auth/AuthBackdrop";
@@ -85,236 +86,6 @@ class AppErrorBoundary extends Component<
 
 type RoleId = "student" | "instructor" | "security" | "admin";
 type Screen = "landing" | "login" | RoleId;
-type IconName =
-  | "arrow"
-  | "bell"
-  | "building"
-  | "calendar"
-  | "chart"
-  | "check"
-  | "chevron"
-  | "clock"
-  | "close"
-  | "door"
-  | "filter"
-  | "grid"
-  | "help"
-  | "home"
-  | "list"
-  | "lock"
-  | "logout"
-  | "map"
-  | "menu"
-  | "moon"
-  | "people"
-  | "pin"
-  | "plus"
-  | "release"
-  | "search"
-  | "settings"
-  | "shield"
-  | "sun"
-  | "swap"
-  | "user"
-  | "warning";
-
-const paths: Record<IconName, ReactNode> = {
-  arrow: (
-    <>
-      <path d="M5 12h14" />
-      <path d="m13 6 6 6-6 6" />
-    </>
-  ),
-  bell: (
-    <>
-      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-      <path d="M10 21h4" />
-    </>
-  ),
-  building: (
-    <>
-      <path d="M3 21h18" />
-      <path d="M6 21V7l6-4 6 4v14" />
-      <path d="M9 9h1M14 9h1M9 13h1M14 13h1M9 17h1M14 17h1" />
-    </>
-  ),
-  calendar: (
-    <>
-      <rect x="3" y="5" width="18" height="16" rx="2" />
-      <path d="M16 3v4M8 3v4M3 10h18" />
-    </>
-  ),
-  chart: (
-    <>
-      <path d="M4 19V9M10 19V5M16 19v-7M22 19H2" />
-    </>
-  ),
-  check: <path d="m5 12 4 4L19 6" />,
-  chevron: <path d="m9 18 6-6-6-6" />,
-  clock: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    </>
-  ),
-  close: (
-    <>
-      <path d="m6 6 12 12M18 6 6 18" />
-    </>
-  ),
-  door: (
-    <>
-      <path d="M5 21h14M7 21V4h10v17M13 12h.01" />
-    </>
-  ),
-  filter: <path d="M4 5h16l-6 7v5l-4 2v-7L4 5Z" />,
-  grid: (
-    <>
-      <rect x="3" y="3" width="7" height="7" rx="1" />
-      <rect x="14" y="3" width="7" height="7" rx="1" />
-      <rect x="3" y="14" width="7" height="7" rx="1" />
-      <rect x="14" y="14" width="7" height="7" rx="1" />
-    </>
-  ),
-  help: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M9.5 9a2.7 2.7 0 0 1 5.2 1c0 2-2.7 2.2-2.7 4M12 18h.01" />
-    </>
-  ),
-  home: (
-    <>
-      <path d="m3 11 9-8 9 8" />
-      <path d="M5 10v11h14V10M9 21v-7h6v7" />
-    </>
-  ),
-  lock: (
-    <>
-      <rect x="5" y="10" width="14" height="11" rx="2" />
-      <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
-    </>
-  ),
-  list: (
-    <>
-      <path d="M8 6h13M8 12h13M8 18h13" />
-      <path d="M3 6h.01M3 12h.01M3 18h.01" />
-    </>
-  ),
-  logout: (
-    <>
-      <path d="M13 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7" />
-      <path d="M9 12h11" />
-      <path d="m16 8 4 4-4 4" />
-    </>
-  ),
-  map: (
-    <>
-      <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z" />
-      <path d="M9 3v15M15 6v15" />
-    </>
-  ),
-  menu: (
-    <>
-      <path d="M4 7h16M4 12h16M4 17h16" />
-    </>
-  ),
-  moon: <path d="M20 15.2A8.5 8.5 0 0 1 8.8 4 8.5 8.5 0 1 0 20 15.2Z" />,
-  people: (
-    <>
-      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-      <circle cx="9" cy="7" r="4" />
-      <path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8" />
-    </>
-  ),
-  pin: (
-    <>
-      <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
-      <circle cx="12" cy="10" r="2.5" />
-    </>
-  ),
-  plus: <path d="M12 5v14M5 12h14" />,
-  release: (
-    <>
-      <path d="M12 14V3" />
-      <path d="m8 7 4-4 4 4" />
-      <path d="M8.5 9.5H7a2.5 2.5 0 0 0-2.5 2.5v6.5A2.5 2.5 0 0 0 7 21h10a2.5 2.5 0 0 0 2.5-2.5V12A2.5 2.5 0 0 0 17 9.5h-1.5" />
-    </>
-  ),
-  search: (
-    <>
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-4-4" />
-    </>
-  ),
-  settings: (
-    <>
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z" />
-    </>
-  ),
-  shield: (
-    <>
-      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
-      <path d="m9 12 2 2 4-4" />
-    </>
-  ),
-  sun: (
-    <>
-      <circle cx="12" cy="12" r="4" />
-      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-    </>
-  ),
-  swap: (
-    <>
-      <circle cx="12" cy="10" r="2.1" />
-      <path d="M8.8 16.2a3.6 3.6 0 0 1 6.4 0Z" />
-      <path d="M7.6 4.8A8.5 8.5 0 0 1 20 14.2" />
-      <path d="M17.2 12.2 20 14.8 22.3 11.8" />
-      <path d="M16.4 19.2A8.5 8.5 0 0 1 4 9.8" />
-      <path d="M1.7 12.2 4 9.2 6.8 11.8" />
-    </>
-  ),
-  user: (
-    <>
-      <circle cx="12" cy="8" r="4" />
-      <path d="M4 21a8 8 0 0 1 16 0" />
-    </>
-  ),
-  warning: (
-    <>
-      <path d="M10.3 3.7 2.4 18a2 2 0 0 0 1.8 3h15.6a2 2 0 0 0 1.8-3L13.7 3.7a2 2 0 0 0-3.4 0Z" />
-      <path d="M12 9v4M12 17h.01" />
-    </>
-  ),
-};
-
-function Icon({
-  name,
-  size = 20,
-  className = "",
-}: {
-  name: IconName;
-  size?: number;
-  className?: string;
-}) {
-  return (
-    <svg
-      className={className}
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {paths[name]}
-    </svg>
-  );
-}
-
 type ActionMotion = "check" | "swap" | "door" | "flag" | "plus" | "arrow";
 
 function ActionButton({
@@ -976,18 +747,17 @@ function Landing({
           <a href="#community" onClick={() => setMobileOpen(false)}>
             Community
           </a>
-          <button className="mobile-nav-login" onClick={() => go("login")}>
-            {signedIn ? "Switch account" : "Log in"}
-          </button>
+          {!signedIn && <button className="mobile-nav-login" onClick={() => go("login")}>Log in</button>}
         </nav>
         <div className="nav-actions">
           <ThemeButton dark={dark} toggle={toggleTheme} />
-          <button className="btn btn-ghost desktop-login" onClick={() => go("login")}>
-            {signedIn ? "Switch account" : "Log in"}
-          </button>
-          <button className="btn btn-primary" onClick={openDashboard}>
-            {signedIn ? "Open dashboard" : "Find a room"} <Icon name="arrow" size={17} />
-          </button>
+          {signedIn && auth.role ? (
+            <AccountMenu role={auth.role} go={go} dark={dark} toggleTheme={toggleTheme}
+              home onOpen={() => setMobileOpen(false)} />
+          ) : <>
+            <button className="btn btn-ghost desktop-login" onClick={() => go("login")}>Log in</button>
+            <button className="btn btn-primary" onClick={openDashboard}>Find a room <Icon name="arrow" size={17} /></button>
+          </>}
           <button
             className="icon-btn mobile-menu"
             onClick={() => setMobileOpen(!mobileOpen)}
@@ -1013,12 +783,10 @@ function Landing({
           <div className="hero-overlay" />
           <div className="hero-content">
             <div className="eyebrow light hero-enter">
-              <span /> QCU San Bartolome
+              <span /> Quezon City University - San Bartolome
             </div>
             <h1 className="hero-enter">
-              No more Zoom,
-              <br />
-              just find your <em>Room.</em>
+              <span>No more Zoom,</span> <span>just find your <em>Room.</em></span>
             </h1>
             <p className="hero-enter">
               Navigate Quezon City University buildings, view interactive floor layouts, and reserve
@@ -1028,9 +796,7 @@ function Landing({
               <button className="btn btn-white" onClick={openDashboard}>
                 {signedIn ? "Open dashboard" : "Find a room"} <Icon name="arrow" size={18} />
               </button>
-              <button className="btn btn-glass" onClick={() => go("login")}>
-                {signedIn ? "Switch account" : "Log in"}
-              </button>
+              {!signedIn && <button className="btn btn-glass" onClick={() => go("login")}>Log in</button>}
             </div>
             <p className="hero-status hero-enter">
               <Icon name="pin" size={14} />
@@ -1258,9 +1024,7 @@ function Landing({
               <button className="btn btn-white" onClick={openDashboard}>
                 {signedIn ? "Open dashboard" : "Find a room"} <Icon name="arrow" size={17} />
               </button>
-              <button className="btn btn-glass" onClick={() => go("login")}>
-                {signedIn ? "Switch account" : "Log in"}
-              </button>
+              {!signedIn && <button className="btn btn-glass" onClick={() => go("login")}>Log in</button>}
             </div>
           </div>
         </section>
@@ -1284,7 +1048,7 @@ function Landing({
           <button onClick={openDashboard}>{signedIn ? "Open dashboard" : "Find a room"}</button>
           <a href="#how-it-works">How it works</a>
           <a href="#campus">Campus</a>
-          <button onClick={() => go("login")}>{signedIn ? "Switch account" : "Log in"}</button>
+          {!signedIn && <button onClick={() => go("login")}>Log in</button>}
         </nav>
         <div>
           <b>Quezon City University</b>
@@ -2392,7 +2156,8 @@ function parseRoomOption(roomLabel: string): { room: string; building: string; f
 
 type NavItem = { id: string; icon: IconName; label: string; badge?: number };
 
-function ManilaClock() {
+function ManilaClock({role}:{role:RoleId}) {
+  const {clock24} = useRoleProfile(role);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 1000);
@@ -2418,9 +2183,9 @@ function ManilaClock() {
         hour: "2-digit",
         minute: "2-digit",
         second: "2-digit",
-        hour12: true,
+        hourCycle: clock24 ? "h23" : "h12",
       }).format(now),
-    [now],
+    [now, clock24],
   );
 
   return (
@@ -2438,15 +2203,6 @@ function ManilaClock() {
   );
 }
 
-type UserProfileOverride = {
-  name: string;
-  subtitle: string;
-  email: string;
-  photo: string | null;
-  prefA: boolean;
-  prefB: boolean;
-};
-
 const ROLE_DEFAULT_EMAILS: Record<RoleId, string> = {
   student: "juan.delacruz@qcu.edu.ph",
   instructor: "elena.santos@qcu.edu.ph",
@@ -2454,54 +2210,14 @@ const ROLE_DEFAULT_EMAILS: Record<RoleId, string> = {
   admin: "maria.alonzo@qcu.edu.ph",
 };
 
-const ROLE_SETTINGS_COPY: Record<
-  RoleId,
-  { prefA: string; prefB: string; fieldLabel: string; options?: string[] }
-> = {
-  student: {
-    prefA: "Class start & room release alerts",
-    prefB: "Room request status updates",
-    fieldLabel: "Section",
-    options: ["BSIT 3A", "BSIT 3B", "BSIT 4A", "BSCS 2A", "BSCS 2B", "BSIS 3A"],
-  },
-  instructor: {
-    prefA: "Security turnover & vacancy alerts",
-    prefB: "Minimize class card after action",
-    fieldLabel: "Department",
-    options: [
-      "College of Computer Studies",
-      "College of Engineering",
-      "College of Business Administration and Accountancy",
-      "College of Education",
-    ],
-  },
-  security: {
-    prefA: "Priority alert badge on new dispatches",
-    prefB: "Move completed tiles to Recent actions",
-    fieldLabel: "Patrol shift",
-    options: [
-      "Campus Security · Morning Shift",
-      "Campus Security · Afternoon Shift",
-      "Campus Security · Night Shift",
-    ],
-  },
-  admin: {
-    prefA: "Priority P1–P4 queue alerts",
-    prefB: "Keep sent notices in activity log",
-    fieldLabel: "Office",
-    options: ["Operations Admin", "Academic Scheduling Office", "Campus Facilities Office"],
-  },
-};
-
-function loadStoredProfile(role: RoleId, user: AuthUser | null, preview = true): UserProfileOverride {
+function loadStoredProfile(role: RoleId, user: AuthUser | null, preview = true): AccountProfile {
   const base = stakeholderProfiles[role];
-  const fallback: UserProfileOverride = {
+  const fallback: AccountProfile = {
     name: profileDisplayName(user, undefined, preview ? base.name : "Campus account"),
     subtitle: preview ? (role === "student" ? STUDENT_SECTION : base.subtitle) : base.label,
     email: user ? user.email || "" : ROLE_DEFAULT_EMAILS[role],
     photo: null,
-    prefA: true,
-    prefB: true,
+    clock24: false,
   };
   try {
     if (!user) return fallback;
@@ -2510,8 +2226,9 @@ function loadStoredProfile(role: RoleId, user: AuthUser | null, preview = true):
     const saved = JSON.parse(raw);
     const parsed = {
       ...fallback,
-      ...saved,
-      name: profileDisplayName(user, saved?.name, preview ? base.name : "Campus account"),
+      photo: typeof saved?.photo === "string" && /^data:image\/(?:jpeg|png|webp);base64,/.test(saved.photo) ? saved.photo : null,
+      clock24: saved?.clock24 === true,
+      name: cleanDisplayName(saved?.username) ?? profileDisplayName(user, saved?.name, preview ? base.name : "Campus account"),
       subtitle: preview ? saved?.subtitle ?? fallback.subtitle : fallback.subtitle,
       email: fallback.email,
     };
@@ -2524,17 +2241,180 @@ function loadStoredProfile(role: RoleId, user: AuthUser | null, preview = true):
   }
 }
 
-function useRoleProfile(role: RoleId): UserProfileOverride {
+function useRoleProfile(role: RoleId): AccountProfile {
   const auth = useAuth();
   const user = auth.role === role ? auth.user : null;
-  const [prof, setProf] = useState<UserProfileOverride>(() => loadStoredProfile(role, user));
+  const [prof, setProf] = useState<AccountProfile>(() => loadStoredProfile(role, user, auth.prototypePreview));
   useEffect(() => {
-    const sync = () => setProf(loadStoredProfile(role, user));
+    const sync = () => setProf(loadStoredProfile(role, user, auth.prototypePreview));
     sync();
     window.addEventListener("availaroom-profile-updated", sync);
-    return () => window.removeEventListener("availaroom-profile-updated", sync);
-  }, [role, user?.id, user?.email, user?.displayName]);
+    const fromTab = (event: StorageEvent) => {
+      if (event.key === `availaroom_profile_${user?.id}_${role}`) sync();
+    };
+    window.addEventListener("storage", fromTab);
+    return () => {
+      window.removeEventListener("availaroom-profile-updated", sync);
+      window.removeEventListener("storage", fromTab);
+    };
+  }, [role, user?.id, user?.email, user?.displayName, auth.prototypePreview]);
   return prof;
+}
+
+// Keep only the outgoing element mounted while its exit animation finishes.
+function useExitValue<T>(value:T, duration:number) {
+  const [current,setCurrent]=useState(value);
+  const [exiting,setExiting]=useState<T|null>(null);
+  if(current!==value){
+    setCurrent(value);
+    setExiting(matchMedia("(prefers-reduced-motion: reduce)").matches ? null : current);
+  }
+  useEffect(()=>{
+    if(!exiting)return;
+    const timer=window.setTimeout(()=>setExiting(null),duration);
+    return ()=>window.clearTimeout(timer);
+  },[exiting,duration]);
+  return exiting;
+}
+
+function AccountMenu({role,go,dark,toggleTheme,onOpen,home=false}:{
+  role:RoleId; go:(screen:Screen)=>void; dark:boolean; toggleTheme:()=>void; onOpen:()=>void; home?:boolean;
+}) {
+  const auth = useAuth();
+  const userProfile = useRoleProfile(role);
+  const [profileMenuOpen,setProfileMenuOpen] = useState(false);
+  const [panel,setPanel] = useState<"edit"|"settings"|null>(null);
+  const profileTrigger = useRef<HTMLButtonElement>(null);
+  const wrapper = useRef<HTMLDivElement>(null);
+  const initials =
+    userProfile.name
+      .split(/\s+/)
+      .filter((part) => part && !part.endsWith("."))
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("") || stakeholderProfiles[role].initials;
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const outside = (e: Event) => {
+      if (e.target instanceof Node && !wrapper.current?.contains(e.target)) setProfileMenuOpen(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setProfileMenuOpen(false);
+      profileTrigger.current?.focus({preventScroll:true});
+    };
+    document.addEventListener("pointerdown",outside);
+    document.addEventListener("focusin",outside);
+    document.addEventListener("keydown",escape);
+    return () => {
+      document.removeEventListener("pointerdown",outside);
+      document.removeEventListener("focusin",outside);
+      document.removeEventListener("keydown",escape);
+    };
+  },[profileMenuOpen]);
+  const open = (next:"edit"|"settings") => {
+    setProfileMenuOpen(false);
+    setPanel(next);
+  };
+  const save = (changes:Partial<Pick<AccountProfile,"photo"|"name"|"clock24">>) => {
+    if (!auth.user) return false;
+    const key = `availaroom_profile_${auth.user.id}_${role}`;
+    try {
+      const current = loadStoredProfile(role,auth.user,auth.prototypePreview);
+      const {name,photo,clock24} = {...current,...changes};
+      const username = changes.name !== undefined || name !== profileDisplayName(auth.user,undefined,"Campus account")
+        ? name : undefined;
+      window.localStorage.setItem(key, JSON.stringify({username,photo,clock24}));
+      window.dispatchEvent(new Event("availaroom-profile-updated"));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  return <>
+    <div className="profile-menu-wrap" ref={wrapper}>
+      <button
+        type="button"
+        ref={profileTrigger}
+        className={`profile-chip profile-chip-btn ${profileMenuOpen ? "open" : ""}`}
+        onClick={() => {
+          setProfileMenuOpen(!profileMenuOpen);
+          if (!profileMenuOpen) onOpen();
+        }}
+        aria-expanded={profileMenuOpen}
+        aria-label="Account options"
+        aria-controls={profileMenuOpen ? "dashboard-account-options" : undefined}
+        title={userProfile.name}
+      >
+        <span className="profile-avatar">
+          {userProfile.photo ? (
+            <img draggable={false} src={userProfile.photo} alt={userProfile.name} />
+          ) : (
+            initials
+          )}
+        </span>
+        <div>
+          <b>{userProfile.name}</b>
+          <small>{userProfile.subtitle}</small>
+        </div>
+        <Icon name="chevron" size={14} className="profile-chip-caret" />
+      </button>
+      {profileMenuOpen && (
+        <div id="dashboard-account-options" className="profile-menu-panel" role="group" aria-label="Account options">
+          <div className="profile-menu-head">
+            <span className="profile-avatar large">
+              {userProfile.photo ? (
+                <img draggable={false} src={userProfile.photo} alt={userProfile.name} />
+              ) : (
+                initials
+              )}
+            </span>
+            <div className="profile-menu-identity">
+              <b>{userProfile.name}</b>
+              <small>{userProfile.subtitle}</small>
+              <span>{userProfile.email}</span>
+            </div>
+          </div>
+          <div className="profile-menu-list">
+            {home && <button type="button" className="account-dashboard" onClick={() => go(role)}>
+              <Icon name="grid" size={16} /> Open dashboard
+            </button>}
+            <button type="button" onClick={() => open("edit")}>
+              <Icon name="user" size={16} />
+              <span>Profile</span>
+            </button>
+            <button type="button" onClick={() => open("settings")}>
+              <Icon name="settings" size={16} />
+              <span>Settings</span>
+            </button>
+          </div>
+          <div className="profile-menu-foot">
+            <button
+              type="button"
+              className="logout-item"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                go("login");
+              }}
+            >
+              <Icon name="logout" size={16} />
+              <span>Log out</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+    {panel && <AccountDialog panel={panel} profile={userProfile} initials={initials}
+      dark={dark} toggleTheme={toggleTheme} save={save}
+      close={() => {
+        setPanel(null);
+        profileTrigger.current?.focus({preventScroll:true});
+        if (document.activeElement !== profileTrigger.current) {
+          requestAnimationFrame(() => profileTrigger.current?.focus({preventScroll:true}));
+        }
+      }} />}
+  </>;
 }
 
 function AppShell({
@@ -2548,6 +2428,7 @@ function AppShell({
   notifications,
   notificationTitle = "Notifications",
   notificationState = "ready",
+  onOpenInbox,
   notificationActionLabel = "Open details",
   resetOnNavigation = false,
   onMarkNotificationRead,
@@ -2565,6 +2446,7 @@ function AppShell({
   notifications?: SecurityNotification[];
   notificationTitle?: string;
   notificationState?: "loading" | "unavailable" | "ready";
+  onOpenInbox?: () => void;
   notificationActionLabel?: string;
   resetOnNavigation?: boolean;
   onMarkNotificationRead?: (id: string) => void;
@@ -2572,17 +2454,14 @@ function AppShell({
   onOpenNotificationQueue?: (item: SecurityNotification) => void;
   children: ReactNode;
 }) {
-  const auth = useAuth();
   const [sideOpen, setSideOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifFilter, setNotifFilter] = useState<"all" | "unread">("all");
   const [expandedNotifId, setExpandedNotifId] = useState<string | null>(null);
-  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const [profileModal, setProfileModal] = useState<"edit" | "settings" | null>(null);
+  const closingPanel=useExitValue(notifOpen,180);
+  const closingItem=useExitValue(expandedNotifId,200);
   const notificationTrigger = useRef<HTMLButtonElement>(null);
   const notificationPanel = useRef<HTMLDivElement>(null);
-  const profileTrigger = useRef<HTMLButtonElement>(null);
-  const profileDialog = useRef<HTMLDialogElement>(null);
   const navigationTrigger = useRef<HTMLButtonElement>(null);
   const mainContent = useRef<HTMLElement>(null);
   const focusMain = () => mainContent.current?.focus({ preventScroll: true });
@@ -2595,16 +2474,15 @@ function AppShell({
     else setExpandedNotifId(null);
   }, [notifOpen]);
   useEffect(() => {
-    if (!notifOpen && !profileMenuOpen) return;
+    if (!notifOpen) return;
     const outside = (event: PointerEvent) => {
       if (!(event.target instanceof Node)) return;
       const target = event.target;
       if (notifOpen && !notificationPanel.current?.contains(target) && !notificationTrigger.current?.contains(target) && !(target instanceof Element && target.closest(".notif-mobile-scrim"))) setNotifOpen(false);
-      if (profileMenuOpen && !profileTrigger.current?.closest(".profile-menu-wrap")?.contains(target)) setProfileMenuOpen(false);
     };
     document.addEventListener("pointerdown", outside);
     return () => document.removeEventListener("pointerdown", outside);
-  }, [notifOpen, profileMenuOpen]);
+  }, [notifOpen]);
   const lastSection = useRef(activeNav);
   useEffect(() => {
     if (lastSection.current === activeNav) return;
@@ -2614,113 +2492,24 @@ function AppShell({
     mainContent.current?.focus({ preventScroll: true });
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, [activeNav, resetOnNavigation]);
-  const closeProfileBackdrop = (event: React.MouseEvent<HTMLDialogElement>) => {
-    if (event.target !== event.currentTarget) return;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) setProfileModal(null);
-  };
-  const [userProfile, setUserProfile] = useState<UserProfileOverride>(() =>
-    loadStoredProfile(role, auth.user, auth.prototypePreview),
-  );
-  const [draftName, setDraftName] = useState(userProfile.name);
-  const [draftSubtitle, setDraftSubtitle] = useState(userProfile.subtitle);
-  const [draftPhoto, setDraftPhoto] = useState<string | null>(userProfile.photo);
-  const [profileError, setProfileError] = useState<string | null>(null);
-  const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null);
-  const profile = stakeholderProfiles[role];
   const allRoles: RoleId[] = [role];
   const unreadCount = (notifications ?? []).filter((n) => !n.read).length;
   const visibleNotifs = (notifications ?? []).filter((n) =>
-    notifFilter === "unread" ? !n.read || n.id === expandedNotifId : true,
+    notifFilter === "unread" ? !n.read || n.id === expandedNotifId || n.id === closingItem : true,
   );
-  const settingsCopy = ROLE_SETTINGS_COPY[role];
-  const initials =
-    userProfile.name
-      .split(/\s+/)
-      .filter((part) => part && !part.endsWith("."))
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() ?? "")
-      .join("") || profile.initials;
-
   useEffect(() => {
-    const loaded = loadStoredProfile(role, auth.user, auth.prototypePreview);
-    setUserProfile(loaded);
-    setProfileMenuOpen(false);
-    setProfileModal(null);
-  }, [role, auth.user?.id, auth.user?.email, auth.user?.displayName]);
-
-  const persistProfile = (next: UserProfileOverride) => {
-    setUserProfile(next);
-    try {
-      if (!auth.user) return;
-      window.localStorage.setItem(`availaroom_profile_${auth.user.id}_${role}`, JSON.stringify(next));
-      window.dispatchEvent(new Event("availaroom-profile-updated"));
-    } catch {
-      // Ignore storage quota errors cleanly.
-    }
-  };
-
-  const openEditProfile = () => {
-    setDraftName(userProfile.name);
-    setDraftSubtitle(userProfile.subtitle);
-    setDraftPhoto(userProfile.photo);
-    setProfileError(null);
-    setProfileMenuOpen(false);
-    setProfileModal("edit");
-  };
-
-  const handlePhotoUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setProfileError("Please select a valid image file (PNG, JPG, or WebP).");
-      return;
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      setProfileError("Image is too large. Please choose a photo under 2 MB.");
-      return;
-    }
-    setProfileError(null);
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") setDraftPhoto(reader.result);
-    };
-    reader.onerror = () => {
-      setProfileError("Could not read that image file. Please try another photo.");
-    };
-    reader.readAsDataURL(file);
-  };
-
-  // A native modal makes the background inert, including keyboard and assistive
-  // technology interaction. Return focus to the persistent disclosure trigger,
-  // not the menu button that is removed when the dialog opens.
-  useEffect(() => {
-    if (!profileModal) return;
-    const dialog = profileDialog.current;
-    if (!dialog) return;
-    if (!dialog.open) dialog.showModal();
-    dialog.querySelector<HTMLButtonElement>(".modal-close")?.focus();
-    return () => {
-      if (dialog.open) dialog.close();
-      profileTrigger.current?.focus({ preventScroll: true });
-    };
-  }, [profileModal]);
-
-  useEffect(() => {
-    if (!sideOpen && !notifOpen && !profileMenuOpen && !profileModal) return;
+    if (!sideOpen && !notifOpen) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !profileModal && !event.defaultPrevented) {
-        if (profileMenuOpen) profileTrigger.current?.focus({ preventScroll: true });
-        else if (sideOpen) navigationTrigger.current?.focus({ preventScroll: true });
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        if (sideOpen) navigationTrigger.current?.focus({ preventScroll: true });
         else if (notifOpen) notificationTrigger.current?.focus({ preventScroll: true });
         setSideOpen(false);
         setNotifOpen(false);
-        setProfileMenuOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [sideOpen, notifOpen, profileMenuOpen, profileModal]);
+  }, [sideOpen, notifOpen]);
 
   return (
     <div className="app-shell">
@@ -2733,7 +2522,6 @@ function AppShell({
           onClick={() => {
             setSideOpen(!sideOpen);
             setNotifOpen(false);
-            setProfileMenuOpen(false);
           }}
           aria-label={sideOpen ? "Close navigation" : "Open navigation"}
           aria-controls="dashboard-sidebar"
@@ -2766,7 +2554,6 @@ function AppShell({
                 aria-controls={notifOpen ? "dashboard-notifications" : undefined}
                 onClick={() => {
                   setNotifOpen(!notifOpen);
-                  setProfileMenuOpen(false);
                   setSideOpen(false);
                 }}
                 aria-label={notificationState==="ready"?`${notificationTitle} (${unreadCount} unread)`:notificationTitle}
@@ -2777,84 +2564,8 @@ function AppShell({
               </button>
             </div>
           )}
-          <div className="profile-menu-wrap">
-            <button
-              type="button"
-              ref={profileTrigger}
-              className={`profile-chip profile-chip-btn ${profileMenuOpen ? "open" : ""}`}
-              onClick={() => {
-                setProfileMenuOpen(!profileMenuOpen);
-                setNotifOpen(false);
-                setSideOpen(false);
-              }}
-              aria-expanded={profileMenuOpen}
-              aria-label="Account options"
-              aria-controls={profileMenuOpen ? "dashboard-account-options" : undefined}
-              title={userProfile.name}
-            >
-              <span className="profile-avatar">
-                {userProfile.photo ? (
-                  <img draggable={false} src={userProfile.photo} alt={userProfile.name} />
-                ) : (
-                  initials
-                )}
-              </span>
-              <div>
-                <b>{userProfile.name}</b>
-                <small>{userProfile.subtitle}</small>
-              </div>
-              <Icon name="chevron" size={14} className="profile-chip-caret" />
-            </button>
-            {profileMenuOpen && (
-              <div id="dashboard-account-options" className="profile-menu-panel" role="group" aria-label="Account options">
-                <div className="profile-menu-head">
-                  <span className="profile-avatar large">
-                    {userProfile.photo ? (
-                      <img draggable={false} src={userProfile.photo} alt={userProfile.name} />
-                    ) : (
-                      initials
-                    )}
-                  </span>
-                  <div className="profile-menu-identity">
-                    <b>{userProfile.name}</b>
-                    <small>{userProfile.subtitle}</small>
-                    <span>{userProfile.email}</span>
-                  </div>
-                </div>
-                <div className="profile-menu-list">
-                  <button type="button" onClick={openEditProfile}>
-                    <Icon name="user" size={16} />
-                    <span>Profile</span>
-                  </button>
-                  <button
-                    type="button"
-                   
-                    onClick={() => {
-                      setProfileMenuOpen(false);
-                      setProfileModal("settings");
-                    }}
-                  >
-                    <Icon name="settings" size={16} />
-                    <span>Settings</span>
-                  </button>
-                </div>
-                <div className="profile-menu-foot">
-                  <button
-                    type="button"
-                   
-                    className="logout-item"
-                    onClick={() => {
-                      setProfileMenuOpen(false);
-                      go("login");
-                    }}
-                  >
-                    <Icon name="logout" size={16} />
-                    <span>Log out</span>
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
+          <AccountMenu role={role} go={go} dark={dark} toggleTheme={toggleTheme}
+            onOpen={() => {setNotifOpen(false);setSideOpen(false);}} />
         </div>
       </header>
       <aside id="dashboard-sidebar" className={`sidebar ${sideOpen ? "open" : ""}`} aria-label="Dashboard navigation">
@@ -2881,7 +2592,6 @@ function AppShell({
               onClick={() => {
                 setSideOpen(false);
                 setNotifOpen(false);
-                setProfileMenuOpen(false);
                 onNav(link.id);
                 focusMain();
               }}
@@ -2895,14 +2605,9 @@ function AppShell({
             </button>
           ))}
         </nav>
-        <div className="sidebar-bottom">
-          <button type="button" className="sidebar-signout" onClick={() => go("login")}>
-            <Icon name="user" size={17} /> Switch account
-          </button>
-        </div>
       </aside>
       <main id="dashboard-main" ref={mainContent} tabIndex={-1} className="workspace" data-screen={role}>
-        <ManilaClock />
+        <ManilaClock role={role} />
         {children}
       </main>
       {sideOpen && (
@@ -2913,14 +2618,14 @@ function AppShell({
         />
       )}
 
-      {notifOpen && notifications && (
+      {(notifOpen || closingPanel) && notifications && (
         <>
           <div
-            className="notif-mobile-scrim"
+            className="notif-mobile-scrim" inert={!notifOpen}
             onClick={closeNotifications}
             aria-hidden="true"
           />
-          <div ref={notificationPanel} id="dashboard-notifications" className="notif-panel" role="dialog" aria-label={notificationTitle}
+          <div ref={notificationPanel} id="dashboard-notifications" className="notif-panel" inert={!notifOpen} role="dialog" aria-label={notificationTitle}
             onBlur={event=>{const next=event.relatedTarget;if(next instanceof Node&&!event.currentTarget.contains(next)&&next!==notificationTrigger.current)setNotifOpen(false);}}>
             <div className="notif-sheet-handle" aria-hidden="true" />
             <div className="notif-panel-head">
@@ -2962,6 +2667,11 @@ function AppShell({
                 {notificationState==="ready"?"Unread ("+unreadCount+")":"Unread"}
               </button>
             </div>
+            {onOpenInbox && <button className="notif-open-inbox" type="button" onClick={()=>{
+              setNotifOpen(false);
+              onOpenInbox();
+              focusMain();
+            }}>Open inbox</button>}
             <div className="notif-panel-list">
               {notificationState==="loading"?<InboxSkeleton/>:notificationState==="unavailable"?<div className="notif-empty">Notifications are unavailable. Refresh campus records.</div>:visibleNotifs.length === 0 ? (
                 <div className="notif-empty">No notifications in this view.</div>
@@ -2995,7 +2705,8 @@ function AppShell({
                         <b>{item.title}</b>
                         <p>{item.summary}</p>
                       </button>
-                      {expanded && (
+                      {(expanded || closingItem===item.id) && (
+                        <div className="notif-reveal" inert={!expanded}><div className="notif-clip">
                         <div className="notif-item-details">
                           <dl>
                             {(item.room||item.building)&&<div>
@@ -3027,7 +2738,7 @@ function AppShell({
                               {notificationActionLabel}
                             </button>
                           </div>
-                        </div>
+                        </div></div></div>
                       )}
                     </article>
                   );
@@ -3038,165 +2749,6 @@ function AppShell({
         </>
       )}
 
-      {profileModal === "edit" && (
-        <dialog ref={profileDialog} className="booking-modal profile-modal accessible-profile-dialog"
-          aria-label="Edit profile"
-          onCancel={event => { event.preventDefault(); setProfileModal(null); }}
-          onClick={closeProfileBackdrop}
-        >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const cleaned = cleanDisplayName(draftName);
-              if (!cleaned) {
-                setProfileError("Enter a display name instead of an email address.");
-                return;
-              }
-              persistProfile({
-                ...userProfile,
-                name: cleaned,
-                subtitle: draftSubtitle,
-                photo: draftPhoto,
-              });
-              setProfileModal(null);
-              setProfileSavedMsg("Profile updated");
-              window.setTimeout(() => setProfileSavedMsg(null), 2600);
-            }}
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              className="modal-close"
-              onClick={() => setProfileModal(null)}
-              aria-label="Close edit profile"
-            >
-              <Icon name="close" />
-            </button>
-            <h2>Profile</h2>
-            {profileError && (
-              <div className="login-error-banner" role="alert">
-                <Icon name="warning" size={16} />
-                <span>{profileError}</span>
-              </div>
-            )}
-            <div className="profile-photo-editor">
-              <span className="profile-avatar xl">
-                {draftPhoto ? <img draggable={false} src={draftPhoto} alt={draftName} /> : initials}
-              </span>
-              <div className="profile-photo-controls">
-                <label className="btn btn-soft profile-upload-btn">
-                  <Icon name="plus" size={15} />
-                  <span>{draftPhoto ? "Change photo" : "Add photo"}</span>
-                  <input className="profile-photo-input" type="file" accept="image/*" onChange={handlePhotoUpload} />
-                </label>
-                {draftPhoto && (
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={() => setDraftPhoto(null)}
-                  >
-                    Remove
-                  </button>
-                )}
-              </div>
-            </div>
-            <label>
-              Full name
-              <input
-                type="text"
-                value={draftName}
-                onChange={(e) => setDraftName(e.target.value)}
-                maxLength={120}
-                required
-              />
-            </label>
-            {auth.prototypePreview && <label>
-              {settingsCopy.fieldLabel}
-              {settingsCopy.options ? (
-                <select value={draftSubtitle} onChange={(e) => setDraftSubtitle(e.target.value)}>
-                  {settingsCopy.options.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  type="text"
-                  value={draftSubtitle}
-                  onChange={(e) => setDraftSubtitle(e.target.value)}
-                />
-              )}
-            </label>}
-            <label>
-              Institutional email
-              <input type="email" value={userProfile.email} readOnly />
-            </label>
-            <button type="submit" className="btn btn-primary modal-submit">
-              Save changes
-            </button>
-          </form>
-        </dialog>
-      )}
-
-      {profileModal === "settings" && (
-        <dialog ref={profileDialog} className="booking-modal profile-modal accessible-profile-dialog"
-          aria-label="Account settings"
-          onCancel={event => { event.preventDefault(); setProfileModal(null); }}
-          onClick={closeProfileBackdrop}
-        >
-            <button
-              type="button"
-              className="modal-close"
-              onClick={() => setProfileModal(null)}
-              aria-label="Close settings"
-            >
-              <Icon name="close" />
-            </button>
-            <h2>Settings</h2>
-            <AccountSecurity auth={auth} />
-            <div className="settings-toggle-list">
-              <label className="settings-toggle-row">
-                <span>Dark mode</span>
-                <input type="checkbox" checked={dark} onChange={toggleTheme} />
-              </label>
-              {auth.prototypePreview && <><label className="settings-toggle-row">
-                <span>{settingsCopy.prefA}</span>
-                <input
-                  type="checkbox"
-                  checked={userProfile.prefA}
-                  onChange={(e) => persistProfile({ ...userProfile, prefA: e.target.checked })}
-                />
-              </label>
-              <label className="settings-toggle-row">
-                <span>{settingsCopy.prefB}</span>
-                <input
-                  type="checkbox"
-                  checked={userProfile.prefB}
-                  onChange={(e) => persistProfile({ ...userProfile, prefB: e.target.checked })}
-                />
-              </label></>}
-            </div>
-            <button
-              type="button"
-              className="btn btn-primary modal-submit"
-              onClick={() => setProfileModal(null)}
-            >
-              Done
-            </button>
-        </dialog>
-      )}
-
-      {profileSavedMsg && (
-        <div className="toast" role="status">
-          <span>
-            <Icon name="check" size={17} />
-          </span>
-          <div>
-            <b>{profileSavedMsg}</b>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -4125,7 +3677,7 @@ function FloorPlan({
   const [dragging, setDragging] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [hover, setHover] = useState<{
+  const [pointer, setHover] = useState<{
     room: FloorRoom;
     x: number;
     y: number;
@@ -4142,7 +3694,7 @@ function FloorPlan({
     setPan({ x: 0, y: 0 });
   };
   const trackHover = (event: React.PointerEvent, room: FloorRoom) => {
-    if (suppressClick.current && drag.current) return;
+    if (event.pointerType === "touch" || (suppressClick.current && drag.current)) return;
     const bounds = canvasRef.current?.getBoundingClientRect();
     if (!bounds) return;
     setHover({
@@ -4153,16 +3705,18 @@ function FloorPlan({
       h: bounds.height,
     });
   };
+  const hoveredRoom = pointer && rooms.find(room => room.name === pointer.room.name);
+  const hover = pointer && hoveredRoom ? {...pointer,room:hoveredRoom} : null;
   const hoverDetails = hover && !operational ? getRoomDetails(hover.room) : null;
 
   return (
     <div
       ref={canvasRef}
       className={`fp-canvas ${dragging ? "dragging" : ""}`}
-      tabIndex={0}
-      aria-label={`${building.name} ${getFloorLabel(building, floor)} floor plan. Drag or use arrow keys to pan.`}
+      tabIndex={operational ? undefined : 0}
+      aria-label={`${building.name} ${getFloorLabel(building, floor)} floor plan.${operational ? "" : " Drag or use arrow keys to pan."}`}
       onPointerDown={(event) => {
-        if (event.button !== 0) return;
+        if (operational || event.button !== 0) return;
         suppressClick.current = false;
         drag.current = { x: event.clientX, y: event.clientY, px: pan.x, py: pan.y };
       }}
@@ -4188,6 +3742,7 @@ function FloorPlan({
         setHover(null);
       }}
       onKeyDown={(event) => {
+        if (operational) return;
         const moves: Record<string, [number, number]> = {
           ArrowUp: [0, 40],
           ArrowDown: [0, -40],
@@ -4203,9 +3758,9 @@ function FloorPlan({
     >
       <div
         className="fp-viewport"
-        style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
+        style={operational ? undefined : { transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
       >
-        <svg viewBox="0 0 1000 600" role="group" aria-label={operational ? "Schematic floor plan" : "Architectural floor plan"}>
+        <svg viewBox={operational ? "18 0 964 574" : "0 0 1000 600"} role="group" aria-label={operational ? "Schematic floor plan" : "Architectural floor plan"}>
           <rect className="fp-base" x={30} y={40} width={940} height={520} />
           <rect className="fp-corridor" x={30} y={270} width={940} height={60} />
           <line className="fp-corridor-line" x1={60} x2={940} y1={300} y2={300} />
@@ -4317,22 +3872,14 @@ function FloorPlan({
         </svg>
       </div>
 
-      <div className="fp-legend">
-        <span>
-          <i className="available" /> Available
-        </span>
-        <span>
-          <i className="occupied" /> {operational ? "Restricted" : "Occupied"}
-        </span>
-        <span>
-          <i className="reserved" /> {operational ? "Reserved" : "Reserved soon"}
-        </span>
-        <span className="fp-count">
-          <b>{available}</b> of {rooms.length} rooms available
-        </span>
-      </div>
+      {!operational && <div className="fp-legend">
+          <span><i className="available"/> Available</span>
+          <span><i className="occupied"/> Occupied</span>
+          <span><i className="reserved"/> Reserved soon</span>
+          <span className="fp-count"><b>{available}</b> of {rooms.length} rooms available</span>
+      </div>}
 
-      <div className="fp-controls" onPointerDown={(event) => event.stopPropagation()}>
+      {!operational && <div className="fp-controls" onPointerDown={(event) => event.stopPropagation()}>
         <div className="fp-pan" aria-label="Pan floor plan">
           <button className="up" onClick={() => nudge(0, 60)} aria-label="Pan up">
             ↑
@@ -4359,7 +3906,7 @@ function FloorPlan({
             −
           </button>
         </div>
-      </div>
+      </div>}
 
       {hover && (
         <div
@@ -4372,7 +3919,7 @@ function FloorPlan({
           <header>
             <b>{hover.room.name}</b>
             <span className={`fp-tip-status ${hover.room.status.toLowerCase()}`}>
-              {!operational && hover.room.status === "Reserved" ? "Reserved soon" : hover.room.status}
+              {operational && hover.room.status === "Occupied" ? "Occupied now" : !operational && hover.room.status === "Reserved" ? "Reserved soon" : hover.room.status}
             </span>
           </header>
           <p>
@@ -4390,84 +3937,82 @@ function FloorPlan({
   );
 }
 
-function LiveBuildingView({ building, levels, rooms, floor, setFloor, availability, renderRoom, reserve, back }: BuildingViewProps) {
-  const [picked, setPicked] = useState<number>(levels[0]);
-  const level = floor !== "" ? Number(floor) : levels.includes(picked) ? picked : levels[0];
-  const planOpen = floor !== "" && levels.includes(level);
+function LiveBuildingView({ building, levels, rooms, initialRoomId, floor, setFloor, availability, occupiedNow, renderRoom, reserve, back }: BuildingViewProps) {
+  const level = floor !== "" && levels.includes(Number(floor)) ? Number(floor) : levels[0];
   const registered = rooms.filter(room => room.floor === level);
+  const [selectedId, setSelectedId] = useState(initialRoomId);
+  const selected = registered.find(room => room.id === selectedId);
+  const selectRoom = (id: string) => {
+    setSelectedId(id);
+    requestAnimationFrame(() => {
+      const target = document.getElementById("map-room-" + id);
+      target?.focus({preventScroll:true});
+      target?.closest(".ops-plan-room")?.scrollIntoView({block:"nearest",behavior:"instant"});
+    });
+  };
   const labels = { clear: "Available", conflict: "Reserved", restricted: "Restricted", unconfirmed: "Unconfirmed" };
-  const planRooms = registered.map(room => ({
-    name: room.code, type: room.name, seats: room.capacity, status: labels[availability(room)],
-  }));
-  const [selected, setSelected] = useState<string | null>(null);
+  const planRooms = registered.map(room => {
+    const slot = availability(room);
+    return {name:room.code, type:room.name, seats:room.capacity,
+      status:slot === "clear" && occupiedNow(room) ? "Occupied" : labels[slot]};
+  });
   const switchLevel = (n: number) => {
-    setPicked(n);
-    setSelected(null);
+    if (n === level) return;
+    setSelectedId(undefined);
     setFloor(String(n));
   };
   return <section className="ops-floor-explorer" aria-label={building.name + " floor explorer"}>
-    <button className="btn btn-ghost" onClick={() => planOpen ? setFloor("") : back()}>
-      ← {planOpen ? "Building overview" : "Campus map"}
-    </button>
-    {planOpen ? <div className="ops-plan-workspace">
-      <MiniFloorStack building={{ ...building, floors: levels }} selectedFloor={level}
-        onSelect={switchLevel} onExit={back} />
+    <header className="ops-plan-title">
+      <button type="button" className="btn btn-ghost" onClick={back}><Icon name="arrow" size={16}/> Campus map</button>
+      <h3>{building.short} · {building.name}</h3>
+    </header>
+    {levels.length === 0 ? <p className="ops-empty" role="status">No active rooms are registered in this building.</p> :
+    <div className="ops-plan-workspace">
       <section className="ops-plan-center">
-        <header className="fp-stage-head"><h3>{building.short} · {floorName(level)}</h3>
+        <header className="fp-stage-head"><h3>{building.name}</h3>
           <nav className="fp-floor-switcher ops-plan-switcher" aria-label="Switch floor">
             {levels.map(n => <button key={n} aria-pressed={n === level} className={n === level ? "active" : ""}
-              onClick={() => switchLevel(n)}>{floorCode(n)}</button>)}
+              onClick={() => switchLevel(n)}>{n === level ? (n === 0 ? "Underground" : "Floor "+n) : floorCode(n)}</button>)}
           </nav>
         </header>
-        {registered.length ? <div className="floor-plan-stage ops-floor-plan" aria-label="Schematic floor layout">
+        {registered.length ? <div key={level} className="floor-plan-stage ops-floor-plan" aria-label="Schematic floor layout">
           <FloorPlan key={level} operational building={building} floor={level} rooms={planRooms}
-            selectedName={selected} isMatch={() => true} onSelect={code => {
+            selectedName={selected?.code ?? null} isMatch={() => true} onSelect={code => {
               const room = registered.find(item => item.code === code);
-              if (room) {
-                setSelected(code);
-                document.getElementById("map-room-" + room.id)?.focus();
-              }
+              if (room) selectRoom(room.id);
             }} />
         </div> : <p className="ops-empty">No rooms are registered on this floor.</p>}
       </section>
       <aside className="ops-plan-panel" aria-label={"Rooms on " + floorCode(level)}>
         <header><h3>Rooms on {floorCode(level)}</h3>
-          <button type="button" className="icon-btn" aria-label="Back to building" onClick={() => setFloor("")}>×</button>
         </header>
         <figure><BuildingPhoto src={building.photo} /><figcaption>{building.name}</figcaption></figure>
-        <div className="ops-plan-rooms">{registered.map(room => {
+        <div key={level} className="ops-plan-rooms">{registered.map(room => {
           const status = availability(room);
-          const expanded = selected === room.code;
-          return <div key={room.id} className="ops-plan-room" data-status={status}>
+          const occupied = occupiedNow(room);
+          const expanded = selected?.id === room.id;
+          return <div key={room.id} className="ops-plan-room" data-expanded={expanded} data-status={occupied && status === "clear" ? "occupied" : status}>
             <div className="ops-plan-room-head">
               <button type="button" id={"map-room-" + room.id} aria-expanded={expanded}
-                onClick={() => setSelected(expanded ? null : room.code)}>{room.code}</button>
-              <div><span className="ops-plan-badge">{labels[status]}</span>
-                {reserve && status === "clear" && !expanded && <button type="button" className="ops-plan-reserve"
-                  aria-label={"Reserve " + room.code} onClick={() => reserve(room.id)}>Reserve</button>}
+                aria-label={(expanded ? "Collapse " : "Show ") + room.code + " details"}
+                onClick={() => expanded ? setSelectedId(undefined) : selectRoom(room.id)}>
+                <strong>{room.code}</strong><small>{room.name}{room.capacity !== null && " · " + room.capacity + "\u00a0seats"}</small>
+              </button>
+              <div>{occupied && <span className="ops-plan-badge ops-occupied-now">Occupied now</span>}
+                {(!occupied || status !== "clear") && <span className="ops-plan-badge">{labels[status]}</span>}
+                {expanded && <button type="button" className="ops-room-close" aria-label="Collapse room details" onClick={() => {
+                  setSelectedId(undefined);
+                  document.getElementById("map-room-" + room.id)?.focus();
+                }}>×</button>}
               </div>
             </div>
             {expanded && renderRoom(room)}
+            {reserve && status === "clear" && <button type="button" className="ops-plan-reserve"
+              aria-label={"Reserve " + room.code} onClick={() => reserve(room.id)}>{occupied ? "Reserve for later" : "Reserve"}</button>}
           </div>;
         })}</div>
       </aside>
-    </div> : <>
-      <div className="ops-floor-overview" style={{ backgroundImage: `linear-gradient(#0b0b2caa,#0b0b2cdd),url(${building.photo})` }}>
-        <div className="ops-floor-stack" aria-label="Building floors">
-          {[...levels].reverse().map(n => <button key={n} aria-pressed={n === level}
-            onClick={() => n === level ? setFloor(String(n)) : setPicked(n)}>
-            <span className="ops-floor-cutaway" aria-hidden="true">
-              {building.id === "bautista" ? <HologramLabFloor /> : building.id === "nab"
-                ? <HologramAcademicFloor rooms={[]} /> : <HologramWingFloor variant={building.id} rooms={[]} />}
-            </span><b>{floorCode(n)}</b>
-          </button>)}
-        </div>
-        <div className="ops-floor-inspector"><small>{building.buildingType}</small><h3>{building.name}</h3>
-          <p>{floorName(level)} · {registered.length} registered rooms</p>
-          <button className="btn btn-primary" onClick={() => setFloor(String(level))}>Open {floorName(level)} plan</button>
-        </div>
-      </div>
-    </>}
+    </div>}
   </section>;
 }
 
@@ -7318,7 +6863,7 @@ function AdminDashboard({
                 icon: "door" as IconName,
                 value: "60",
                 label: "Pilot spaces",
-                note: "NAB & Bautista directory",
+                note: "Academic & Bautista buildings",
                 tone: "navy",
                 onClick: () => setNav("map"),
               },
@@ -7826,7 +7371,7 @@ function AdminDashboard({
               <h3>Institutional account scopes</h3>
               <p>
                 Juan Dela Cruz (Student) · Prof. Elena Santos (Instructor · {INSTRUCTOR_DEPARTMENT})
-                · Officer Marco Villanueva (Security · NAB & Bautista scope) · Maria Alonzo
+                · Officer Marco Villanueva (Security · Academic & Bautista buildings) · Maria Alonzo
                 (Administrator).
               </p>
             </article>
@@ -8107,7 +7652,7 @@ export default function App() {
     return <AuthTransition signingIn={requestedScreen === "login" || !!auth.user} />;
   }
   const go = (next: Screen) => {
-    // Only explicit account switching requests sign-out. Opening Home or the
+    // Only explicit logout requests sign-out. Opening Home or the
     // dashboard retains the server-verified session.
     if (next === "login" && auth.user) void auth.signOut();
     setRequestedScreen(next === "landing" || next === "login" ? next : auth.status === "active" && auth.role ? auth.role : "login");
@@ -8134,7 +7679,12 @@ function AppContent({ screen, go, notice }: { screen: Screen; go: (next: Screen)
 function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)=>void;dark:boolean;toggleTheme:()=>void}){
   const auth=useAuth();
   const live=useOperations(auth.operations,role);
-  const [nav,setNav]=useState(role==="security"?"queue":role==="admin"?"reviews":"directory");
+  const [nav,setNav]=useState(role==="security"?"queue":role==="admin"?"reviews":role==="instructor"?"academic":"map");
+  const [requestOpen,setRequestOpen]=useState(false);
+  const navigate=(page:string)=>{
+    if(page==="request")setRequestOpen(true);
+    else setNav(page);
+  };
   const snapshot=live.state.snapshot;
   const notices=visibleNotices(snapshot,live.now);
   const notifications:SecurityNotification[]=notices.map(n=>{
@@ -8148,13 +7698,11 @@ function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)
     {id:"map",icon:"map",label:"Campus map"},
     ...(role==="instructor"?[{id:"academic",icon:"calendar" as const,label:"My class schedule"}]:[]),
     {id:"relocations",icon:"warning",label:"My room relocations",badge:snapshot?.relocations?.filter(r=>r.status==="pending").length},
-    {id:"notifications",icon:"bell",label:"Notifications",badge:unreadIds(notices).length},
   ]:role==="security"?[
     {id:"queue",icon:"shield",label:"Verification queue",badge:snapshot?.tasks.filter(t=>t.release_requested_at&&!t.released_at&&t.status==="approved").length},
     {id:"directory",icon:"building",label:"Room inspections"},
     {id:"map",icon:"map",label:"Campus map"},
     {id:"relocations",icon:"warning",label:"Relocation verification",badge:snapshot?.relocations?.filter(r=>r.status==="pending").length},
-    {id:"notifications",icon:"bell",label:"Notifications",badge:unreadIds(notices).length},
   ]:[
     {id:"reviews",icon:"list",label:"Reservation review",badge:snapshot?.reservations.filter(r=>r.status==="pending").length},
     {id:"directory",icon:"building",label:"Campus Directory"},
@@ -8163,16 +7711,16 @@ function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)
     {id:"map",icon:"map",label:"Campus map"},
     {id:"academic",icon:"calendar",label:"Academic schedules"},
     {id:"relocations",icon:"warning",label:"Room relocation",badge:snapshot?.relocations?.filter(r=>r.status==="pending").length},
-    {id:"notifications",icon:"bell",label:"Notifications",badge:unreadIds(notices).length},
     {id:"reports",icon:"chart",label:"Reports and analytics"},
   ];
-  return <AppShell role={role} go={go} dark={dark} toggleTheme={toggleTheme} activeNav={nav} onNav={setNav} navItems={navItems} resetOnNavigation
+  return <AppShell role={role} go={go} dark={dark} toggleTheme={toggleTheme} activeNav={nav} onNav={navigate} navItems={navItems} resetOnNavigation
     notifications={notifications} notificationTitle="Notifications"
     notificationState={!snapshot&&live.state.status==="connecting"&&!live.state.failure?"loading":snapshot?.notifications===undefined?"unavailable":"ready"}
+    onOpenInbox={()=>setNav("notifications")}
     notificationActionLabel="View records" onOpenNotificationQueue={item=>{const n=notices.find(x=>x.id===item.id);setNav(n?noticeDestination(n,role):"notifications");}}
     onMarkNotificationRead={live.writable?id=>{if(notices.some(n=>n.id===id&&n.read_at===null))void live.store.mutate({kind:"read-notifications",ids:[id]});}:undefined}
     onMarkAllNotificationsRead={live.writable?()=>{const ids=unreadIds(notices);if(ids.length)void live.store.mutate({kind:"read-notifications",ids});}:undefined}>
-    <OperationsContent BuildingView={LiveBuildingView} role={role} nav={nav} pageTitle={navItems.find(item=>item.id===nav)?.label??"Campus operations"} onNav={setNav} {...live} displayName={profileDisplayName(auth.user,undefined,"Campus account")}/>
+    <OperationsContent BuildingView={LiveBuildingView} role={role} nav={nav} pageTitle={nav==="notifications"?"Notifications":navItems.find(item=>item.id===nav)?.label??"Campus operations"} onNav={navigate} requestOpen={requestOpen} setRequestOpen={setRequestOpen} {...live}/>
   </AppShell>;
 }
 

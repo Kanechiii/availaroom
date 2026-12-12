@@ -110,13 +110,13 @@ async function openPage(browser,role,contexts,errors){
 }
 async function request(p,f,room,title,start,end){
   await nav(p,"Request a room");
-  const form=p.locator(".ops-form");
-  await form.getByLabel("Room",{exact:true}).selectOption({label:room.code+" · "+room.name+" · "+f.buildingName});
+  const form=p.locator(".ops-booking[open] .ops-form");
+  await form.getByRole("combobox",{name:"Room",exact:true}).selectOption({label:room.code+" · "+room.name+" · "+f.buildingName});
   await form.locator('input[type="datetime-local"]').nth(0).fill(start);
   await form.locator('input[type="datetime-local"]').nth(1).fill(end);
   await form.getByLabel("Course (optional)").fill(title);
   await form.getByLabel("Purpose",{exact:true}).fill("Fictional hosted acceptance only: "+title);
-  await form.getByRole("button",{name:"Submit reservation request",exact:true}).click();
+  await form.getByRole("button",{name:"Submit",exact:true}).click();
   await state(p,title,"Pending");
 }
 async function fixtures(admin,student,f){
@@ -156,10 +156,10 @@ async function fixtures(admin,student,f){
   await confirm(a,record(a,f.titles[0]).getByRole("button",{name:"Approve",exact:true}));
   await state(a,f.titles[0],"Approved");
   await state(s,f.titles[0],"Approved");
-  await until(()=>record(a,f.titles[1]).getByRole("button",{name:"Approve",exact:true}).isDisabled());
+  await until(async()=>await record(a,f.titles[1]).locator("[data-approval-blocked]").isVisible()&&await record(a,f.titles[1]).getByRole("button",{name:"Approve",exact:true}).count()===0);
   console.log("PASS-SUBCHECK R01_SUBMIT_APPROVE_OVERLAP_UI_GUARD");
   console.log("PASS-SUBCHECK R04_CROSS_CONTEXT_UPDATE_WITHOUT_MANUAL_REFRESH");
-  // A disabled approval button is not evidence of a concurrent RPC race.
+  // A hidden approval button is not evidence of a concurrent RPC race.
   console.log("STEP cancel fictional requests");
   // Current review intentionally excludes cancelled history in newer builds.
   const reviewView=a.locator("[data-review-view]");
@@ -211,7 +211,7 @@ async function readOnly(admin,student){
   try{
     await student.ctx.setOffline(true);
     await s.locator('.ops-sync[data-status="offline"]').waitFor({state:"visible",timeout:60000});
-    for(const button of await buttons.all())check(await button.isDisabled());
+    check(await buttons.count()===0);
     console.log("PASS-SUBCHECK R04_OFFLINE_ROOM_ACTIONS_DISABLED");
   }finally{await student.ctx.setOffline(false);}
   await ready(s,"student");
@@ -237,7 +237,8 @@ async function roleOnly(p,role){
 }
 async function signOut(p){
   await app(p);
-  await p.locator(".sidebar-signout").click();
+  await p.locator(".profile-chip-btn").click();
+  await p.locator(".profile-menu-foot .logout-item").click();
   await p.locator(".workspace[data-screen]").waitFor({state:"hidden"});
 }
 export function selfTest(){

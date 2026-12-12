@@ -27,7 +27,7 @@ describe("dashboard loading placeholders",()=>{
   it("matches class, room, map and review layouts without fabricated counts",()=>{
     expect(renderToStaticMarkup(createElement(DashboardSkeleton,{role:"instructor",nav:"academic",title:"My class schedule"}))).toContain('data-skeleton-kind="class"');
     expect(renderToStaticMarkup(createElement(DashboardSkeleton,{role:"student",nav:"directory",title:"Directory"}))).toContain("ops-directory-overview");
-    expect(renderToStaticMarkup(createElement(DashboardSkeleton,{role:"admin",nav:"reviews",title:"Review"}))).toContain("ops-review-overview");
+    expect(renderToStaticMarkup(createElement(DashboardSkeleton,{role:"admin",nav:"reviews",title:"Review"}))).toContain("ops-metrics");
     expect(renderToStaticMarkup(createElement(DashboardSkeleton,{role:"security",nav:"map",title:"Map"}))).toContain("ops-skeleton-map");
   });
   it("bounds report placeholder rows to the selected interval and does not render report values",()=>{

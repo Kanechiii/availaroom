@@ -1,0 +1,6 @@
+[
+  {"code":"IT301","course":"Object-Oriented Programming","professor":"Prof. Alina Marasigan","section":"BSIT 3A","room":"IL401A","offset_minutes":-10,"duration_minutes":90},
+  {"code":"IT302","course":"Database Systems","professor":"Prof. Emil Sarmiento","section":"BSIT 3B","room":"IL402A","offset_minutes":30,"duration_minutes":90},
+  {"code":"CS305","course":"Design and Analysis of Algorithms","professor":"Prof. Celina Valmonte","section":"BSCS 3A","room":"IL501A","offset_minutes":90,"duration_minutes":90},
+  {"code":"IS401","course":"Information Systems Strategy","professor":"Prof. Nico Lantaca","section":"BSIS 4A","room":"IL601A","offset_minutes":150,"duration_minutes":60}
+]

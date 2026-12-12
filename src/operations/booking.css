@@ -1,0 +1,92 @@
+/* Keep room actions separate from the disclosure and its status badge. */
+.ops-plan-panel .ops-plan-rooms { gap:12px; padding:3px; }
+.ops-plan-rooms .ops-plan-room { padding:15px; border-radius:16px; min-width:0; }
+.ops-plan-room-head > button:first-child { min-height:44px; font-size:16px; }
+.ops-plan-room-head > button small { font-size:13px; line-height:1.5; }
+.ops-plan-room .ops-plan-badge { font-size:12px; padding:6px 9px; }
+.ops-plan-room .ops-room-close { width:40px; height:40px; }
+.ops-plan-room > .ops-plan-reserve {
+  margin-top:15px; width:100%; min-height:44px; border-radius:12px;
+  font-size:15px; padding:10px 14px;
+}
+.ops-plan-room[data-expanded=true] > .ops-plan-reserve { background:white; color:#690c27; }
+.ops-plan-room[data-expanded=true] > .ops-plan-reserve:hover { background:#ffedce; }
+.ops-room-grid .ops-room { display:flex; flex-direction:column; padding:clamp(16px,2vw,22px); gap:8px; }
+.ops-room-grid .ops-row-head { align-items:center; }
+.ops-room-grid .ops-row-head h3 { font-size:19px; }
+.ops-room-name { font-size:16px; line-height:1.4; overflow-wrap:anywhere; }
+.ops-room-grid .ops-room .ops-muted,.ops-room-until { font-size:14px; }
+.ops-room-grid .ops-actions:last-child { margin-top:auto; padding-top:10px; }
+.ops-room-grid .ops-actions > .btn-primary:only-child { width:100%; border-radius:12px; }
+.ops-workspace .ops-actions:empty { display:none; }
+.ops-workspace :is(.ops-facts,.ops-time-filter) summary {
+  cursor:pointer; min-height:44px; padding-block:11px; width:fit-content;
+  line-height:1.5; font-size:14px; font-weight:650;
+}
+.ops-time-filter { border-bottom:1px solid var(--line); }
+.ops-time-filter[open] { padding-bottom:14px; }
+.ops-facts p { font-size:14px; line-height:1.55; color:var(--muted); }
+.ops-facts p+p { margin-top:6px; }
+.ops-workspace :is(.ops-facts,.ops-time-filter) summary:hover { text-decoration:underline; text-underline-offset:4px; }
+.ops-workspace :is(.ops-facts,.ops-time-filter,.ops-booking) :focus-visible { outline:3px solid #cb962d; outline-offset:2px; }
+
+/* One filter and one ordered queue, including on narrow screens. */
+.ops-workspace .ops-review-list { grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); gap:18px; }
+.ops-review-list > :is(.ops-review-filters,.ops-empty) { grid-column:1/-1; }
+.ops-review-list .ops-review-filters { align-items:end; }
+.ops-review-filters p { padding-block:10px; justify-self:end; }
+.ops-review-list .ops-review-card {
+  --accent:#778198;
+  display:flex; flex-direction:column; gap:12px; border-radius:18px;
+  padding:clamp(16px,2vw,24px); min-width:0;
+  background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 6%,var(--card)),var(--card) 70%);
+}
+.ops-review-card[data-booking-state=pending] { --accent:#ca8b17; }
+.ops-review-card[data-booking-state=approved] { --accent:#188052; }
+.ops-review-body { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+.ops-review-top { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px; margin-bottom:6px; }
+.ops-review-top .ops-room-code { border-left:4px solid var(--accent); padding-left:10px; font-size:16px; font-weight:800; overflow-wrap:anywhere; }
+.ops-review-card .ops-review-body h3 { font-size:19px; line-height:1.35; letter-spacing:-.02em; }
+.ops-review-body time { display:flex; align-items:center; gap:8px; font-variant-numeric:tabular-nums; }
+.ops-review-body time svg { flex:none; }
+.ops-review-body :is(time,p),.ops-review-filters p { font-size:14px; line-height:1.55; color:var(--muted); }
+.ops-review-card > .ops-actions:last-child { margin-top:auto; border-top:1px solid var(--line); padding-top:16px; gap:12px; }
+.ops-review-card > .ops-actions button { flex:1 1 auto; }
+.ops-review-card [data-approval-blocked] { flex:1 1 9rem; }
+
+/* The native modal owns focus and Escape handling. */
+body:has(.ops-booking[open]) { overflow:hidden; }
+.ops-workspace .ops-booking {
+  color:var(--ink); background:var(--card); border:1px solid var(--line);
+  width:min(590px,calc(100vw - 24px)); margin:auto; border-radius:24px;
+  padding:clamp(18px,4vw,30px); max-height:calc(100dvh - 32px);
+  overflow:auto; overscroll-behavior:contain; box-shadow:0 25px 84px #090a263d;
+}
+.ops-booking::backdrop { background:#0b0b2c99; backdrop-filter:blur(5px); }
+.ops-booking > header,.ops-booking .ops-booking-actions { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.ops-booking h2 { font-weight:750; font-size:clamp(21px,4vw,26px); letter-spacing:-.03em; }
+.ops-booking > header button { width:44px; height:44px; font-size:24px; flex:none; }
+.ops-booking > p { color:var(--muted); font-size:14px; margin:4px 0 22px; }
+.ops-booking .ops-form { gap:16px; grid-template-columns:minmax(0,1fr); }
+.ops-booking .ops-form label { font-size:14px; grid-template-columns:minmax(0,1fr); }
+.ops-booking .ops-form :is(input,select,textarea) { font-size:16px; max-width:100%; }
+.ops-booking .ops-booking-actions { justify-content:flex-end; border-top:1px solid var(--line); padding-top:18px; }
+.ops-booking .ops-booking-actions button { min-height:46px; }
+@media(max-width:620px) {
+  .ops-booking .ops-booking-actions { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+  .ops-booking .ops-two { grid-template-columns:minmax(0,1fr); }
+  .ops-review-filters p { justify-self:start; padding:0; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .ops-booking[open],.ops-confirm[open] { animation:booking-enter .25s cubic-bezier(.16,1,.3,1); }
+  .ops-booking[open]::backdrop,.ops-facts[open] p { animation:booking-fade .2s ease-out; }
+  .ops-workspace :is(.ops-room-grid .ops-room,.ops-record) { transition:transform .2s,box-shadow .2s,border-color .2s; }
+  @media(hover:hover) {
+    .ops-workspace :is(.ops-room-grid .ops-room,.ops-record):hover {
+      transform:translateY(-2px); box-shadow:0 8px 24px #10132f10;
+      border-color:color-mix(in srgb,var(--accent,#a57724) 62%,var(--line));
+    }
+  }
+}
+@keyframes booking-enter { from { opacity:0; transform:translateY(18px) scale(.98); } }
+@keyframes booking-fade { from { opacity:0; } }

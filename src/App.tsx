@@ -4220,7 +4220,7 @@ function LiveBuildingView({ building, levels, rooms, initialRoomId, floor, setFl
               <button type="button" id={"map-room-" + room.id} aria-expanded={expanded}
                 aria-label={(expanded ? "Collapse " : "Show ") + room.code + " details"}
                 onClick={() => expanded ? setSelectedId(undefined) : selectRoom(room.id)}>
-                <strong>{room.code}</strong><small>{room.name}{room.capacity !== null && " · " + room.capacity + " seats"}</small>
+                <strong>{room.code}</strong><small>{room.name}{room.capacity !== null && " · " + room.capacity + "\u00a0seats"}</small>
               </button>
               <div>{occupied && <span className="ops-plan-badge ops-occupied-now">Occupied now</span>}
                 {(!occupied || status !== "clear") && <span className="ops-plan-badge">{labels[status]}</span>}
@@ -4228,11 +4228,11 @@ function LiveBuildingView({ building, levels, rooms, initialRoomId, floor, setFl
                   setSelectedId(undefined);
                   document.getElementById("map-room-" + room.id)?.focus();
                 }}>×</button>}
-                {reserve && status === "clear" && !expanded && <button type="button" className="ops-plan-reserve"
-                  aria-label={"Reserve " + room.code} onClick={() => reserve(room.id)}>{occupied ? "Reserve for later" : "Reserve"}</button>}
               </div>
             </div>
             {expanded && renderRoom(room)}
+            {reserve && status === "clear" && <button type="button" className="ops-plan-reserve"
+              aria-label={"Reserve " + room.code} onClick={() => reserve(room.id)}>{occupied ? "Reserve for later" : "Reserve"}</button>}
           </div>;
         })}</div>
       </aside>
@@ -7904,6 +7904,11 @@ function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)
   const auth=useAuth();
   const live=useOperations(auth.operations,role);
   const [nav,setNav]=useState(role==="security"?"queue":role==="admin"?"reviews":role==="instructor"?"academic":"map");
+  const [requestOpen,setRequestOpen]=useState(false);
+  const navigate=(page:string)=>{
+    if(page==="request")setRequestOpen(true);
+    else setNav(page);
+  };
   const snapshot=live.state.snapshot;
   const notices=visibleNotices(snapshot,live.now);
   const notifications:SecurityNotification[]=notices.map(n=>{
@@ -7935,13 +7940,13 @@ function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)
     {id:"notifications",icon:"bell",label:"Notifications",badge:unreadIds(notices).length},
     {id:"reports",icon:"chart",label:"Reports and analytics"},
   ];
-  return <AppShell role={role} go={go} dark={dark} toggleTheme={toggleTheme} activeNav={nav} onNav={setNav} navItems={navItems} resetOnNavigation
+  return <AppShell role={role} go={go} dark={dark} toggleTheme={toggleTheme} activeNav={nav} onNav={navigate} navItems={navItems} resetOnNavigation
     notifications={notifications} notificationTitle="Notifications"
     notificationState={!snapshot&&live.state.status==="connecting"&&!live.state.failure?"loading":snapshot?.notifications===undefined?"unavailable":"ready"}
     notificationActionLabel="View records" onOpenNotificationQueue={item=>{const n=notices.find(x=>x.id===item.id);setNav(n?noticeDestination(n,role):"notifications");}}
     onMarkNotificationRead={live.writable?id=>{if(notices.some(n=>n.id===id&&n.read_at===null))void live.store.mutate({kind:"read-notifications",ids:[id]});}:undefined}
     onMarkAllNotificationsRead={live.writable?()=>{const ids=unreadIds(notices);if(ids.length)void live.store.mutate({kind:"read-notifications",ids});}:undefined}>
-    <OperationsContent BuildingView={LiveBuildingView} role={role} nav={nav} pageTitle={navItems.find(item=>item.id===nav)?.label??"Campus operations"} onNav={setNav} {...live}/>
+    <OperationsContent BuildingView={LiveBuildingView} role={role} nav={nav} pageTitle={navItems.find(item=>item.id===nav)?.label??"Campus operations"} onNav={navigate} requestOpen={requestOpen} setRequestOpen={setRequestOpen} {...live}/>
   </AppShell>;
 }
 

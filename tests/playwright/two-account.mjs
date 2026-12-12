@@ -86,7 +86,7 @@ const manila=ms=>new Date(ms+8*3600000).toISOString().slice(0,16);
 const record=(p,title)=>p.locator(".ops-record").filter({hasText:title});
 async function request(p,title,room,start,end){
   await nav(p,(await p.locator(".workspace").getAttribute("data-screen"))==="instructor"?"Academic booking":"Request a room");
-  const f=p.locator(".ops-form");
+  const f=p.locator(".ops-booking[open] .ops-form");
   await f.locator("select").selectOption(room);
   await f.locator('input[type="datetime-local"]').nth(0).fill(start);
   await f.locator('input[type="datetime-local"]').nth(1).fill(end);
@@ -200,10 +200,10 @@ async function main(){
   await confirm(b,record(b,"PW private A").getByRole("button",{name:"Approve",exact:true}));
   await see(b,'.ops-record:has-text("PW private A")',"Approved");
   await see(a,'.ops-record:has-text("PW private A")',"Approved");
-  await waitFor(()=>record(b,"PW overlap A").getByRole("button",{name:"Approve",exact:true}).isDisabled(),"Overlapping approval not disabled");
+  await waitFor(async()=>await record(b,"PW overlap A").locator("[data-approval-blocked]").isVisible()&&await record(b,"PW overlap A").getByRole("button",{name:"Approve",exact:true}).count()===0,"Overlapping approval not blocked");
   const rows=ok(await setup.from("reservations").select("id,course,status").order("course"),"Read reservation statuses");
   check(rows.length===2&&rows.filter(x=>x.status==="approved").length===1,"Exactly one approved overlap expected");
-  // The browser disables overlapping approvals; the independent real API suite
+  // The browser hides overlapping approvals; the independent real API suite
   // separately races competing approvals and verifies SQLSTATE 23P01.
   console.log("PASS R1 actual submit/approval, cross-context update and overlap UI guard");
   stage="round 1: admin reports and targeted notice";
@@ -233,7 +233,7 @@ async function main(){
   await confirm(b,queue.getByRole("button",{name:"Flag room",exact:true}));
   await see(b,".ops-record","Safety restricted");
   await nav(a,"Campus Directory");await see(a,'.ops-room:has-text("PW-101")',"Safety restricted");
-  await waitFor(()=>a.locator('.ops-room:has-text("PW-101") .btn-primary').isDisabled(),"Restricted room remained bookable");
+  await waitFor(async()=>await a.locator('.ops-room:has-text("PW-101") .btn-primary').count()===0,"Restricted room remained bookable");
   console.log("PASS R2 security vacancy/occupancy/restriction, private queue and student safety guard");
   stage="round 3: rotate B to instructor";
   await logOut(b);await rotate(B,"instructor");await logIn(b,B,"instructor");
@@ -254,11 +254,11 @@ async function main(){
   console.log("PASS R4 independent same-role reservation privacy and cancellation");
   stage="round 4: offline guard, reconnect and mobile layout";
   await nav(a,"Campus Directory");
-  await contexts[0].setOffline(true);
-  await a.locator('.ops-sync[data-status="offline"]').waitFor({state:"visible"});
   const requestButtons=a.locator(".ops-room .btn-primary");
   check(await requestButtons.count()>0,"No room actions for offline test");
-  for(const button of await requestButtons.all())check(await button.isDisabled(),"Offline request allowed");
+  await contexts[0].setOffline(true);
+  await a.locator('.ops-sync[data-status="offline"]').waitFor({state:"visible"});
+  check(await requestButtons.count()===0,"Offline request allowed");
   await contexts[0].setOffline(false);await ready(a,"student");
   await a.setViewportSize({width:390,height:844});
   check(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Mobile horizontal overflow");

@@ -7699,7 +7699,7 @@ function LiveRoleDashboard({role,go,dark,toggleTheme}:{role:RoleId;go:(s:Screen)
     ...(role==="instructor"?[{id:"academic",icon:"calendar" as const,label:"My class schedule"}]:[]),
     {id:"relocations",icon:"warning",label:"My room relocations",badge:snapshot?.relocations?.filter(r=>r.status==="pending").length},
   ]:role==="security"?[
-    {id:"queue",icon:"shield",label:"Verification queue",badge:snapshot?.tasks.filter(t=>t.release_requested_at&&!t.released_at&&t.status==="approved").length},
+    {id:"queue",icon:"shield",label:"Verification queue",badge:snapshot?.reviewQueue?snapshot.tasks.length:snapshot?.tasks.filter(t=>t.release_requested_at&&!t.released_at&&t.status==="approved").length},
     {id:"directory",icon:"building",label:"Room inspections"},
     {id:"map",icon:"map",label:"Campus map"},
     {id:"relocations",icon:"warning",label:"Relocation verification",badge:snapshot?.relocations?.filter(r=>r.status==="pending").length},

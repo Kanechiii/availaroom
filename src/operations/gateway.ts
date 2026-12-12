@@ -8,7 +8,7 @@ import { parseAdminReport } from "./reports";
 export function createOperationsGateway(client:SupabaseClient<Database>):OperationsGateway {
   return {
     async snapshot() {
-      const {data,error}=await client.rpc("operations_snapshot");
+      const {data,error}=await client.rpc("dashboard_snapshot");
       if(error) throw error;
       return parseSnapshot(data);
     },
@@ -21,7 +21,8 @@ export function createOperationsGateway(client:SupabaseClient<Database>):Operati
       const result=await (()=>{
         switch(command.kind){
           case "submit": return client.rpc("submit_room_request",command.input);
-          case "decide": return client.rpc("set_reservation_status",{p_reservation_id:command.id,p_status:command.status,p_expected_updated_at:command.version});
+          case "acknowledge": return client.rpc("acknowledge_class",{p_task_id:command.id,p_expected_updated_at:command.version,p_room_version:command.roomVersion});
+          case "decide": return command.securityReview ? client.rpc("review_room_request",{p_task_id:command.id,p_status:command.status,p_expected_updated_at:command.version}) : client.rpc("set_reservation_status",{p_reservation_id:command.id,p_status:command.status,p_expected_updated_at:command.version});
           case "condition": return client.rpc("change_room_condition",{p_room_id:command.roomId,p_action:command.action,p_version:command.version,...(command.reason?{p_reason:command.reason}:{})});
           case "propose": return client.rpc("propose_room_release",{p_reservation_id:command.id,p_expected_updated_at:command.version});
           case "confirm": return client.rpc("confirm_room_release",{p_task_id:command.id,p_expected_updated_at:command.version,p_room_version:command.roomVersion});

@@ -86,6 +86,8 @@ begin
   begin perform public.submit_room_request(r,k,start_at,start_at+interval '2 hours','Course A','  '); raise exception 'FAIL: empty purpose'; exception when check_violation then if sqlerrm<>'INVALID_REQUEST' then raise; end if; end;
   a:=public.submit_room_request(r,k,start_at,start_at+interval '2 hours','Course A','Student request');
   begin perform public.set_reservation_status(a,'approved',(select updated_at from public.reservations where id=a)); raise exception 'FAIL: student self-approved via RPC'; exception when insufficient_privilege then null; end;
+  begin perform public.review_room_request(a,'approved',now()); raise exception 'FAIL: student review'; exception when insufficient_privilege then null; end;
+  begin perform public.acknowledge_class(a,now(),0); raise exception 'FAIL: student acknowledgment'; exception when insufficient_privilege then null; end;
   duplicate_id:=public.submit_room_request(r,k,start_at,start_at+interval '2 hours','Course A','Student request');
   if a is distinct from duplicate_id or (select count(*) from public.reservations)<>1 then raise exception 'FAIL: duplicate request not idempotent'; end if;
   begin perform public.submit_room_request(r,k,start_at,start_at+interval '2 hours','Course A','Changed request'); raise exception 'FAIL: reused request key changed payload'; exception when unique_violation then null; end;
@@ -119,6 +121,20 @@ begin
     raise exception 'FAIL: Security queue missing or private details exposed';
   end if;
   task:=(snap->'tasks'->0->>'id')::uuid;
+  if public.dashboard_snapshot()->'tasks'->0->>'purpose' is distinct from 'Student request' then raise exception 'FAIL: review scope'; end if;
+  begin perform public.review_room_request(task,'approved',null); raise exception 'FAIL: stale decision'; exception when sqlstate 'PT409' then null; end;
+  begin perform public.review_room_request(task,'cancelled',now()); raise exception 'FAIL: invalid decision'; exception when check_violation then null; end;
+  begin
+    perform public.review_room_request(task,'approved',(snap->'tasks'->0->>'updated_at')::timestamptz);
+    if jsonb_array_length(public.dashboard_snapshot()->'tasks')<>0 then raise exception 'FAIL: completed task remains'; end if;
+    raise sqlstate 'Z0001';
+  exception when sqlstate 'Z0001' then null; end;
+  begin
+    perform public.review_room_request(task,'rejected',(snap->'tasks'->0->>'updated_at')::timestamptz);
+    if jsonb_array_length(public.dashboard_snapshot()->'tasks')<>0 then raise exception 'FAIL: completed task remains'; end if;
+    raise sqlstate 'Z0001';
+  exception when sqlstate 'Z0001' then null; end;
+
   begin perform public.confirm_room_release(task,(snap->'tasks'->0->>'updated_at')::timestamptz,0); raise exception 'FAIL: confirmed release before approval/proposal'; exception when check_violation then null; end;
   begin perform public.submit_room_request(r,gen_random_uuid(),now()+interval '1 day',now()+interval '2 days','Course','Guard request'); raise exception 'FAIL: guard submitted booking'; exception when insufficient_privilege then null; end;
   begin

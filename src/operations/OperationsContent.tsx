@@ -1,3 +1,4 @@
+import { BookingList } from "./BookingList";
 import { DepartmentField, Faculty, SubjectOptions } from "./Faculty";
 import { courseLabel, courseDetails } from "./subjects";
 import { Icon, type IconName } from "../Icon";
@@ -55,6 +56,7 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
   const [directoryPage,setDirectoryPage]=useState(1);
   const reviewFilter=useRef<HTMLSelectElement>(null);
   const [reviewView,setReviewView]=useState<ReviewView>("current");
+  const [bookingRevision,setBookingRevision]=useState(0);
   const [building,setBuilding]=useState("");
   const [floor,setFloor]=useState("");
   const [mapRoomId,setMapRoomId]=useState<string>();
@@ -126,7 +128,7 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
     if(!retry)requestRef.current={fingerprint,key:crypto.randomUUID()};
     const input:RequestInput={...payload,p_request_key:requestRef.current!.key};
     if(await store.mutate({kind:"submit",input})){
-      requestRef.current=null;setDepartment("");setRequestOpen(false);setDraft({room:"",start:"",end:"",course:"",purpose:""});onNav("reservations");
+      requestRef.current=null;setDepartment("");setRequestOpen(false);setDraft({room:"",start:"",end:"",course:"",purpose:""});setBookingRevision(n=>n+1);onNav("reservations");
     }
   };
   const activeRooms=useMemo(()=>s?activeRoomList(s):[],[s]);
@@ -182,18 +184,21 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
     const future=Date.parse(r.starts_at)>now;
     const active=isActive(r,now);
     const booking="course" in r?r as Snapshot["reservations"][number]:null;
-    const label=booking?.academic_series_id?academicLabel(booking,now):reservationLabel(r,now);
+    const waiting=s.reviewQueue&&active&&booking?.academic_confirmed_at&&!booking.acknowledged_at&&!r.release_requested_at;
+    const label=waiting?"Awaiting Security":r.workflow==="acknowledge"?"Session confirmed":booking?.academic_series_id?academicLabel(booking,now):reservationLabel(r,now);
     const assigned=booking?.academic_instructor_id?s.academic_instructors?.find(i=>i.id===booking.academic_instructor_id):null;
     const subject=courseDetails(booking?.course??"");
     const courseTitle=<>{subject.code&&<span className="ops-subject-code">{subject.code}</span>}{subject.title}</>;
     const profile=assigned?<Faculty person={assigned} department={subject.department} section={booking?.academic_section}/>:null;
     const classCard=role==="instructor"&&kind==="reservation"&&!!booking?.academic_series_id;
-    const locatedRoom=classCard?s.rooms.find(room=>room.id===r.room_id&&roomIsActive(s,room)):undefined;
+    const locatedRoom=classCard||r.workflow?s.rooms.find(room=>room.id===r.room_id&&roomIsActive(s,room)):undefined;
     const roomBuilding=locatedRoom?s.buildings.find(b=>b.id===locatedRoom.building_id):undefined;
     const canApprove=future&&condition&&condition.state!=="restricted"&&s.rooms.some(x=>x.id===r.room_id&&roomIsActive(s,x))&&!roomConflict(s,r.room_id,r.starts_at,r.ends_at);
-    const review=kind==="review"&&nav==="reviews";
+    const securityCard=kind==="queue"&&!!r.workflow;
+    const review=securityCard||kind==="review"&&nav==="reviews";
+    const locate=()=>{setMapRoomId(r.room_id);onNav("map")};
     const room=s.rooms.find(item=>item.id===r.room_id);
-    const decide=(status:"approved"|"rejected"|"cancelled")=>showConfirm({kind:"decide",id:r.id,status,version:r.updated_at},status==="approved"?"Approve reservation?":status==="rejected"?"Reject request?":"Cancel reservation?",roomName(s,r.room_id)+" · "+timeRange(r));
+    const decide=(status:"approved"|"rejected"|"cancelled")=>showConfirm({kind:"decide",securityReview:securityCard,id:r.id,status,version:r.updated_at},status==="approved"?"Approve reservation?":status==="rejected"?"Reject request?":"Cancel reservation?",roomName(s,r.room_id)+" · "+timeRange(r));
     return <article className={"ops-record"+(classCard?" ops-class-card":review?" ops-review-card":"")} data-booking-state={r.status} key={r.id} data-record-id={r.id}>
       {review&&booking?<div className="ops-review-body">
         <div className="ops-review-top"><span className="ops-room-code">{room?.code??"Archived room"}</span>
@@ -206,13 +211,15 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
           <summary>Booking details</summary>
           <dl className="ops-booking-details">
             {room&&<div><dt>Room</dt><dd>{roomInfo(room)}</dd></div>}
-            {booking.course&&booking.purpose&&booking.purpose!=="Scheduled academic class"&&<div><dt>{booking.academic_series_id?"Course details":"Purpose"}</dt><dd>{booking.purpose}</dd></div>}
+            {securityCard&&r.requester&&<div><dt>Requested by</dt><dd>{r.requester==="instructor"?"Instructor":"Student"}</dd></div>}
+            {(securityCard||booking.course)&&booking.purpose&&booking.purpose!=="Scheduled academic class"&&<div><dt>{booking.academic_series_id?"Course details":"Purpose"}</dt><dd>{booking.purpose}</dd></div>}
             {booking.academic_occurrence_no&&<div><dt>Session</dt><dd>Class {booking.academic_occurrence_no}</dd></div>}
 
             {booking.academic_confirmed_at&&<div><dt>Confirmed</dt><dd>{formatCampusTime(booking.academic_confirmed_at)} PHT</dd></div>}
             {r.release_requested_at&&<div><dt>Release requested</dt><dd>{formatCampusTime(r.release_requested_at)} PHT</dd></div>}
           </dl>
         </details>}
+        {r.workflow==="review"&&locatedRoom&&<button className="security-locate" onClick={locate}><Icon name="map" size={16}/>Locate on map</button>}
       </div>:classCard&&booking?<><div className="ops-class-top"><Pill kind={statusKind(label)}>{label}</Pill><time dateTime={r.starts_at}>{booking.academic_occurrence_no ? "Class "+booking.academic_occurrence_no+" · " : ""}{timeRange(r)} PHT</time></div>
         <h3 className="ops-class-title">{subject.label||"Scheduled class"}<span>{locatedRoom?.code ?? roomName(s,r.room_id)}{roomBuilding?" · "+roomBuilding.name:""}{booking.academic_section?" · "+booking.academic_section:""}{locatedRoom?" · "+floorLabel(locatedRoom.floor):""}</span></h3>
         <div className="ops-class-observation"><strong>{fresh?conditionLabel(condition,now):"Last known · "+conditionLabel(condition,now)}</strong>{condition?.observed_at&&<p>Checked {formatCampusTime(condition.observed_at)} PHT</p>}</div>
@@ -230,14 +237,21 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
       {kind==="reservation"&&<div className="ops-actions">
         {role==="instructor"&&booking&&canConfirmClass(booking,now)&&condition&&condition.state!=="restricted"&&<Action primary icon="check" tone="confirm" disabled={disable} onClick={()=>showConfirm({kind:"confirm-academic",id:r.id,version:r.updated_at},"Confirm class session?","Confirm your current scheduled class. This does not certify room occupancy or release the booking.")}>Confirm session</Action>}
         {future&&(r.status==="pending"||r.status==="approved")&&<Action disabled={disable} onClick={()=>decide("cancelled")}>Cancel reservation</Action>}
-        {active&&!r.release_requested_at&&<Action icon={classCard?"release":undefined} tone={classCard?"release":undefined} disabled={disable} onClick={()=>showConfirm({kind:"propose",id:r.id,version:r.updated_at},"Propose early release?","Security must physically confirm vacancy before the reserved interval is released.")}>Propose release</Action>}
-        {classCard&&locatedRoom&&<Action icon="map" onClick={()=>{setMapRoomId(locatedRoom.id);onNav("map");}}>Locate on map</Action>}
+        {active&&!r.release_requested_at&&(!s.reviewQueue||!booking?.academic_series_id||booking.acknowledged_at)&&<Action icon={classCard?"release":undefined} tone={classCard?"release":undefined} disabled={disable} onClick={()=>showConfirm({kind:"propose",id:r.id,version:r.updated_at},"Propose early release?","Security must physically confirm vacancy before the reserved interval is released.")}>Propose release</Action>}
+        {classCard&&locatedRoom&&<Action icon="map" onClick={locate}>Locate on map</Action>}
       </div>}
-      {kind==="review"&&<div className="ops-actions">
+      {(kind==="review"||r.workflow==="review")&&<div className="ops-actions">
         {r.status==="pending"&&<>{canApprove?<Action primary disabled={disable} onClick={()=>decide("approved")}>Approve</Action>:<span className="ops-muted" data-approval-blocked>{!future?"Start time passed":roomConflict(s,r.room_id,r.starts_at,r.ends_at)?"Booking conflict":"Room unavailable"}</span>}<Action disabled={disable} onClick={()=>decide("rejected")}>Reject</Action></>}
         {r.status==="approved"&&future&&<Action disabled={disable} onClick={()=>decide("cancelled")}>Cancel future booking</Action>}
       </div>}
-      {kind==="queue"&&<><p>Room observation: {conditionLabel(condition,now)}</p>
+      {securityCard&&r.workflow!=="review"&&<div className="ops-actions">
+        {condition&&condition.state!=="restricted"&&active&&
+          (r.workflow==="acknowledge"?
+            <Action primary icon="check" disabled={disable} onClick={()=>showConfirm({kind:"acknowledge",id:r.id,version:r.updated_at,roomVersion:condition.version},"Acknowledge session?","Confirm that the instructor is present and the room is occupied.")}>Acknowledge</Action>:
+            <Action primary icon="check" disabled={disable} onClick={()=>showConfirm({kind:"confirm",id:r.id,version:r.updated_at,roomVersion:condition.version},"Confirm release?","Confirm the room is vacant to release the remaining time.")}>Confirm release</Action>)}
+        {locatedRoom&&<Action icon="map" onClick={locate}>Locate on map</Action>}
+      </div>}
+      {kind==="queue"&&!r.workflow&&<><p>Room observation: {conditionLabel(condition,now)}</p>
         {condition&&s.rooms.find(x=>x.id===r.room_id)&&<ConditionActions room={s.rooms.find(x=>x.id===r.room_id)!} version={condition.version} restricted={condition.state==="restricted"} disabled={disable} confirm={showConfirm}/>}
         {active&&r.release_requested_at&&condition&&condition.state!=="restricted"&&<div className="ops-actions"><Action primary disabled={disable} onClick={()=>showConfirm({kind:"confirm",id:r.id,version:r.updated_at,roomVersion:condition.version},"Confirm vacant and release?","By confirming, you attest the room is physically vacant. The remaining approved interval will be released.")}>Confirm vacant & release</Action></div>}
       </>}
@@ -290,11 +304,10 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
       </form>
     </dialog>}
     {nav==="reservations"&&owner&&<Panel title={role==="instructor"?"My academic bookings":"My reservations"}>
-      {s.reservations.length?s.reservations.map(r=>renderTask(r,"reservation")):<Empty>You have no reservations in the current history window.</Empty>}
-      <div className="ops-actions"><Action primary disabled={disable} onClick={()=>onNav("request")}>New request</Action></div>
+      <BookingList key={bookingRevision} records={s.reservations} now={now} render={r=>renderTask(r,"reservation")} disabled={disable} request={()=>onNav("request")}/>
     </Panel>}
-    {nav==="queue"&&role==="security"&&<Panel title="Verification & release queue" description="Inspect the room before confirming its condition.">
-      {s.tasks.filter(r=>r.status==="pending"&&Date.parse(r.starts_at)>now||r.status==="approved"&&Date.parse(r.ends_at)>now).length?s.tasks.filter(r=>r.status==="pending"&&Date.parse(r.starts_at)>now||r.status==="approved"&&Date.parse(r.ends_at)>now).map(r=>renderTask(r,"queue")):<Empty>No active verification or release tasks.</Empty>}
+    {nav==="queue"&&role==="security"&&<Panel title="Verification & release queue" description={s.reviewQueue?"Review requests and verify class sessions and releases.":"Inspect the room before confirming its condition."}>
+      {s.reviewQueue?<SecurityQueue tasks={s.tasks} render={r=>renderTask(r,"queue")}/>:s.tasks.filter(r=>r.status==="pending"&&Date.parse(r.starts_at)>now||r.status==="approved"&&Date.parse(r.ends_at)>now).length?s.tasks.filter(r=>r.status==="pending"&&Date.parse(r.starts_at)>now||r.status==="approved"&&Date.parse(r.ends_at)>now).map(r=>renderTask(r,"queue")):<Empty>No active verification or release tasks.</Empty>}
     </Panel>}
     {nav==="reviews"&&role==="admin"&&reviewSummary&&<>
       <ReviewMetrics rooms={activeRooms.length} booked={reviewSummary.booked} pending={reviewSummary.pending}
@@ -382,4 +395,21 @@ function Inventory({snapshot,disabled,store,now,confirm}:{snapshot:Snapshot;disa
     <p className="ops-muted">{snapshot.buildings.length} registered buildings · {snapshot.rooms.length} registered rooms</p>
     <InventoryRegistry snapshot={snapshot} disabled={disabled} store={store} now={now} confirm={confirm}/>
   </Panel>;
+}
+
+function SecurityQueue({tasks,render}:{tasks:Task[];render:(task:Task)=>ReactNode}){
+  const [previous,setPrevious]=useState(tasks)
+  const key=(t:Task)=>t.id+t.workflow
+  const current=new Set(tasks.map(key))
+  const rows=[...tasks]
+  previous.forEach((t,i)=>{if(!current.has(key(t)))rows.splice(i,0,t)})
+  useEffect(()=>{
+    if(previous===tasks)return
+    if(!previous.some(t=>!tasks.some(next=>key(next)===key(t)))||window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      setPrevious(tasks);return
+    }
+    const timeout=setTimeout(()=>setPrevious(tasks),290)
+    return ()=>clearTimeout(timeout)
+  },[tasks,previous])
+  return rows.length?<div className="ops-review-list security-cards">{rows.map(t=><div key={key(t)} className="security-item" inert={!current.has(key(t))}><div>{render(t)}</div></div>)}</div>:<Empty>No outstanding requests.</Empty>
 }

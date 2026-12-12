@@ -89,6 +89,25 @@ begin
     or not exists(select 1 from public.room_conditions where room_id=r.room_id and version=old_version and state='unknown') then raise exception 'FAIL: confirmation changed physical state'; end if;
   select updated_at into r.updated_at from public.reservations where id=r.id;
   begin perform public.confirm_academic_session(r.id,r.updated_at); raise exception 'FAIL: repeated confirmation'; exception when check_violation then null; end;
+  begin perform public.propose_room_release(r.id,r.updated_at); raise exception 'FAIL: release before acknowledgment'; exception when check_violation then null; end;
+end $$;
+select set_config('request.jwt.claims','{"sub":"33333333-3333-3333-3333-333333333333","session_id":"33333333-3333-3333-3333-333333333333","aal":"aal2","amr":[{"method":"totp"}]}',true);
+do $$
+declare t jsonb;
+begin
+  select item into t from jsonb_array_elements(public.dashboard_snapshot()->'tasks') item where item->>'workflow'='acknowledge';
+  if t is null or t ? 'reservation_id' or t ? 'requester_id' then raise exception 'FAIL: acknowledgment task'; end if;
+  perform public.acknowledge_class((t->>'id')::uuid,(t->>'updated_at')::timestamptz,
+    (select version from public.room_conditions where room_id=(t->>'room_id')::uuid));
+  if not exists(select 1 from public.room_conditions where room_id=(t->>'room_id')::uuid and state='occupied')
+    or exists(select 1 from jsonb_array_elements(public.dashboard_snapshot()->'tasks') x where x->>'id'=t->>'id') then raise exception 'FAIL: acknowledgment result'; end if;
+end $$;
+select set_config('request.jwt.claims','{"sub":"22222222-2222-2222-2222-222222222222","session_id":"22222222-2222-2222-2222-222222222222","aal":"aal2","amr":[{"method":"totp"}]}',true);
+do $$
+declare r public.reservations%rowtype;
+begin
+  select * into r from public.reservations where academic_series_id='20000000-0000-4000-8000-000000000002';
+  if r.acknowledged_at is null then raise exception 'FAIL: missing acknowledgment'; end if;
   perform public.propose_room_release(r.id,r.updated_at);
   perform set_config('test.class_room',r.room_id::text,true);
 end $$;

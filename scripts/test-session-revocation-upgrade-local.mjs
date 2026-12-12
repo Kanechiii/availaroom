@@ -82,6 +82,11 @@ export function rehearseSessionRevocationUpgrade(statusPath,fixtureMode="populat
   copyFileSync(fileURLToPath(new URL("../supabase/migrations/"+NOTICE_UPGRADE_FILE,import.meta.url)),join(dir,NOTICE_UPGRADE_FILE));
   assertPlan(run("supabase",["db","push","--local","--dry-run"],"notification plan"),[NOTICE_UPGRADE_FILE]);
   run("supabase",["db","push","--local","--yes"],"notification upgrade");
-  check(same(ledger(),migrationFiles().map(version))&&same(state(),before),"Unexpected notification migration state");
+  check(same(ledger(),migrationFiles().slice(0,-1).map(version))&&same(state(),before),"Unexpected notification migration state");
+  const workflow=migrationFiles().at(-1);
+  copyFileSync(fileURLToPath(new URL("../supabase/migrations/"+workflow,import.meta.url)),join(dir,workflow));
+  assertPlan(run("supabase",["db","push","--local","--dry-run"],"workflow plan"),[workflow]);
+  run("supabase",["db","push","--local","--yes"],"workflow upgrade");
+  check(same(ledger(),migrationFiles().map(version))&&same(state(),before),"Unexpected workflow migration state");
   console.log("PASS committed notification upgrade "+NOTICE_UPGRADE_FILE);
 }

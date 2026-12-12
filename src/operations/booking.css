@@ -175,3 +175,19 @@ body:has(.ops-booking[open]) { overflow:hidden; }
 .ops-faculty b { border:1px solid var(--line); background:var(--card); }
 .ops-subject-code { background:#e4ebff; color:#253e7b; margin-right:8px; vertical-align:middle; }
 .ops-academic-records .ops-academic-meta { border:0; padding:0; gap:8px; }
+.security-item{display:grid;grid-template-rows:1fr}
+.security-item>div{min-height:0;overflow:clip;padding:2px}
+.security-item article{margin:0}
+.security-item .ops-actions{display:flex;gap:10px;flex-wrap:wrap}
+@media(prefers-reduced-motion:no-preference){
+.security-item{animation:queue-in .24s ease-out both}
+.security-item[inert]{animation:queue-out .28s ease-in both}
+@keyframes queue-in{from{opacity:0;transform:translateY(6px)}}
+@keyframes queue-out{0%{opacity:1;grid-template-rows:1fr}60%{opacity:0;transform:translateX(12px)}100%{opacity:0;grid-template-rows:0fr}}
+}
+.ops-workspace .security-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,370px),1fr));gap:14px}
+.security-item,.security-item>div{min-width:0}
+.security-item .ops-review-card[data-booking-state=pending]{border-color:color-mix(in srgb,#ca8b17 58%,var(--line))}
+.security-item .ops-review-card>.ops-actions button{flex:1 1 100px}
+.security-locate{display:inline-flex;align-items:center;justify-self:start;gap:7px;font-weight:700;font-size:13px;color:var(--muted);min-height:38px;transition:color .18s}
+.security-locate:hover{color:var(--ink);text-decoration:underline}

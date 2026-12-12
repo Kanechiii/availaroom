@@ -116,7 +116,7 @@ async function request(p,f,room,title,start,end){
   await form.locator('input[type="datetime-local"]').nth(1).fill(end);
   await form.getByLabel("Course (optional)").fill(title);
   await form.getByLabel("Purpose",{exact:true}).fill("Fictional hosted acceptance only: "+title);
-  await form.getByRole("button",{name:"Submit reservation request",exact:true}).click();
+  await form.getByRole("button",{name:"Submit",exact:true}).click();
   await state(p,title,"Pending");
 }
 async function fixtures(admin,student,f){

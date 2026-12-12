@@ -453,7 +453,11 @@ try{
   }
   await setViewport(1440,900);
   assert(await execute(()=>document.querySelector(".ops-booking select").selectedOptions[0].textContent.includes("LAB 103")),"Correct plan room selected");
-  await click(".ops-booking [aria-label='Close request']");
+  assert.equal(await execute(()=>document.querySelector(".ops-booking [type=submit]").textContent),"Submit");
+  await wd("/actions","POST",{actions:[{type:"pointer",id:"mouse",parameters:{pointerType:"mouse"},actions:[
+    {type:"pointerMove",duration:0,origin:"viewport",x:4,y:4},{type:"pointerDown",button:0},{type:"pointerUp",button:0}
+  ]}]});
+  await waitFor(async()=>!await present(".ops-booking"),"Backdrop closes the booking");
   await waitFor(()=>visible(selectedLab+" .ops-plan-reserve"),"Plan selection preserved");
   const planTab=await wd("/window","GET");
   const reviewTab=(await wd("/window/new","POST",{type:"tab"})).handle;
@@ -797,6 +801,12 @@ try{
       },reviewedPins);
       assert.deepEqual(issues,[],role+" map geometry "+width+"x"+height);
       if(width===1440||width===320){
+        assert(await hasOpsText(".ops-map-toolbar h2","Quezon City University - San Bartolome Campus"));
+        await click(".ops-map-toolbar .view-switch button:last-child");
+        await waitFor(()=>visible(".ops-map-building-list"),"List opens");
+        assert.equal(await present(".ops-pin-settings"),role==="admin","Pin settings are admin only");
+        await click(".ops-map-toolbar .view-switch button:first-child");
+        await waitFor(()=>visible(".ops-map-frame"),"Map opens");
         for(const p of reviewedPins){
           await click('[data-map-pin="'+p.id+'"]');
           await waitFor(()=>hasOpsText(".ops-map-details h3",p.display+" · "+p.name),"Correct selected building "+p.code);
@@ -809,8 +819,7 @@ try{
             const room = p.code + "-CHECK";
             await waitFor(() => visible(".ops-floor-plan .fp-room"), "Room appears on the live floor plan");
             assert(await hasOpsText(".ops-floor-plan .fp-room",room), "Uses registered room code");
-            await click('.ops-floor-plan [aria-label="Zoom in"]');
-            assert(await hasOpsText(".ops-floor-plan .fp-zoom","120%"));
+            assert.equal(await present(".ops-floor-plan .fp-controls,.ops-plan-workspace .mini-floor-stack"),false,"Fixed board with one floor selector");
             const bounds = await execute(() => {
               const r = document.querySelector(".ops-floor-plan").getBoundingClientRect();
               return r.left >= 0 && r.right <= innerWidth+1 && r.width > 0;
@@ -818,19 +827,18 @@ try{
             assert(bounds, "Plan fits viewport");
             assert(await hasOpsText(".ops-plan-panel", room), "Room list matches the plan");
             const paneLayout = await execute(() => {
-              const rail = document.querySelector(".ops-plan-workspace .mini-floor-stack").getBoundingClientRect();
               const plan = document.querySelector(".ops-plan-center").getBoundingClientRect();
               const panel = document.querySelector(".ops-plan-panel").getBoundingClientRect();
-              return innerWidth < 400 ? panel.top >= plan.bottom : rail.right <= plan.left && plan.right <= panel.left;
+              return innerWidth < 400 ? panel.top >= plan.bottom : plan.right <= panel.left;
             });
-            assert(paneLayout, "Floor rail, plan and room cards fit the layout");
+            assert(paneLayout, "Plan and room cards fit the layout");
             await click(".ops-floor-plan .fp-room");
             assert(await execute(() => document.activeElement.id.startsWith("map-room-")), "Plan opens the operational room card");
             assert(await hasOpsText(".ops-plan-room[data-expanded=true]", "Fixture room for "+p.code),"Expanded card shows live room name");
             await click(".ops-room-close");
             assert.equal(await present(".ops-plan-room[data-expanded=true]"),false,"Collapse keeps plan open");
           }
-          assert.equal(await present("[data-map-edit]"),role==="admin","Only admin may edit map positions");
+          assert.equal(await present("[data-map-edit],[data-map-clear]"),false,"Pin settings stay outside the plan");
           await click(".ops-floor-explorer > button");
           await waitFor(()=>visible(".ops-map-frame"),"Back restores the campus map");
         }

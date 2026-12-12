@@ -3958,10 +3958,10 @@ function FloorPlan({
     <div
       ref={canvasRef}
       className={`fp-canvas ${dragging ? "dragging" : ""}`}
-      tabIndex={0}
-      aria-label={`${building.name} ${getFloorLabel(building, floor)} floor plan. Drag or use arrow keys to pan.`}
+      tabIndex={operational ? undefined : 0}
+      aria-label={`${building.name} ${getFloorLabel(building, floor)} floor plan.${operational ? "" : " Drag or use arrow keys to pan."}`}
       onPointerDown={(event) => {
-        if (event.button !== 0) return;
+        if (operational || event.button !== 0) return;
         suppressClick.current = false;
         drag.current = { x: event.clientX, y: event.clientY, px: pan.x, py: pan.y };
       }}
@@ -3987,6 +3987,7 @@ function FloorPlan({
         setHover(null);
       }}
       onKeyDown={(event) => {
+        if (operational) return;
         const moves: Record<string, [number, number]> = {
           ArrowUp: [0, 40],
           ArrowDown: [0, -40],
@@ -4002,9 +4003,9 @@ function FloorPlan({
     >
       <div
         className="fp-viewport"
-        style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
+        style={operational ? undefined : { transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
       >
-        <svg viewBox="0 0 1000 600" role="group" aria-label={operational ? "Schematic floor plan" : "Architectural floor plan"}>
+        <svg viewBox={operational ? "18 0 964 574" : "0 0 1000 600"} role="group" aria-label={operational ? "Schematic floor plan" : "Architectural floor plan"}>
           <rect className="fp-base" x={30} y={40} width={940} height={520} />
           <rect className="fp-corridor" x={30} y={270} width={940} height={60} />
           <line className="fp-corridor-line" x1={60} x2={940} y1={300} y2={300} />
@@ -4127,7 +4128,7 @@ function FloorPlan({
         </>}
       </div>
 
-      <div className="fp-controls" onPointerDown={(event) => event.stopPropagation()}>
+      {!operational && <div className="fp-controls" onPointerDown={(event) => event.stopPropagation()}>
         <div className="fp-pan" aria-label="Pan floor plan">
           <button className="up" onClick={() => nudge(0, 60)} aria-label="Pan up">
             ↑
@@ -4154,7 +4155,7 @@ function FloorPlan({
             −
           </button>
         </div>
-      </div>
+      </div>}
 
       {hover && (
         <div
@@ -4215,8 +4216,6 @@ function LiveBuildingView({ building, levels, rooms, initialRoomId, floor, setFl
     </button>
     {levels.length === 0 ? <p className="ops-empty" role="status">No active rooms are registered in this building.</p> :
     <div className="ops-plan-workspace">
-      <MiniFloorStack building={{ ...building, floors: levels }} selectedFloor={level}
-        onSelect={switchLevel} onExit={back} />
       <section className="ops-plan-center">
         <header className="fp-stage-head"><h3>{building.inventoryCode} · {level === 0 ? "Underground" : "Floor "+level}</h3>
           <nav className="fp-floor-switcher ops-plan-switcher" aria-label="Switch floor">

@@ -97,7 +97,7 @@ async function request(p,title,room,start,end){
   await f.locator('input[type="datetime-local"]').nth(1).fill(end);
   await f.locator('input[maxlength="120"]').fill(title);
   await f.locator("textarea").fill("Fictional private purpose "+title);
-  await f.getByRole("button",{name:"Submit reservation request"}).click();
+  await f.getByRole("button",{name:"Submit"}).click();
   await see(p,".ops-record",title);
   await see(p,".ops-record","Pending");
 }

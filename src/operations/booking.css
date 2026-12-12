@@ -63,13 +63,12 @@ body:has(.ops-booking[open]) { overflow:hidden; }
 .ops-booking::backdrop { background:#0b0b2c99; backdrop-filter:blur(5px); }
 .ops-booking > header,.ops-booking .ops-booking-actions { display:flex; justify-content:space-between; align-items:center; gap:12px; }
 .ops-booking h2 { font-weight:750; font-size:clamp(21px,4vw,26px); letter-spacing:-.03em; }
-.ops-booking > header button { width:44px; height:44px; font-size:24px; flex:none; }
 .ops-booking > p { color:var(--muted); font-size:14px; margin:0 0 12px; }
 .ops-booking .ops-form { gap:10px; grid-template-columns:minmax(0,1fr); }
 .ops-booking .ops-form label { gap:4px; font-size:14px; grid-template-columns:minmax(0,1fr); }
 .ops-booking .ops-form :is(input,select,textarea) { font-size:16px; max-width:100%; min-height:40px; padding:6px 10px; }
-.ops-booking .ops-booking-actions { justify-content:flex-end; border-top:1px solid var(--line); padding-top:10px; }
-.ops-booking .ops-booking-actions button { min-height:44px; padding:8px 14px; }
+.ops-booking .ops-booking-actions { justify-content:center; border-top:1px solid var(--line); padding-top:10px; }
+.ops-booking .ops-booking-actions button { min-width:min(110px,45%); min-height:44px; padding:8px 14px; }
 .ops-booking .ops-form textarea { height:60px; }
 .ops-booking .ops-booking-actions { position:sticky; bottom:0; background:var(--card); flex-wrap:wrap; }
 @media(max-height:650px) {

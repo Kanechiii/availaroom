@@ -248,11 +248,16 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
       {filtered.length?<div className="ops-room-grid">{page.items.map(room=>renderRoom(room))}</div>:<Empty>{activeRooms.length?"No rooms match your filters.":"No active rooms are registered."}</Empty>}
     </Panel>}
     {bookingVisible&&<dialog className="ops-booking" ref={bookingDialog} aria-labelledby="booking-title"
+      onClick={event=>{
+        if (event.target !== event.currentTarget) return;
+        const {left,right,top,bottom} = event.currentTarget.getBoundingClientRect();
+        const {clientX:x,clientY:y} = event;
+        if (x < left || x > right || y < top || y > bottom) closeBooking();
+      }}
       onCancel={event=>{event.preventDefault();closeBooking();}}>
       <header><h2 id="booking-title">{role==="instructor"?"Academic booking":"Request a room"}</h2>
-        <button type="button" disabled={state.busy} aria-label="Close request" className="icon-btn" onClick={closeBooking}>×</button>
       </header>
-      <p>Philippine time (PHT) · Requires approval</p>
+      <p>Philippine time (PHT)</p>
       <form className="ops-form" aria-busy={state.busy} onSubmit={e=>void submit(e)}>
         <label>Room<select required disabled={state.busy} value={draft.room} onChange={e=>updateDraft("room",e.target.value)}><option value="">Select room</option>{activeRooms.map(r=><option key={r.id} value={r.id} disabled={s.conditions.some(c=>c.room_id===r.id&&c.state==="restricted")}>{r.code} · {r.name} · {s.buildings.find(b=>b.id===r.building_id)?.name}</option>)}</select></label>
         <div className="ops-two"><label>Start date and time<input type="datetime-local" required disabled={state.busy} value={draft.start} onChange={e=>updateDraft("start",e.target.value)}/></label><label>End date and time<input type="datetime-local" required disabled={state.busy} value={draft.end} onChange={e=>updateDraft("end",e.target.value)}/></label></div>
@@ -264,7 +269,7 @@ export function OperationsContent({requestOpen,setRequestOpen,BuildingView,role,
         {writeFeedback}
         <div className="ops-booking-actions">
           <button type="button" className="btn btn-ghost" onClick={closeBooking} disabled={state.busy}>Cancel</button>
-          <button className="btn btn-primary ops-action" type="submit" aria-label="Submit reservation request" disabled={disable||!activeRooms.length}>{state.busy?"Submitting…":"Submit request"}</button>
+          <button className="btn btn-primary ops-action" type="submit" disabled={disable||!activeRooms.length}>{state.busy?"Submitting…":"Submit"}</button>
         </div>
       </form>
     </dialog>}

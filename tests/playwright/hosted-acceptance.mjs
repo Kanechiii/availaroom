@@ -111,7 +111,7 @@ async function openPage(browser,role,contexts,errors){
 async function request(p,f,room,title,start,end){
   await nav(p,"Request a room");
   const form=p.locator(".ops-booking[open] .ops-form");
-  await form.getByLabel("Room",{exact:true}).selectOption({label:room.code+" · "+room.name+" · "+f.buildingName});
+  await form.getByRole("combobox",{name:"Room",exact:true}).selectOption({label:room.code+" · "+room.name+" · "+f.buildingName});
   await form.locator('input[type="datetime-local"]').nth(0).fill(start);
   await form.locator('input[type="datetime-local"]').nth(1).fill(end);
   await form.getByLabel("Course (optional)").fill(title);

@@ -646,6 +646,8 @@ try{
   await confirmOps(".ops-record .btn-primary");
   await waitFor(()=>hasOpsText(".ops-panel","No active verification or release tasks"),"Release confirmed");
   await openOperations("instructor","release");await navOps(3);
+  await waitFor(()=>hasOpsText(".ops-panel","No current requests or bookings."),"Released booking removed from Current");
+  await click(".booking-switch button:last-child");
   await waitFor(()=>hasOpsText(".ops-record","Released"),"Instructor sees confirmed release");
   await openOperations("student","release");await navOps(3);
   await waitFor(()=>hasOpsText(".ops-panel","No current requests or bookings."),"No other owner's reservation");

@@ -3,7 +3,7 @@ export const SESSION_UPGRADE_FILE="20261211054459_require_live_totp_session.sql"
 export const SESSION_BASELINE_VERSIONS=Object.freeze([...BASELINE_VERSIONS,INVENTORY_UPGRADE_FILE.split("_")[0]]);
 export const NOTICE_UPGRADE_FILE="20261212004156_exclude_notification_actor.sql";
 export function sessionSourceFiles(files){
-  if(files.at(-1)==="20261212060600_role_workflows.sql")files=files.slice(0,-1);
+  if(files.at(-1)==="20261212061933_role_workflows.sql")files=files.slice(0,-1);
   if(files.at(-1)!==NOTICE_UPGRADE_FILE)throw new Error("Expected reviewed notification migration.");
   const source=files.slice(0,-1);
   sessionBaselineFiles(source);

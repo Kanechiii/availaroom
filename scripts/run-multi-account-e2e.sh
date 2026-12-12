@@ -55,7 +55,7 @@ fi
 # First replay the exact already-deployed baseline; then exercise the upgrade separately.
 for migration in "$repo_dir"/supabase/migrations/*.sql; do
   case "$(basename "$migration")" in
-    20261209172929_consolidate_inventory_read_policies.sql|20261211054459_require_live_totp_session.sql|20261212004156_exclude_notification_actor.sql|20261212060600_role_workflows.sql) continue ;;
+    20261209172929_consolidate_inventory_read_policies.sql|20261211054459_require_live_totp_session.sql|20261212004156_exclude_notification_actor.sql|20261212061933_role_workflows.sql) continue ;;
   esac
   cp "$migration" "$work/supabase/migrations/"
 done

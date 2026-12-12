@@ -9,15 +9,23 @@ on:
         default: plan
         required: true
       scope:
-        description: "Initial rollout, pre-acceptance inventory upgrade, or session revocation dry run only"
+        description: "Reviewed initial, inventory, session plan, or primary-site database upgrade"
         type: choice
-        options: [initial, inventory-policy-upgrade, session-revocation-plan]
+        options: [initial, inventory-policy-upgrade, session-revocation-plan, primary-dashboard-upgrade]
         default: initial
         required: true
       approved_sha:
         description: "Exact reviewed main commit SHA with green CI"
         type: string
         required: true
+      approved_migration_digest:
+        description: "For primary-dashboard-upgrade apply: SHA-256 printed by the reviewed plan"
+        type: string
+        required: false
+      recovery_verified:
+        description: "For dashboard apply only: verified restorable backup, maintenance window and recovery procedure"
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -35,16 +43,27 @@ jobs:
           APPROVED_SHA: ${{ inputs.approved_sha }}
           ROLLOUT_SCOPE: ${{ inputs.scope }}
           ROLLOUT_MODE: ${{ inputs.mode }}
+          APPROVED_MIGRATION_DIGEST: ${{ inputs.approved_migration_digest }}
+          RECOVERY_VERIFIED: ${{ inputs.recovery_verified && 'yes' || 'no' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main
           test "$APPROVED_SHA" = "$GITHUB_SHA"
           if [ "$ROLLOUT_SCOPE" = session-revocation-plan ]; then test "$ROLLOUT_MODE" = plan; fi
+          if [ "$ROLLOUT_SCOPE" = primary-dashboard-upgrade ] && [ "$ROLLOUT_MODE" = apply ]; then
+            [[ "$APPROVED_MIGRATION_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+            test "$RECOVERY_VERIFIED" = yes
+          fi
           # Fail closed before the rollout job can access database credentials.
           gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/pre-release-ci.yml/runs" \
             -f head_sha="$GITHUB_SHA" -f branch=main -f event=push -F per_page=10 |
             jq -e --arg sha "$GITHUB_SHA" '.workflow_runs[0] | .head_sha == $sha and .head_branch == "main" and .event == "push" and .status == "completed" and .conclusion == "success"' >/dev/null
+          if [ "$ROLLOUT_SCOPE" = primary-dashboard-upgrade ]; then
+            gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/multi-account-integration.yml/runs" \
+              -f head_sha="$GITHUB_SHA" -f branch=main -f event=push -F per_page=10 |
+              jq -e --arg sha "$GITHUB_SHA" '.workflow_runs[0] | .head_sha == $sha and .head_branch == "main" and .event == "push" and .status == "completed" and .conclusion == "success"' >/dev/null
+          fi
   rollout:
     needs: validate
     runs-on: ubuntu-24.04
@@ -72,4 +91,6 @@ jobs:
           AVAILAROOM_STAGING_DB_URL: ${{ secrets.AVAILAROOM_STAGING_DB_URL }}
           AVAILAROOM_STAGING_DB_CA: ${{ secrets.AVAILAROOM_STAGING_DB_CA }}
           AVAILAROOM_STAGING_APPLY: ${{ inputs.mode == 'apply' && 'approved' || 'not-approved' }}
+          AVAILAROOM_DASHBOARD_APPROVED_DIGEST: ${{ inputs.approved_migration_digest }}
+          AVAILAROOM_DASHBOARD_RECOVERY_VERIFIED: ${{ inputs.recovery_verified && 'yes' || 'no' }}
         run: node scripts/staging-rollout.mjs "$ROLLOUT_MODE"

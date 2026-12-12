@@ -10,6 +10,8 @@ import { BASELINE_VERSIONS, assertInventorySource, assertInventoryLedger, assert
 
 import { sessionSourceFiles, sessionBaselineFiles, assertSessionSource, assertSessionLedger, assertSessionCatalog, sessionCatalogSql } from "./session-revocation-upgrade.mjs";
 
+import { dashboardPlan, assertDashboardAuthorization, dashboardCatalogSql, assertDashboardCatalog, assertDashboardResult, assertDashboardCounts } from "./dashboard-upgrade.mjs";
+
 const fail = message => { throw new Error(message); };
 const sourceDir = fileURLToPath(new URL("../supabase/migrations/", import.meta.url));
 const refPattern = /^[a-z0-9]{20}$/;
@@ -98,8 +100,8 @@ export function migrationFingerprint(files) {
 
 function main(mode) {
   const scope=process.env.AVAILAROOM_STAGING_SCOPE??"initial";
-  if (!["initial","inventory-policy-upgrade","session-revocation-plan"].includes(scope)) fail("Invalid staging rollout scope.");
-  const upgrade=scope==="inventory-policy-upgrade",sessionPlan=scope==="session-revocation-plan";
+  if (!["initial","inventory-policy-upgrade","session-revocation-plan","primary-dashboard-upgrade"].includes(scope)) fail("Invalid staging rollout scope.");
+  const upgrade=scope==="inventory-policy-upgrade",sessionPlan=scope==="session-revocation-plan",dashboard=scope==="primary-dashboard-upgrade";
   if(sessionPlan&&mode!=="plan")fail("Session revocation is plan-only until staged rollout and recovery are approved.");
   if (!["plan","apply"].includes(mode)) fail("Usage: node scripts/staging-rollout.mjs plan|apply");
   if (mode === "apply" && process.env.AVAILAROOM_STAGING_APPLY !== "approved") fail("Explicit staging apply approval is required.");
@@ -125,11 +127,21 @@ function main(mode) {
     const source=sessionSourceFiles(migrationFiles()),baseline=sessionBaselineFiles(source);
     // Legacy inventory rollout remains limited to its original reviewed version set.
     const files=upgrade?baseline:sessionPlan?source:migrationFiles(), versions=files.map(f=>f.split("_")[0]);
-    const pending=sessionPlan?assertSessionSource(source,migrationFingerprint(baseline.slice(0,-1))):
+    const digest=migrationFingerprint(files);
+    if(dashboard)assertDashboardAuthorization(mode,digest,process.env.AVAILAROOM_DASHBOARD_APPROVED_DIGEST,
+      process.env.AVAILAROOM_DASHBOARD_RECOVERY_VERIFIED,process.env.AVAILAROOM_STAGING_PROJECT_REF);
+    const initialLedger=dashboard?ledger():null;
+    const dashboardUpgrade=dashboard?dashboardPlan(files,initialLedger,migrationFingerprint(baseline.slice(0,-1))):null;
+    const pending=dashboard?dashboardUpgrade.pending:sessionPlan?assertSessionSource(source,migrationFingerprint(baseline.slice(0,-1))):
       upgrade?assertInventorySource(files,migrationFingerprint(files.slice(0,-1))):files;
+    const inspectDashboard=phase=>assertDashboardCatalog(JSON.parse(sql(sessionCatalogSql)),
+      JSON.parse(sql(dashboardCatalogSql)),JSON.parse(sql(verifiedSql)),phase);
     const verifyBefore=()=>{
       const recorded=ledger();
-      if(sessionPlan){
+      if(dashboard){
+        if(JSON.stringify(recorded)!==JSON.stringify(initialLedger))fail("Dashboard ledger changed after planning; stop and review.");
+        return inspectDashboard(dashboardUpgrade.phase);
+      }else if(sessionPlan){
         assertSessionLedger(recorded,"before");
         assertSessionCatalog(JSON.parse(sql(sessionCatalogSql)),"before");
       }else if(upgrade){
@@ -138,22 +150,30 @@ function main(mode) {
         assertInventoryState(JSON.parse(sql(inventoryStateSql)),"before");
       }else assertEmpty(JSON.parse(sql(preflightSql)),recorded,versions);
     };
-    verifyBefore();
+    const before=verifyBefore();
     command("supabase", ["init"], work, "Isolated CLI initialization");
     mkdirSync(join(work,"supabase","migrations"),{recursive:true});
     for (const file of files) copyFileSync(join(sourceDir,file),join(work,"supabase","migrations",file));
     const plan = command("supabase", ["db","push","--db-url",url,"--dry-run"], work, "Migration dry run");
     assertPlan(plan.out + "\n" + plan.err, pending);
-    verifyBefore();
-    console.log("Reviewed migration plan: " + files.length + " source files; SHA-256 " + migrationFingerprint(files));
+    const afterPlan=verifyBefore();
+    if(dashboard)assertDashboardCounts(before,afterPlan);
+    console.log("Reviewed migration plan: " + files.length + " source files; SHA-256 " + digest);
     console.log("Scope: "+scope+"; pending migrations: "+pending.length);
     for (const file of pending) console.log(file);
     if (mode === "plan") {
       console.log("PASS dry run: no application schema or migration entries applied.");
       return;
     }
-    command("supabase", ["db","push","--db-url",url,"--yes"], work, "Staging migration push");
+    command("supabase", ["db","push","--db-url",url,"--yes"], work, dashboard?"Dashboard migration push (may partially apply; inspect the ledger before any retry)":"Staging migration push");
     const recorded=ledger();
+    if(dashboard){
+      assertDashboardResult(recorded,before,inspectDashboard("after"));
+      console.log("PASS exact dashboard migration ledger, security catalog and record counts.");
+      console.log("Migration digest: "+digest);
+      console.log("Hosted Auth/provider, advisors and authenticated browser acceptance remain required.");
+      return;
+    }
     assertVerified(JSON.parse(sql(verifiedSql)), recorded, versions);
     if(upgrade){
       assertInventoryLedger(recorded,"after");

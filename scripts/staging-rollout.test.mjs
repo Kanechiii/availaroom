@@ -93,3 +93,46 @@ test("session planning requires a secure baseline and rejects already-applied or
     assert.throws(()=>assertSessionCatalog({...state,...change},"before"));
   assert.throws(()=>assertSessionCatalog({...state,helper_exists:true},"after"));
 });
+
+import { dashboardPlan, assertDashboardAuthorization, assertDashboardCatalog, assertDashboardResult, assertDashboardCounts } from "./dashboard-upgrade.mjs";
+import { SESSION_BASELINE_VERSIONS, NOTICE_UPGRADE_FILE } from "./session-revocation-upgrade.mjs";
+test("dashboard scope plans only exact reviewed pending migrations, with safe partial-state recovery",()=>{
+  const all=migrationFiles(),digest=migrationFingerprint(files.slice(0,-1));
+  assert.deepEqual(dashboardPlan(all,SESSION_BASELINE_VERSIONS,digest),{phase:"before",pending:[SESSION_UPGRADE_FILE,NOTICE_UPGRADE_FILE]});
+  const partial=[...SESSION_BASELINE_VERSIONS,SESSION_UPGRADE_FILE.split("_")[0]];
+  assert.deepEqual(dashboardPlan(all,partial,digest),{phase:"session-applied",pending:[NOTICE_UPGRADE_FILE]});
+  for(const invalid of [[],SESSION_BASELINE_VERSIONS.slice(1),[...partial,NOTICE_UPGRADE_FILE.split("_")[0]],[...SESSION_BASELINE_VERSIONS,"20261212123456"]])
+    assert.throws(()=>dashboardPlan(all,invalid,digest));
+  assert.throws(()=>dashboardPlan(all.slice(0,-1),SESSION_BASELINE_VERSIONS,digest));
+  assert.throws(()=>dashboardPlan(all,SESSION_BASELINE_VERSIONS,"wrong"));
+});
+test("dashboard apply requires exact source digest, recovery attestation, and reviewed target",()=>{
+  const digest="a".repeat(64),target="rtljrgqwszfaoooawtld";
+  assert.doesNotThrow(()=>assertDashboardAuthorization("plan",digest,undefined,undefined,target));
+  assert.doesNotThrow(()=>assertDashboardAuthorization("apply",digest,digest,"yes",target));
+  for(const args of [["apply",digest,"","yes",target],["apply",digest,"b".repeat(64),"yes",target],
+    ["apply",digest,digest,"no",target],["apply",digest,digest,"yes",existing],["plan",digest,undefined,undefined,existing]])
+    assert.throws(()=>assertDashboardAuthorization(...args));
+});
+test("dashboard checks require phase-appropriate session and private notification security and preserve existing counts",()=>{
+  const session={db:"postgres",role:"postgres",helper_exists:false,totp_gate:true,can_read_auth:true,client_auth_read:false,
+    anon_auth_read:false,required_auth_columns:9,rls_missing:0,public_definers:0,membership_write:false,helper_secure:false};
+  const counts={users:7,memberships:7,buildings:5,rooms:88,reservations:18,notifications:40,receipts:4};
+  const notice={session_bound:false,notification_rls:true,notification_direct_access:false,predicate_secure:true,
+    actor_exists:false,actor_correct:false,actor_excluded:false,counts};
+  const access={...verified,users:7};
+  assert.deepEqual(assertDashboardCatalog(session,notice,access,"before"),counts);
+  const upgraded={...session,helper_exists:true,helper_secure:true};
+  assert.deepEqual(assertDashboardCatalog(upgraded,{...notice,session_bound:true},access,"session-applied"),counts);
+  const final={...notice,session_bound:true,actor_exists:true,actor_correct:true,actor_excluded:true};
+  assert.deepEqual(assertDashboardCatalog(upgraded,final,access,"after"),counts);
+  for(const change of [{session_bound:false},{notification_rls:false},{notification_direct_access:true},{predicate_secure:false},
+    {actor_exists:false},{actor_correct:false},{actor_excluded:false}])
+    assert.throws(()=>assertDashboardCatalog(upgraded,{...final,...change},access,"after"));
+  for(const change of [{anon_snapshot:true},{member_snapshot:false},{auth_trigger:false},{realtime_revision:false},{membership_write:true}])
+    assert.throws(()=>assertDashboardCatalog(upgraded,final,{...access,...change},"after"));
+  const ledger=migrationFiles().map(f=>f.split("_")[0]);
+  assert.doesNotThrow(()=>assertDashboardResult(ledger,counts,{...counts}));
+  assert.throws(()=>assertDashboardResult(ledger.slice(0,-1),counts,counts));
+  assert.throws(()=>assertDashboardCounts(counts,{...counts,notifications:39}));
+});

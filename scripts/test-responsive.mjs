@@ -584,7 +584,7 @@ try{
   await escape();
   await waitFor(async()=>!await present(".ops-booking"),"Close request after failure");
   await navOps(3);
-  await waitFor(()=>hasOpsText(".ops-panel","You have no reservations"),"No simulated booking on write failure");
+  await waitFor(()=>hasOpsText(".ops-panel","No current requests or bookings."),"No simulated booking on write failure");
   await openOperations("student","flow");await navOps(1);
   assert(await visible('.ops-room[data-availability="clear"] .btn-primary'),"Free room can be requested");
   assert.equal(await present(".ops-time-filter,.ops-availability-controls"),false,"Booking times are edited only inside the form");
@@ -648,7 +648,7 @@ try{
   await openOperations("instructor","release");await navOps(3);
   await waitFor(()=>hasOpsText(".ops-record","Released"),"Instructor sees confirmed release");
   await openOperations("student","release");await navOps(3);
-  await waitFor(()=>hasOpsText(".ops-panel","You have no reservations"),"No other owner's reservation");
+  await waitFor(()=>hasOpsText(".ops-panel","No current requests or bookings."),"No other owner's reservation");
   await openOperations("admin","empty");await navOps(4);
   await waitFor(()=>visible(".ops-inventory"),"Inventory registration");
   await typeValue(".ops-inventory form:first-child label:nth-of-type(1) input","Test campus");
